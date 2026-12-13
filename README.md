@@ -146,7 +146,7 @@ module.xml         IPM package definition
 | IPM Package Deployment | [`module.xml`](module.xml): `zpm "install basketguard"`, with checks in [Install with IPM](#install-with-ipm) | + |
 | Online Demo | https://muhammadibrahimli.github.io/basketguard/ (read-only snapshot, see [Online demo](#online-demo)) | + |
 | Implement an InterSystems Community Idea | [DPI-I-767](https://ideas.intersystems.com/ideas/DPI-I-767): `/api/basketguard/docs` and `/openapi.json`, see [Interactive API docs](#interactive-api-docs-community-idea-dpi-i-767) | + |
-| Find a Bug in Supply Chain Orchestrator | | |
+| Find a Bug in Supply Chain Orchestrator | [#65](https://github.com/intersystems-community/sco-bug-reports/issues/65) (KPI PUT renames the KPI, 200 on a refused update) and [#66](https://github.com/intersystems-community/sco-bug-reports/issues/66) (KPI with no spec or a missing cube is accepted, then values calls fail with 500) | + |
 | Complete the Survey | Survey submitted | + |
 | First Article on Developer Community | | |
 | Second Article on Developer Community | | |
