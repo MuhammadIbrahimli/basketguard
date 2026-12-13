@@ -1,0 +1,90 @@
+"""End-to-end checks against a running BasketGuard (after scripts/install.sh).
+Usage: python3 tests/test_api.py [base_url]   (stdlib only)"""
+import base64, json, os, sys, urllib.request
+
+BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:52773").rstrip("/")
+AUTH = "Basic " + base64.b64encode(os.environ.get("IRIS_AUTH", "superuser:SYS").encode()).decode()
+failures = []
+
+def call(path, method="GET", body=None):
+    req = urllib.request.Request(BASE + path, method=method, data=None if body is None else json.dumps(body).encode(),
+                                 headers={"Authorization": AUTH, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            raw = r.read()
+            return r.status, (json.loads(raw) if r.headers.get_content_type() == "application/json" else raw.decode())
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            return e.code, json.loads(raw)
+        except Exception:
+            return e.code, raw.decode(errors="replace")
+
+def check(name, cond, detail=""):
+    print(("PASS " if cond else "FAIL ") + name + (f"  ({detail})" if detail and not cond else ""))
+    if not cond:
+        failures.append(name)
+
+def kpi(name, expand=""):
+    code, d = call(f"/api/basketguard/kpi/{name}" + (f"?expandDimension={expand}" if expand else ""))
+    return code, d.get("values", []) if isinstance(d, dict) else []
+
+A = "/api/basketguard"
+# Pin the as-of date so the numbers below are stable (the contest snapshot's Monday).
+code, _ = call(A + "/asof", "PUT", {"asOf": "2026-12-14"})
+check("set as-of date", code == 200, code)
+
+code, d = call(A + "/health")
+check("health", code == 200 and d.get("status") == "ok", d)
+
+# Task 1: supplier on-time KPI
+code, v = kpi("BG_SupplierOnTime")
+check("KPI BG_SupplierOnTime returns a percentage", code == 200 and v and 0 <= v[0]["value"] <= 100, v)
+code, by = kpi("BG_SupplierOnTime", "supplier")
+check("on-time KPI breaks down by supplier", code == 200 and len(by) == 6, by)
+code, sc = call(A + "/suppliers/ontime")
+check("scorecard has 6 suppliers, worst first", code == 200 and len(sc["suppliers"]) == 6 and
+      sc["suppliers"][0]["onTimePct"] <= sc["suppliers"][-1]["onTimePct"], sc)
+
+# Task 2: next lot API
+code, lot = call(A + "/lots/next/PART003")
+check("next lot found for PART003", code == 200 and lot["found"], lot)
+check("next lot is outside the 3-week window", lot["nextLot"]["daysToExpiry"] >= lot["shipWindowDays"], lot.get("nextLot"))
+check("expired and too-soon lots are skipped with a reason",
+      all(s["reason"] for s in lot["skipped"]) and lot["summary"]["expiredLots"] + lot["summary"]["tooSoonLots"] == len(lot["skipped"]), lot["summary"])
+check("skipped lots all expire before the chosen lot",
+      all(s["expirationDate"] <= lot["nextLot"]["expirationDate"] for s in lot["skipped"]))
+code, _ = call(A + "/lots/next/NO-SUCH-ITEM")
+check("unknown item gives 404", code == 404, code)
+
+# Task 3: humidity ingest + SCO issue
+code, p = call(A + "/humidity/poll?source=file", "POST", {})
+check("humidity poll stores 72 hourly readings", code == 200 and p["readingsStored"] == 72, p)
+check("damp forecast opens (or keeps) one SCO issue", bool(p.get("issue")), p)
+code, h = call(A + "/humidity")
+check("exactly one open humidity issue (no duplicates)", code == 200 and len(h["openIssues"]) == 1, h.get("openIssues"))
+code, iss = call("/api/SC/scdata/v1/issues")
+items = iss if isinstance(iss, list) else (iss.get("issues") or iss.get("items") or iss.get("data") or [])
+check("issue is visible in SCO's own Issues API", any(str(i.get("uid", "")).startswith("BG-HUM-") for i in items), str(iss)[:200])
+code, v = kpi("BG_WarehouseHumidity")
+check("humidity KPI shows the 48h peak", code == 200 and v and v[0]["value"] >= 80, v)
+
+# Task 4: dashboard KPIs and the Monday plan agree
+code, m = call(A + "/monday")
+check("Monday plan answers", code == 200 and m["actions"], code)
+code, late = kpi("BG_LateStoreOrders")
+code2, lval = kpi("BG_LateOrderValue")
+check("late-orders KPI matches the plan", late and late[0]["value"] == m["headline"]["ordersAlreadyLate"], (late, m["headline"]))
+plan_late_value = round(sum(s["value"] for s in m["lateOrdersByStore"]), 2)
+check("late-order value KPI matches the plan", lval and abs(lval[0]["value"] - plan_late_value) < 0.01, (lval, plan_late_value))
+code, us = kpi("BG_UnshippableStock")
+check("unshippable stock KPI is a percentage", code == 200 and us and 0 <= us[0]["value"] <= 100, us)
+code, rev = call(A + "/revenue")
+check("revenue by basket product", code == 200 and len(rev["products"]) >= 5, rev)
+code, items = call(A + "/items")
+check("item list for the lot finder", code == 200 and len(items) > 0 and items[0]["name"] != items[0]["name"].upper(), items[:2])
+code, html = call(A + "/")
+check("dashboard page is served", code == 200 and "BasketGuard" in html, code)
+
+print(f"\n{'ALL PASSED' if not failures else str(len(failures)) + ' FAILED'}")
+sys.exit(1 if failures else 0)

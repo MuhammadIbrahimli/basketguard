@@ -1,0 +1,24 @@
+// Runs the dashboard script against the live API with a tiny DOM stub (no browser needed).
+// Usage: node tests/dashboard_smoke.js [baseUrl] [user:pass]
+const fs = require("fs");
+const base = process.argv[2] || "http://localhost:52773/api/basketguard";
+const auth = "Basic " + Buffer.from(process.argv[3] || "superuser:SYS").toString("base64");
+const html = fs.readFileSync(__dirname + "/../dashboard/index.html", "utf8");
+const script = html.split("<script>")[1].split("</script>")[0];
+const els = {};
+const el = id => els[id] || (els[id] = { id, innerHTML: "", textContent: "", value: "", onclick: null });
+global.document = { getElementById: el };
+global.location = { pathname: new URL(base).pathname + "/" };
+const realFetch = fetch;
+global.fetch = (url, opts = {}) => realFetch(new URL(url, base).href, Object.assign({}, opts, { headers: Object.assign({ Authorization: auth }, opts.headers || {}) }));
+global.window = global;
+eval(script);
+setTimeout(() => {
+  const errors = Object.values(els).filter(e => /class="err"|class="card err"/.test(e.innerHTML));
+  const need = ["tiles", "actions", "shortages", "suppliers", "humidity", "revenue", "expiring", "lot", "item"];
+  const empty = need.filter(k => !els[k] || els[k].innerHTML.length < 40);
+  for (const k of need) console.log(k.padEnd(10), (els[k] ? els[k].innerHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "").slice(0, 160));
+  console.log("header    ", el("asofText").textContent);
+  if (errors.length || empty.length) { console.error("FAIL errors:", errors.map(e => e.id), "empty:", empty); process.exit(1); }
+  console.log("DASHBOARD OK");
+}, 6000);

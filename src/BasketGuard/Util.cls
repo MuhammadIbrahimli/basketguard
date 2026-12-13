@@ -1,0 +1,108 @@
+/// Shared helpers for BasketGuard.
+/// "As of" date: the contest snapshot is Friday 2026-12-11, so by default BasketGuard
+/// looks at the warehouse as Sam would on Monday morning, 2026-12-14.
+/// Change it with: set ^BasketGuard("asOf")="2026-12-21"   (or "today")
+Class BasketGuard.Util
+{
+
+Parameter DEFAULTASOF = "2026-12-14 08:00:00";
+
+/// Minimum days a lot must still have before expiry to be shippable (3 weeks).
+Parameter SHIPWINDOWDAYS = 21;
+
+/// The "as of" moment as an ODBC timestamp.
+ClassMethod AsOf() As %String
+{
+    set v = $get(^BasketGuard("asOf"), ..#DEFAULTASOF)
+    if $zconvert(v, "L") = "today" quit $zdatetime($horolog, 3)
+    if $length(v) = 10 set v = v_" 08:00:00"
+    quit v
+}
+
+/// Fractional days from timestamp a to timestamp b (b - a). Empty input gives "".
+ClassMethod DaysBetween(a As %String, b As %String) As %Numeric
+{
+    if (a = "") || (b = "") quit ""
+    set r = ""
+    try {
+        set ha = $zdatetimeh(a, 3), hb = $zdatetimeh(b, 3)
+        set r = ($piece(hb, ",", 1) - $piece(ha, ",", 1)) + (($piece(hb, ",", 2) - $piece(ha, ",", 2)) / 86400)
+    } catch { set r = "" }
+    quit r
+}
+
+/// Delivery status of a supply shipment against the supplier's committed arrival time.
+/// A shipment is on time when it arrived no later than the end of the committed day.
+ClassMethod DeliveryStatus(actual As %String, committed As %String) As %String
+{
+    if actual = "" quit "InTransit"
+    if committed = "" quit "NoPromise"
+    quit $select($extract(actual, 1, 10) ] $extract(committed, 1, 10): "Late", 1: "OnTime")
+}
+
+/// Whole days late (0 when on time or not delivered).
+ClassMethod DaysLate(actual As %String, committed As %String) As %Integer
+{
+    if (actual = "") || (committed = "") quit 0
+    set d = ..DaysBetween(committed, actual)
+    quit $select(d > 0: $normalize(d + .4999, 0), 1: 0)
+}
+
+/// Value of the baskets on a store order that have not shipped yet.
+ClassMethod OpenValue(orderId As %String, status As %String = "") As %Numeric [ SqlName = OpenValue, SqlProc ]
+{
+    set s = $zconvert(status, "U")
+    if (s = "CLOSED") || (s = "FULLSHIP") quit 0
+    set total = 0
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT l.quantity, l.value, (SELECT SUM(quantityShipped) FROM SC_Data.SalesShipmentLine sl WHERE sl.salesOrderLineId = l.uid) shipped FROM SC_Data.SalesOrderLine l WHERE l.salesOrderId = ?", orderId)
+    while rs.%Next() {
+        set left = rs.quantity - rs.shipped
+        set:(left > 0)&&(rs.quantity > 0) total = total + (rs.value / rs.quantity * left)
+    }
+    quit total
+}
+
+ClassMethod SupplierName(id As %String) As %String
+{
+    quit:id="" "Unknown"
+    &sql(SELECT name INTO :name FROM SC_Data.Supplier WHERE uid = :id)
+    quit $select(SQLCODE = 0: name, 1: id)
+}
+
+ClassMethod ProductName(id As %String) As %String
+{
+    quit:id="" "Unknown"
+    &sql(SELECT name INTO :name FROM SC_Data.Product WHERE uid = :id)
+    quit $select(SQLCODE = 0: name, 1: id)
+}
+
+/// Freshness bucket of a lot as of AsOf(): Expired, TooSoonToShip (< 21 days), Good, NoExpiry.
+ClassMethod Freshness(expiration As %String) As %String
+{
+    if expiration = "" quit "NoExpiry"
+    set d = ..DaysBetween(..AsOf(), expiration)
+    quit $select(d <= 0: "Expired", d < ..#SHIPWINDOWDAYS: "TooSoonToShip", 1: "Good")
+}
+
+/// 1 when the lot can still ship, else 0.
+ClassMethod IsShippable(expiration As %String) As %Integer
+{
+    set f = ..Freshness(expiration)
+    quit (f = "Good") || (f = "NoExpiry")
+}
+
+/// Service status of a sales order as of AsOf():
+/// Shipped, LateToShip (open past its committed ship date), DueThisWeek, OnTrack.
+ClassMethod OrderStatus(status As %String, committedShip As %String, requestedShip As %String, orderId As %String = "") As %String [ SqlName = OrderStatus, SqlProc ]
+{
+    set s = $zconvert(status, "U")
+    if (s = "CLOSED") || (s = "FULLSHIP") quit "Shipped"
+    if (orderId '= "") && (..OpenValue(orderId, status) <= 0) quit "Shipped"
+    set due = $select(committedShip '= "": committedShip, 1: requestedShip)
+    if due = "" quit "OnTrack"
+    // compare whole days: an order due today is not late yet
+    set d = ..DaysBetween($extract(..AsOf(), 1, 10)_" 00:00:00", $extract(due, 1, 10)_" 00:00:00")
+    quit $select(d < 0: "LateToShip", d <= 7: "DueThisWeek", 1: "OnTrack")
+}
+
+}

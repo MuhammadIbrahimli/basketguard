@@ -1,0 +1,16 @@
+{
+  "name": "BG_LateStoreOrders",
+  "label": "Late store orders",
+  "description": "Open store orders past their committed ship date, as of the BasketGuard as-of date. Break down by store.",
+  "type": "DeepSee",
+  "baseObject": "SalesOrder",
+  "status": "Active",
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "BGOrderService",
+    "kpiMeasure": "Orders",
+    "valueType": "raw",
+    "kpiConditions": ["[ServiceStatus].[H1].[Status].&[LateToShip]"],
+    "kpiDimensions": [{"name": "store", "label": "Store", "cubeDimension": "[Customer].[H1].[Customer]"}]
+  }
+}

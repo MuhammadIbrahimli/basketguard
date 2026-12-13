@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BasketGuard · CrunchCo warehouse</title>
+<style>
+  :root { --bg:#f6f4ef; --card:#fff; --ink:#1d2433; --muted:#667085; --line:#e4e1d8; --good:#1f8a4c; --warn:#c77700; --bad:#c2352b; --accent:#23527c; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding:14px 22px; background:#1d2433; color:#fff; }
+  header h1 { font-size:18px; margin:0; letter-spacing:.2px; }
+  header .sub { color:#c9cfdb; font-size:13px; }
+  header .ctl { display:flex; gap:8px; align-items:center; font-size:13px; }
+  input, select, button { font:inherit; padding:5px 9px; border-radius:6px; border:1px solid #c9cfdb; }
+  button { background:var(--accent); color:#fff; border-color:var(--accent); cursor:pointer; }
+  button.ghost { background:transparent; color:#fff; border-color:#c9cfdb; }
+  main { padding:18px 22px 40px; display:grid; gap:16px; grid-template-columns:repeat(12,1fr); max-width:1400px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card h2 { font-size:14px; margin:0 0 10px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); }
+  .span12{grid-column:span 12}.span7{grid-column:span 7}.span5{grid-column:span 5}.span6{grid-column:span 6}
+  @media (max-width:960px){ .span7,.span5,.span6{grid-column:span 12} }
+  .tiles { grid-column:span 12; display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-left:5px solid var(--muted); border-radius:10px; padding:12px 14px; }
+  .tile .v { font-size:28px; font-weight:650; }
+  .tile .l { color:var(--muted); font-size:12.5px; }
+  .tile .k { color:#98a2b3; font-size:11px; margin-top:4px; }
+  .good{border-left-color:var(--good)} .warn{border-left-color:var(--warn)} .bad{border-left-color:var(--bad)}
+  ol.actions { margin:0; padding-left:22px; } ol.actions li { margin:0 0 8px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:6px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:12px; }
+  td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; }
+  .bar { height:10px; background:#eef0f3; border-radius:5px; overflow:hidden; } .bar > span { display:block; height:100%; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; background:#eef0f3; }
+  .pill.bad{background:#fde8e6;color:var(--bad)} .pill.warn{background:#fff1dc;color:var(--warn)} .pill.good{background:#e3f4ea;color:var(--good)}
+  .lotpick { font-size:16px; margin:8px 0; } .muted { color:var(--muted); } .err { color:var(--bad); }
+  svg text { font-size:11px; fill:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>BasketGuard · CrunchCo Distribution Center</h1>
+    <div class="sub" id="asofText">Loading…</div>
+  </div>
+  <div class="ctl">
+    <label>As of <input type="date" id="asof"></label>
+    <button id="applyAsof">Apply</button>
+    <button class="ghost" id="pollWeather" title="Fetch the weather forecast now">Check weather now</button>
+  </div>
+</header>
+<main>
+  <section class="tiles" id="tiles"></section>
+
+  <section class="card span7"><h2>Do this first</h2><ol class="actions" id="actions"><li class="muted">Loading…</li></ol></section>
+  <section class="card span5"><h2>Humidity at the warehouse</h2><div id="humidity" class="muted">Loading…</div></section>
+
+  <section class="card span7"><h2>Baskets at risk from short parts</h2><div id="shortages" class="muted">Loading…</div></section>
+  <section class="card span5"><h2>Supplier on-time delivery</h2><div id="suppliers" class="muted">Loading…</div></section>
+
+  <section class="card span6"><h2>Next lot to pick</h2>
+    <div><select id="item"></select> <button id="findLot">Find lot</button></div>
+    <div id="lot" class="muted" style="margin-top:8px">Pick an item to see which lot to pack first.</div>
+  </section>
+  <section class="card span6"><h2>Revenue by basket</h2><div id="revenue" class="muted">Loading…</div></section>
+
+  <section class="card span12"><h2>Stock that cannot ship (expired or inside 21 days)</h2><div id="expiring" class="muted">Loading…</div></section>
+</main>
+<script>
+const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const usd = v => "$" + Number(v || 0).toLocaleString("en-US", {minimumFractionDigits:0, maximumFractionDigits:0});
+const num = v => Number(v || 0).toLocaleString("en-US");
+const fmtDay = s => { if (!s) return ""; const d = new Date(s.slice(0,10) + "T12:00:00"); const o = {weekday:"short", month:"short", day:"numeric"}; if (Math.abs(d - Date.now()) > 200 * 864e5) o.year = "numeric"; return d.toLocaleDateString("en-US", o); };
+async function get(path, opts) {
+  const r = await fetch(API + path, Object.assign({credentials:"same-origin"}, opts || {}));
+  if (!r.ok && r.status !== 404) throw new Error(path + ": HTTP " + r.status);
+  return r.json();
+}
+async function kpi(name, expand) {
+  const d = await get("/kpi/" + name + (expand ? "?expandDimension=" + expand : ""));
+  return d.values || [];
+}
+function tile(label, value, cls, kpiName) {
+  return `<div class="tile ${cls}"><div class="v">${value}</div><div class="l">${esc(label)}</div><div class="k">SCO Business KPI ${esc(kpiName)}</div></div>`;
+}
+
+async function loadTiles() {
+  try {
+    const [ot, us, lo, lv, hu] = await Promise.all(["BG_SupplierOnTime","BG_UnshippableStock","BG_LateStoreOrders","BG_LateOrderValue","BG_WarehouseHumidity"].map(k => kpi(k)));
+    const v = a => a[0] ? a[0].value : null;
+    const h = v(hu);
+    $("tiles").innerHTML =
+      tile("Suppliers on time (delivered by promised date)", v(ot) + "%", v(ot) >= 90 ? "good" : v(ot) >= 75 ? "warn" : "bad", "BG_SupplierOnTime") +
+      tile("Stock that can no longer ship", v(us) + "%", v(us) <= 10 ? "good" : v(us) <= 25 ? "warn" : "bad", "BG_UnshippableStock") +
+      tile("Store orders past ship date", num(v(lo)), v(lo) == 0 ? "good" : v(lo) < 20 ? "warn" : "bad", "BG_LateStoreOrders") +
+      tile("Value of those late orders", usd(v(lv)), v(lv) == 0 ? "good" : "bad", "BG_LateOrderValue") +
+      tile("Peak humidity, next 48 h", h == null || h === "" ? "–" : h + "%", h >= 80 ? "bad" : h >= 70 ? "warn" : "good", "BG_WarehouseHumidity");
+  } catch (e) { $("tiles").innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+}
+
+async function loadMonday() {
+  try {
+    const d = await get("/monday");
+    const h = d.headline;
+    $("asofText").textContent = `Monday plan as of ${fmtDay(d.asOf)} · ${h.openOrdersDue} store orders due in the next ${d.horizonDays} days (${usd(h.openValueDue)}), ${h.ordersAtRisk} at risk (${usd(h.valueAtRisk)})`;
+    $("actions").innerHTML = d.actions.length ? d.actions.map(a => `<li>${esc(a.text)}</li>`).join("") : "<li>Nothing urgent. Enjoy the coffee.</li>";
+    $("shortages").innerHTML = d.shortages.length ? `<table><tr><th>Part</th><th class="n">Short</th><th class="n">Orders</th><th class="n">Value</th><th>First due</th><th>Next delivery</th></tr>` +
+      d.shortages.map(s => `<tr><td><b>${esc(s.name)}</b><br><span class="muted">${esc(s.baskets.join(", "))}</span></td><td class="n">${num(Math.round(s.unitsShort))}</td><td class="n">${s.ordersAtRisk}</td><td class="n">${usd(s.valueAtRisk)}</td><td>${fmtDay(s.firstShipBy)}</td><td>${s.inboundSoon[0] ? `${fmtDay(s.inboundSoon[0].likely)}<br><span class="muted">${esc(s.inboundSoon[0].supplier)}, ${num(s.inboundSoon[0].qty)} units</span>` : '<span class="pill bad">none</span>'}</td></tr>`).join("") + "</table>"
+      + `<p class="muted">Arrival dates are likely dates: the supplier's promised date plus their average delay so far.</p>`
+      : "<p>Every store order due in the next two weeks can be packed from stock and deliveries on the way.</p>";
+    const exp = d.expiringLots;
+    $("expiring").innerHTML = exp.length ? `<table><tr><th>Item</th><th>Lot</th><th class="n">Units</th><th>Expires</th><th>State</th></tr>` +
+      exp.slice(0, 12).map(e => `<tr><td>${esc(e.itemName)}</td><td class="muted">${esc(e.lot.slice(0, 8))}…</td><td class="n">${num(e.quantity)}</td><td>${fmtDay(e.expirationDate)}</td><td><span class="pill ${e.state === "expired" ? "bad" : "warn"}">${esc(e.state)}</span></td></tr>`).join("") + `</table>` +
+      (d.headline.lotsExpiringOrExpired > 12 ? `<p class="muted">${d.headline.lotsExpiringOrExpired - 12} more lots in the API: GET ${esc(API)}/monday</p>` : "") : "<p>No lots are expired or inside the ship window.</p>";
+    const sup = d.suppliers;
+    const byName = Object.fromEntries((await kpi("BG_SupplierOnTime", "supplier")).map(x => [x.label, x.value]));
+    $("suppliers").innerHTML = `<table><tr><th>Supplier</th><th style="width:38%">On time</th><th class="n">Late, avg days</th><th class="n">In transit past promise</th></tr>` +
+      sup.map(s => { const p = byName[s.supplier] ?? s.onTimePct; const c = p >= 90 ? "var(--good)" : p >= 75 ? "var(--warn)" : "var(--bad)";
+        return `<tr><td>${esc(s.supplier)}</td><td><div class="bar"><span style="width:${p}%;background:${c}"></span></div><span class="muted">${p}% of ${s.delivered}</span></td><td class="n">${s.avgDaysLateWhenLate}</td><td class="n">${s.inTransitPastPromise} of ${s.inTransit}</td></tr>`; }).join("") + "</table>";
+  } catch (e) { $("actions").innerHTML = `<li class="err">${esc(e.message)}</li>`; }
+}
+
+async function loadHumidity() {
+  try {
+    const d = await get("/humidity");
+    const hrs = d.hours;
+    if (!hrs.length) { $("humidity").innerHTML = "<p>No readings yet. Press “Check weather now”.</p>"; return; }
+    const W = 520, H = 170, pad = 28, t0 = Date.parse(hrs[0].time.replace(" ", "T") + "Z"), t1 = Date.parse(hrs[hrs.length - 1].time.replace(" ", "T") + "Z");
+    const x = t => pad + (t - t0) / Math.max(1, t1 - t0) * (W - pad - 6), y = v => H - 20 - v / 100 * (H - 30);
+    const pts = hrs.map(r => `${x(Date.parse(r.time.replace(" ", "T") + "Z")).toFixed(1)},${y(r.rh).toFixed(1)}`).join(" ");
+    const now = Date.parse(d.now.replace(" ", "T") + "Z");
+    const peak = hrs.filter(r => Date.parse(r.time.replace(" ", "T") + "Z") >= now).reduce((a, r) => r.rh > a.rh ? r : a, {rh: -1});
+    const local = s => new Date(s.replace(" ", "T") + "Z").toLocaleString("en-US", {timeZone: "America/New_York", weekday: "short", hour: "numeric"});
+    $("humidity").innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Relative humidity, 72 hours">
+      <line x1="${pad}" x2="${W}" y1="${y(d.threshold)}" y2="${y(d.threshold)}" stroke="#c2352b" stroke-dasharray="4 3"/>
+      <text x="${pad + 2}" y="${y(d.threshold) - 4}">alert at ${d.threshold}%</text>
+      <line x1="${x(now)}" x2="${x(now)}" y1="8" y2="${H - 20}" stroke="#98a2b3"/><text x="${x(now) + 3}" y="16">now</text>
+      <polyline fill="none" stroke="#23527c" stroke-width="2" points="${pts}"/>
+      ${[0, 50, 100].map(v => `<text x="2" y="${y(v) + 4}">${v}%</text>`).join("")}
+      <text x="${pad}" y="${H - 4}">${esc(local(hrs[0].time))}</text><text x="${W - 90}" y="${H - 4}">${esc(local(hrs[hrs.length - 1].time))}</text>
+    </svg>
+    <p>${peak.rh >= 0 ? `Peak ahead: <b>${peak.rh}%</b> on ${esc(local(peak.time))} (warehouse time).` : ""} <span class="muted">Source: ${esc(hrs[hrs.length - 1].source)}</span></p>` +
+    (d.openIssues.length ? d.openIssues.map(i => `<p><span class="pill bad">SCO issue ${esc(i.uid)}</span> ${esc(i.description)}</p>`).join("") : `<p class="muted">No open humidity issue.</p>`);
+  } catch (e) { $("humidity").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+
+async function loadRevenue() {
+  try {
+    const d = await get("/revenue");
+    const max = Math.max(...d.products.map(p => p.shippedRevenue + p.openRevenue));
+    $("revenue").innerHTML = `<table><tr><th>Basket</th><th style="width:45%"></th><th class="n">Shipped</th><th class="n">Open</th></tr>` +
+      d.products.map(p => `<tr><td>${esc(p.name)}</td><td><div class="bar" style="display:flex"><span style="width:${p.shippedRevenue / max * 100}%;background:#23527c"></span><span style="width:${p.openRevenue / max * 100}%;background:#9db7d1"></span></div></td><td class="n">${usd(p.shippedRevenue)}</td><td class="n">${usd(p.openRevenue)}</td></tr>`).join("") + "</table>";
+  } catch (e) { $("revenue").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+
+async function loadItems() {
+  const items = await get("/items");
+  $("item").innerHTML = items.map(i => `<option value="${esc(i.id)}">${esc(i.name)} (${esc(i.id)})</option>`).join("");
+  if (items.length) $("item").value = items[0].id;
+}
+async function findLot() {
+  const id = $("item").value;
+  if (!id) return;
+  try {
+    const d = await get("/lots/next/" + encodeURIComponent(id));
+    let h = d.found
+      ? `<div class="lotpick">Pick lot <b>${esc(d.nextLot.lot.slice(0, 8))}…</b>: ${num(d.nextLot.quantity)} ${esc(d.nextLot.uom)}, expires ${fmtDay(d.nextLot.expirationDate)} (${Math.floor(d.nextLot.daysToExpiry)} days left)</div>`
+      : `<div class="lotpick err">${esc(d.message)}</div>`;
+    h += `<p class="muted">${d.summary.shippableLots} shippable lots (${num(d.summary.shippableUnits)} units). Skipped ${d.summary.expiredLots} expired and ${d.summary.tooSoonLots} expiring within ${d.shipWindowDays} days.</p>`;
+    if (d.skipped.length) h += `<table><tr><th>Skipped lot</th><th class="n">Units</th><th>Expires</th><th>Why</th></tr>` + d.skipped.slice(0, 6).map(s => `<tr><td class="muted">${esc(s.lot.slice(0, 8))}…</td><td class="n">${num(s.quantity)}</td><td>${fmtDay(s.expirationDate)}</td><td>${esc(s.reason)}</td></tr>`).join("") + "</table>";
+    h += `<p class="muted">API: GET ${esc(API)}/lots/next/${esc(id)}</p>`;
+    $("lot").innerHTML = h;
+  } catch (e) { $("lot").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+
+async function loadAll() { await Promise.all([loadTiles(), loadMonday(), loadHumidity(), loadRevenue()]); }
+$("findLot").onclick = findLot;
+$("applyAsof").onclick = async () => {
+  if (!$("asof").value) return;
+  $("asofText").textContent = "Recalculating for " + $("asof").value + "…";
+  await get("/asof", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({asOf: $("asof").value})});
+  await loadAll(); findLot();
+};
+$("pollWeather").onclick = async () => {
+  $("humidity").textContent = "Checking the forecast…";
+  await get("/humidity/poll", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+  await Promise.all([loadHumidity(), loadTiles()]);
+};
+(async () => {
+  const a = await get("/asof"); $("asof").value = a.asOf.slice(0, 10);
+  await loadItems(); await loadAll(); findLot();
+})();
+</script>
+</body>
+</html>

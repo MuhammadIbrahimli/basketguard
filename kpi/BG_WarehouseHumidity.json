@@ -1,0 +1,18 @@
+{
+  "name": "BG_WarehouseHumidity",
+  "label": "Peak warehouse humidity, next 48 h (%)",
+  "description": "Highest forecast relative humidity at the warehouse over the next 48 hours, from the weather feed. Above 80% soft goods like cookies go stale.",
+  "type": "DeepSee",
+  "baseObject": "Location",
+  "status": "Active",
+  "watchingThreshold": 70,
+  "warningThreshold": 80,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "BGHumidity",
+    "kpiMeasure": "MaxHumidity",
+    "valueType": "raw",
+    "kpiConditions": ["[Window].[H1].[Window].&[Next48h]"],
+    "kpiDimensions": [{"name": "location", "label": "Location", "cubeDimension": "[Location].[H1].[Location]"}]
+  }
+}

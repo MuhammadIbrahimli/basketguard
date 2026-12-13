@@ -1,0 +1,24 @@
+{
+  "name": "BG_LateOrderValue",
+  "label": "Value of late store orders not yet shipped (USD)",
+  "description": "Value of the baskets still to ship on store orders past their committed ship date.",
+  "type": "DeepSee",
+  "baseObject": "SalesOrder",
+  "status": "Active",
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "BGOrderService",
+    "kpiMeasure": "OpenValue",
+    "valueType": "raw",
+    "kpiConditions": [
+      "[ServiceStatus].[H1].[Status].&[LateToShip]"
+    ],
+    "kpiDimensions": [
+      {
+        "name": "store",
+        "label": "Store",
+        "cubeDimension": "[Customer].[H1].[Customer]"
+      }
+    ]
+  }
+}

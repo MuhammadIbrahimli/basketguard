@@ -1,0 +1,170 @@
+/// Task 3: humidity alerts for the warehouse.
+/// Poll() pulls hourly relative humidity for the warehouse coordinates from Open-Meteo
+/// (free, no key), stores it, rebuilds the humidity cube, and opens an SCO Issue
+/// when the next 48 hours reach the threshold. BasketGuard.Weather.Service calls it
+/// on a schedule from the SCO interoperability production.
+Class BasketGuard.Weather.Monitor
+{
+
+Parameter LOCATION = "LOC-WARE-001";
+
+Parameter DEFAULTTHRESHOLD = 80;
+
+Parameter ISSUECATEGORY = "Humidity";
+
+/// Current time in UTC (weather readings are stored in UTC).
+ClassMethod NowUTC(addDays As %Integer = 0) As %String
+{
+    set ts = $ztimestamp
+    quit $zdatetime(($piece(ts, ",", 1) + addDays)_","_($piece(ts, ",", 2) \ 1), 3)
+}
+
+ClassMethod Threshold() As %Numeric
+{
+    quit +$get(^BasketGuard("humidityThreshold"), ..#DEFAULTTHRESHOLD)
+}
+
+/// Cube helper: which forecast window a reading falls in, relative to now.
+ClassMethod Window(time As %String) As %String
+{
+    set h = ##class(BasketGuard.Util).DaysBetween(..NowUTC(), time)
+    quit:h="" "Unknown"
+    quit $select(h < -1: "Older", h < 0: "Last24h", h <= 2: "Next48h", 1: "Later")
+}
+
+ClassMethod Level(rh As %Numeric) As %String
+{
+    quit:rh="" "Unknown"
+    quit $select(rh >= 90: "Very damp (90%+)", rh >= ..Threshold(): "Damp", rh >= 60: "Normal", 1: "Dry")
+}
+
+/// Poll the weather source, store readings, rebuild the cube, raise an issue if needed.
+/// source: "" or "open-meteo" (live, falls back to the sample if unreachable), or "file" (bundled sample).
+ClassMethod Poll(source As %String = "") As %DynamicObject
+{
+    set out = {"location": (..#LOCATION), "threshold": (..Threshold())}
+    set loc = ..#LOCATION
+    &sql(SELECT latitude, longitude INTO :lat, :lon FROM SC_Data.Location WHERE uid = :loc)
+    if SQLCODE '= 0 quit {"error": ("Location "_loc_" not found")}
+    set json = "", used = ""
+    if source '= "file" {
+        set sc = ..FetchOpenMeteo(lat, lon, .json)
+        if $$$ISOK(sc) { set used = "open-meteo" } else { set out.liveError = $system.Status.GetErrorText(sc) }
+    }
+    if json = "" {
+        set sc = ..ReadSample(.json), used = "sample-file"
+        if $$$ISERR(sc) quit {"error": ($system.Status.GetErrorText(sc))}
+    }
+    set out.source = used
+    set n = 0
+    try {
+        set data = {}.%FromJSON(json)
+        set times = data.hourly.time, rhs = data.hourly."relative_humidity_2m", temps = data.hourly."temperature_2m"
+        for i = 0:1:times.%Size()-1 {
+            set t = $translate(times.%Get(i), "T", " ")_$select($length(times.%Get(i)) = 16: ":00", 1: "")
+            set sc = ##class(BasketGuard.Data.HumidityReading).Upsert(loc, t, rhs.%Get(i), $select($isobject(temps): temps.%Get(i), 1: ""), used)
+            set:$$$ISOK(sc) n = n + 1
+        }
+    } catch ex {
+        set out.parseError = ex.DisplayString()
+    }
+    set out.readingsStored = n
+    do ##class(%DeepSee.Utils).%BuildCube("BGHumidity", 0, 0)
+    set eval = ..Evaluate(used)
+    set out.peak = eval.peak, out.issue = eval.issue, out.action = eval.action
+    quit out
+}
+
+ClassMethod FetchOpenMeteo(lat As %Numeric, lon As %Numeric, Output json As %String) As %Status
+{
+    set json = ""
+    try {
+        set req = ##class(%Net.HttpRequest).%New()
+        set req.Server = "api.open-meteo.com", req.Https = 1, req.SSLConfiguration = "BasketGuardSSL", req.Timeout = 15
+        set url = "/v1/forecast?latitude="_lat_"&longitude="_lon_"&hourly=relative_humidity_2m,temperature_2m&past_days=1&forecast_days=3&timezone=GMT"
+        set sc = req.Get(url)
+        if $$$ISERR(sc) return sc
+        if req.HttpResponse.StatusCode '= 200 return $$$ERROR($$$GeneralError, "Open-Meteo returned HTTP "_req.HttpResponse.StatusCode)
+        set json = req.HttpResponse.Data.Read(10000000)
+    } catch ex {
+        return ex.AsStatus()
+    }
+    quit $$$OK
+}
+
+/// The bundled sample feed (Open-Meteo response format), shifted so its hours start
+/// today (UTC) and the damp spell falls tomorrow; used offline or when the live source cannot be reached.
+ClassMethod ReadSample(Output json As %String) As %Status
+{
+    set file = $get(^BasketGuard("home"))_"/weather/sample-open-meteo.json"
+    set stream = ##class(%Stream.FileCharacter).%New()
+    set sc = stream.LinkToFile(file)
+    if $$$ISERR(sc) quit sc
+    if 'stream.Size quit $$$ERROR($$$GeneralError, "Sample weather file not found: "_file)
+    set data = {}.%FromJSON(stream)
+    // shift sample hours so the damp spell is always "tomorrow"
+    set today = +$ztimestamp, times = []
+    for i = 0:1:data.hourly.time.%Size()-1 {
+        set h = today + (i \ 24)
+        do times.%Push($zdate(h, 3)_"T"_$translate($justify(i # 24, 2), " ", "0")_":00")
+    }
+    set data.hourly.time = times
+    set json = data.%ToJSON()
+    quit $$$OK
+}
+
+/// Look at the next 48 hours; open one SCO Issue per damp spell (none while one is open).
+ClassMethod Evaluate(source As %String = "") As %DynamicObject
+{
+    set loc = ..#LOCATION, thr = ..Threshold(), now = ..NowUTC(), until = ..NowUTC(2)
+    &sql(SELECT TOP 1 relativeHumidity, readingTime INTO :rh, :at FROM BasketGuard_Data.HumidityReading
+         WHERE locationId = :loc AND readingTime >= :now AND readingTime <= :until ORDER BY relativeHumidity DESC, readingTime)
+    if SQLCODE '= 0 quit {"peak": null, "issue": null, "action": "No forecast hours stored yet."}
+    set peak = {"relativeHumidity": (+rh), "at": (at)}
+    set cat = ..#ISSUECATEGORY
+    &sql(SELECT TOP 1 uid INTO :openUid FROM SC_Data.Issue WHERE issueCategory = :cat AND impactedObjectId = :loc AND status = 'open')
+    set hasOpen = (SQLCODE = 0)
+    if rh < thr {
+        quit {"peak": (peak), "issue": ($select(hasOpen: openUid, 1: "")), "action": ("Humidity stays below "_thr_"% for the next 48 hours.")}
+    }
+    if hasOpen quit {"peak": (peak), "issue": (openUid), "action": "An open humidity issue already covers this spell."}
+    set soft = ..SoftGoodsUnits()
+    set issue = ##class(SC.Data.Issue).%New()
+    set issue.uid = "BG-HUM-"_$translate($zdatetime($horolog, 8), ": ", "")
+    set issue.description = $extract("Humidity "_(+rh)_"% forecast at the warehouse, "_$extract(at, 6, 16)_" UTC. Protect cookies.", 1, 128)
+    set issue.issueCategory = cat, issue.impactedObjectType = "Location", issue.impactedObjectId = loc
+    set issue.triggerType = "externalEvent", issue.triggerObjectId = $select(source '= "": source, 1: "weather"), issue.source = "BasketGuard"
+    set issue.status = "open"
+    set issue.severity = $select(rh >= 90: 1, 1: 2)
+    set hours = ##class(BasketGuard.Util).DaysBetween(now, at) * 24
+    set issue.urgency = $select(hours < 12: 1, hours < 24: 2, 1: 3)
+    set issue.issueData = {"peakHumidity": (+rh), "peakAt": (at), "threshold": (thr), "softGoodsUnits": (soft),
+        "advice": "Move cookies and gingerbread away from dock doors, close bay doors, run dehumidifiers."}.%ToJSON()
+    set sc = issue.%Save()
+    if $$$ISERR(sc) quit {"peak": (peak), "issue": null, "action": ("Could not save issue: "_$system.Status.GetErrorText(sc))}
+    quit {"peak": (peak), "issue": (issue.uid), "action": ("Opened issue "_issue.uid_": "_issue.description)}
+}
+
+/// Units of soft goods (cookies) in the warehouse that damp air spoils first.
+ClassMethod SoftGoodsUnits() As %Numeric
+{
+    set loc = ..#LOCATION
+    &sql(SELECT SUM(i.quantity) INTO :u FROM SC_Data.ProductInventory i JOIN SC_Data.Product p ON p.uid = i.productId
+         WHERE i.siteLocationId = :loc AND p.productCategory = 'Cookies')
+    quit +$get(u)
+}
+
+/// For the API/dashboard: latest readings, the 48-hour peak and open humidity issues.
+ClassMethod Status() As %DynamicObject
+{
+    set out = {"location": (..#LOCATION), "threshold": (..Threshold()), "timesAreUTC": true, "now": (..NowUTC()), "hours": [], "openIssues": []}
+    set now = ..NowUTC(-1), until = ..NowUTC(2), loc = ..#LOCATION
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT readingTime, relativeHumidity, temperatureC, source FROM BasketGuard_Data.HumidityReading WHERE locationId = ? AND readingTime BETWEEN ? AND ? ORDER BY readingTime", loc, now, until)
+    while rs.%Next() { do out.hours.%Push({"time": (rs.readingTime), "rh": (+rs.relativeHumidity), "tempC": (rs.temperatureC), "source": (rs.source)}) }
+    set cat = ..#ISSUECATEGORY
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, description, severity, urgency, recordCreatedTime FROM SC_Data.Issue WHERE issueCategory = ? AND status = 'open' ORDER BY recordCreatedTime DESC", cat)
+    while rs.%Next() { do out.openIssues.%Push({"uid": (rs.uid), "description": (rs.description), "severity": (rs.severity), "urgency": (rs.urgency), "created": (rs.recordCreatedTime)}) }
+    quit out
+}
+
+}

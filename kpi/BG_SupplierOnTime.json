@@ -1,0 +1,17 @@
+{
+  "name": "BG_SupplierOnTime",
+  "label": "Supplier on-time delivery %",
+  "description": "Share of delivered supply shipments that arrived by the supplier's committed date. Break down by supplier.",
+  "type": "DeepSee",
+  "baseObject": "SupplyShipment",
+  "status": "Active",
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "BGSupplierDelivery",
+    "kpiMeasure": "Shipments",
+    "valueType": "percentage",
+    "kpiConditions": ["[DeliveryStatus].[H1].[Status].&[OnTime]"],
+    "baseConditions": ["[Delivered].[H1].[Delivered].&[Yes]"],
+    "kpiDimensions": [{"name": "supplier", "label": "Supplier", "cubeDimension": "[Supplier].[H1].[Supplier]"}]
+  }
+}
