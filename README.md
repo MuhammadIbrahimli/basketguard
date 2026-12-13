@@ -1,10 +1,13 @@
 # BasketGuard
 
-**TL;DR:** BasketGuard turns CrunchCo's supply chain data into a Monday-morning plan for Sam, the warehouse manager. One command sets up InterSystems Supply Chain Orchestrator with the contest data. It then adds four SCO analytics cubes, five SCO Business KPIs, a next-lot REST API, an hourly humidity feed that opens SCO issues, and a one-page dashboard that starts with **"Do this first"**.
+**TL;DR:** BasketGuard turns CrunchCo's supply chain data into a Monday-morning plan for Sam, the warehouse manager. One command sets up InterSystems Supply Chain Orchestrator with the contest data. It adds four SCO analytics cubes, five SCO Business KPIs, a next-lot REST API, an hourly humidity feed that opens SCO issues, a zone-by-zone plan that says which stock to move before a damp spell (from our own warehouse-sensor dataset), interactive API docs generated from the code, and a one-page dashboard that starts with **"Do this first"**.
+
+**Online demo (read-only snapshot):** https://muhammadibrahimli.github.io/basketguard/
 
 ```bash
 ./scripts/install.sh          # about 3 minutes on the first run (image pull not counted)
-# then open http://localhost:52773/api/basketguard/   (login superuser / SYS)
+# then open http://localhost:52773/api/basketguard/       dashboard  (login superuser / SYS)
+#      and  http://localhost:52773/api/basketguard/docs   interactive API docs
 ```
 
 ## What Sam sees on Monday morning
@@ -17,7 +20,9 @@ As of Monday, December 14, 2026 (the contest snapshot), the dashboard opens with
 4. **Baskets at risk.** Each short part, the orders and dollars it blocks, and the next delivery. Delivery dates are *likely* dates: the supplier's promise plus that supplier's average delay so far.
 5. **Supplier scorecard** with on-time bars and shipments in transit past their promised date.
 6. **Next lot to pick.** Choose an item and get the lot to pack first, plus the lots that were skipped and why.
-7. **Revenue by basket**, shipped and still open, and the **lots that cannot ship** because they are expired or expire within 21 days.
+7. **Revenue by basket**, shipped and still open.
+8. **Move before the damp spell.** Each storage zone's expected indoor peak for the coming forecast, and the stock that will sit above its humidity limit, with where to move it: *Caramel Popcorn Tin: 4,460 units from Dock A (81.5%) to Mezzanine C (48.5%), caramel turns sticky above 60%.* Moves stay within each zone's free capacity.
+9. The **lots that cannot ship** because they are expired or expire within 21 days.
 
 An **As of** date at the top lets Sam replay any day. Changing it rebuilds the cubes, so the KPIs and the plan always agree.
 
@@ -32,6 +37,22 @@ An **As of** date at the top lets Sam replay any day. Changing it rebuilds the c
 
 The five KPIs are ordinary SCO Business KPIs, so they also appear in SCO's own KPI list and can be used by SCO's issue and workflow tools.
 
+## Zone-by-zone humidity plan (our own dataset)
+
+The contest data has one humidity number for the whole warehouse, but the dock bays get damp long before a dehumidified mezzanine does. BasketGuard ships its own dataset in [`data/own/`](data/own/README.md): four storage zones, where each part is slotted, the humidity limit of each product family, and two weeks of hourly indoor readings from a logger in each zone next to a rooftop logger outside (1,344 rows, synthetic, made by `scripts/make_zone_dataset.py` from a fixed seed).
+
+`BasketGuard.Zones` (Embedded Python) fits a least-squares line per zone, *indoor = base + gain × outdoor*, so it learns that Dock A follows 73% of every change outside air while Mezzanine C follows 20% (R² 0.76–0.92). It applies each line to the forecast peak, joins SCO's `ProductInventory` and `Product` tables, and lists the stock that will sit above its limit with a move to the driest zone that has room. The humidity Issue in SCO carries the move as `zonePlan`, and `GET /zones?outdoorPeak=95` answers "what if it gets worse".
+
+## Interactive API docs (Community Idea DPI-I-767)
+
+BasketGuard implements the Community Opportunity idea [DPI-I-767, "Automatically Expose Interactive API Documentation"](https://ideas.intersystems.com/ideas/DPI-I-767). `GET /api/basketguard/openapi.json` builds an OpenAPI 3.0.3 document at request time from the compiled REST class: routes and path parameters from its `UrlMap`, summaries, query parameters and example bodies from each method's doc comment, and nested `Map` entries followed. `GET /api/basketguard/docs` is a self-contained explorer (no CDN) where Sam's IT team can read every endpoint and press **Try it**.
+
+It is not tied to BasketGuard: `openapi.json?class=scbiAPI.disp` documents SCO's own KPI API (8 paths) and `?class=datamodelAPI.disp` the SCO Data API (81 paths), each pointed at its own web application, and `docs?class=…` opens them in the explorer. The specs pass `openapi-spec-validator`.
+
+## Online demo
+
+https://muhammadibrahimli.github.io/basketguard/ is the dashboard running on a read-only snapshot of a real install: `scripts/build_static_demo.py` calls every GET endpoint the dashboard uses (28 answers, including the lot finder for all 16 items) and saves them in `docs/`. Nothing is edited by hand. The date and weather buttons need an installed copy.
+
 ## Install
 
 You need Docker with Compose. The script uses the same images as the contest setup:
@@ -40,11 +61,12 @@ You need Docker with Compose. The script uses the same images as the contest set
 ```bash
 git clone https://github.com/MuhammadIbrahimli/basketguard && cd basketguard
 ./scripts/install.sh
-python3 tests/test_api.py      # 22 end-to-end checks, standard library only
+python3 tests/test_api.py      # 36 end-to-end checks, standard library only
 node tests/dashboard_smoke.js  # optional: runs the dashboard script against the live API
+node tests/docs_smoke.js       # optional: the API explorer lists every route and "Try it" works
 ```
 
-`install.sh` starts the containers, waits for IRIS, and compiles the classes in `src/`. It then loads the 17 contest CSVs into `SC_Data` (row counts are checked against the files), builds the cubes, creates the `/api/basketguard` web app, adds the weather service to the running production, and creates the KPIs. Re-running it is safe.
+`install.sh` starts the containers, waits for IRIS, and compiles the classes in `src/`. It then loads the 17 contest CSVs into `SC_Data` (row counts are checked against the files) and our zone dataset into `BasketGuard_Data`, builds the cubes, creates the `/api/basketguard` web app, adds the weather service to the running production, and creates the KPIs. Re-running it is safe.
 
 Ports: 52773 (web) and 1972 (IRIS). Data is kept in `./.iris-data`.
 
@@ -61,7 +83,11 @@ All routes are under `/api/basketguard` and use IRIS password authentication.
 | `GET /humidity` · `POST /humidity/poll` | readings and open issues · fetch now (`?source=file` uses the sample) |
 | `GET /kpi/{name}` | value of a `BG_` KPI from SCO (`?expandDimension=`) |
 | `GET /revenue` · `GET /items` | revenue by basket · items for the lot finder |
+| `GET /zones` | zone-by-zone humidity plan and moves (`?outdoorPeak=` for what-if) |
 | `GET /asof` · `PUT /asof` | the as-of date (`{"asOf":"2026-12-14"}`), which rebuilds the cubes |
+| `GET /openapi.json` · `GET /docs` | OpenAPI 3.0.3 for this API (or `?class=` any REST class) · interactive explorer |
+
+The full, always-current list is at `/api/basketguard/docs`.
 
 ## Design notes
 
@@ -73,15 +99,34 @@ All routes are under `/api/basketguard` and use IRIS password authentication.
 ## Project layout
 
 ```
-src/BasketGuard/   ObjectScript: cubes, REST API, lot logic, weather service, installer
-python/            plan and scorecard logic (embedded Python)
-scripts/           install.sh, load_data.py, dev_sync.sh
+src/BasketGuard/   cubes, REST API, lot logic, weather service, zone plan and OpenAPI generator (Embedded Python), installer
+python/            plan and scorecard logic (Embedded Python)
+scripts/           install.sh, load_data.py, make_zone_dataset.py, build_static_demo.py, dev_sync.sh
 kpi/               SCO Business KPI definitions (JSON)
-dashboard/         single-page dashboard (plain HTML, JS and SVG; nothing loaded from outside)
+dashboard/         dashboard and API explorer (plain HTML, JS and SVG; nothing loaded from outside)
+docs/              online demo: the dashboard on a saved snapshot (GitHub Pages)
 weather/           sample weather file (made-up data, see above)
 data/              contest dataset (MIT, InterSystems; see data/LICENSE-dataset)
-tests/             end-to-end API tests and a dashboard smoke test
+data/own/          our own warehouse-zone dataset (synthetic, see data/own/README.md)
+tests/             end-to-end API tests and smoke tests for the dashboard and the API explorer
 ```
+
+## Bonus table
+
+| Bonus | Proof | Added |
+|---|---|---|
+| Build Your Own Dataset | [`data/own/`](data/own/README.md): warehouse zones, slotting, humidity limits and 1,344 logger readings, made by [`scripts/make_zone_dataset.py`](scripts/make_zone_dataset.py); used by [`BasketGuard.Zones`](src/BasketGuard/Zones.cls) and the "Move before the damp spell" panel | + |
+| Business Intelligence Visualization | | |
+| Embedded Python | [`BasketGuard.Zones`](src/BasketGuard/Zones.cls) (zone fits and move plan), [`BasketGuard.OpenAPI`](src/BasketGuard/OpenAPI.cls) (spec generator), [`Installer.LoadData`](src/BasketGuard/Installer.cls) with [`scripts/load_data.py`](scripts/load_data.py), and [`python/basketguard_logic.py`](python/basketguard_logic.py) for the plan, all run inside IRIS | + |
+| Docker Container Usage | [`docker-compose.yml`](docker-compose.yml) and [`scripts/install.sh`](scripts/install.sh): one command from an empty folder; see [Install](#install) | + |
+| IPM Package Deployment | | |
+| Online Demo | https://muhammadibrahimli.github.io/basketguard/ (read-only snapshot, see [Online demo](#online-demo)) | + |
+| Implement an InterSystems Community Idea | [DPI-I-767](https://ideas.intersystems.com/ideas/DPI-I-767): `/api/basketguard/docs` and `/openapi.json`, see [Interactive API docs](#interactive-api-docs-community-idea-dpi-i-767) | + |
+| Find a Bug in Supply Chain Orchestrator | | |
+| Complete the Survey | | |
+| First Article on Developer Community | | |
+| Second Article on Developer Community | | |
+| Video | | |
 
 ## Use of AI
 

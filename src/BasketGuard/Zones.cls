@@ -153,9 +153,12 @@ ClassMethod IssueNote() As %String
 {
     set p = ..Plan()
     if 'p.moves.%Size() quit ""
-    set zones = "", it = p.moves.%GetIterator()
-    while it.%GetNext(, .m) { set:(","_zones_",")'[(","_m.fromZone_",") zones = zones_$select(zones = "": "", 1: ",")_m.fromZone }
-    quit "Move "_p.unitsToMove_" units from "_zones_" to "_p.moves.%Get(0).toZone
+    set from = "", to = "", it = p.moves.%GetIterator()
+    while it.%GetNext(, .m) {
+        set:(", "_from_", ")'[(", "_m.fromZone_", ") from = from_$select(from = "": "", 1: ", ")_m.fromZone
+        set:(", "_to_", ")'[(", "_m.toZone_", ") to = to_$select(to = "": "", 1: ", ")_m.toZone
+    }
+    quit "Move "_p.unitsToMove_" units from "_from_" to "_to
 }
 
 }

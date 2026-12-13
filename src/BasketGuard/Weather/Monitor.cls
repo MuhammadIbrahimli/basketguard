@@ -122,6 +122,15 @@ ClassMethod Evaluate(source As %String = "") As %DynamicObject
     if SQLCODE '= 0 quit {"peak": null, "issue": null, "action": "No forecast hours stored yet."}
     set peak = {"relativeHumidity": (+rh), "at": (at)}
     set cat = ..#ISSUECATEGORY
+    // The hourly service and a manual poll can run at the same moment: one at a time.
+    lock +^BasketGuard("issue"):10
+    set out = ..OpenOrReuse(source, loc, thr, now, rh, at, peak, cat)
+    lock -^BasketGuard("issue")
+    quit out
+}
+
+ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObject [ Private ]
+{
     &sql(SELECT TOP 1 uid INTO :openUid FROM SC_Data.Issue WHERE issueCategory = :cat AND impactedObjectId = :loc AND status = 'open')
     set hasOpen = (SQLCODE = 0)
     if rh < thr {
