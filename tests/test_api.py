@@ -85,6 +85,21 @@ check("moves fit the free capacity of each zone", all(u <= cap[k] for k, u in us
 code, dry = call(A + "/zones?outdoorPeak=40")
 check("what-if: dry air means nothing to move", code == 200 and not dry["moves"] and not dry["unmoved"], dry.get("headline"))
 
+# Community Idea DPI-I-767: API docs generated from the compiled class
+code, spec = call(A + "/openapi.json")
+ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
+check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
+check("every UrlMap route is documented (16 operations)", len(ops) == 16, len(ops))
+check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
+check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
+check("operation ids are unique", len({o["operationId"] for ms in spec["paths"].values() for o in ms.values()}) == len(ops), "")
+code, sco = call(A + "/openapi.json?class=scbiAPI.disp")
+check("works for SCO's own KPI API class too", code == 200 and "/kpi/values/{kpiName}" in sco["paths"] and sco["servers"][0]["url"] == "/api/SC/scbi/v1", sco.get("servers"))
+code, bad = call(A + "/openapi.json?class=No.Such.Class")
+check("unknown class gives 404", code == 404, code)
+code, html = call(A + "/docs")
+check("API explorer page is served", code == 200 and "Try it" in html, code)
+
 # Task 4: dashboard KPIs and the Monday plan agree
 code, m = call(A + "/monday")
 check("Monday plan answers", code == 200 and m["actions"], code)

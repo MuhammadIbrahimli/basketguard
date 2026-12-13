@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BasketGuard API docs</title>
+<style>
+  :root { --bg:#f6f4ef; --card:#fff; --ink:#1d2433; --muted:#667085; --line:#e4e1d8; --good:#1f8a4c; --bad:#c2352b; --accent:#23527c; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:16px 24px; border-bottom:1px solid var(--line); background:var(--card); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:20px; } header a { color:var(--accent); }
+  main { max-width:1100px; margin:0 auto; padding:16px 24px 40px; }
+  .op { background:var(--card); border:1px solid var(--line); border-radius:10px; margin:10px 0; }
+  .op > summary { cursor:pointer; padding:10px 14px; display:flex; gap:10px; align-items:center; list-style:none; }
+  .op > summary::-webkit-details-marker { display:none; }
+  .m { font:600 12px ui-monospace,monospace; padding:2px 8px; border-radius:6px; color:#fff; min-width:54px; text-align:center; }
+  .GET{background:#23527c} .POST{background:#1f8a4c} .PUT{background:#c77700} .DELETE{background:#c2352b} .PATCH{background:#6b4fa3}
+  .path { font:13px ui-monospace,monospace; } .sum { color:var(--muted); }
+  .body { padding:0 14px 14px; border-top:1px solid var(--line); }
+  label { display:block; margin:8px 0 2px; font-size:12px; color:var(--muted); }
+  input, textarea { width:100%; font:13px ui-monospace,monospace; padding:6px 8px; border:1px solid var(--line); border-radius:6px; }
+  button { margin-top:10px; font:inherit; padding:6px 14px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
+  pre { background:#1d2433; color:#e8eaf0; padding:10px; border-radius:8px; overflow:auto; max-height:420px; font-size:12px; }
+  .status { margin-top:10px; font-size:13px; } .ok { color:var(--good); } .err { color:var(--bad); } .muted { color:var(--muted); }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:22px 0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">API docs</h1>
+  <span class="muted" id="meta"></span>
+  <a id="specLink" href="#">openapi.json</a>
+  <a id="dashLink" href="./">Dashboard</a>
+</header>
+<main id="ops"><p class="muted">Loading the OpenAPI description…</p></main>
+<script>
+const BASE = location.pathname.replace(/\/docs\/?$/, "");
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const cls = new URLSearchParams(location.search).get("class");
+const specUrl = BASE + "/openapi.json" + (cls ? "?class=" + encodeURIComponent(cls) : "");
+
+async function tryIt(id, method, path, op, server) {
+  const f = $(id);
+  let url = path;
+  for (const p of op.parameters || []) {
+    const v = f.querySelector(`[data-p="${p.name}"]`).value;
+    if (p.in === "path") url = url.replace("{" + p.name + "}", encodeURIComponent(v));
+  }
+  const q = (op.parameters || []).filter(p => p.in === "query").map(p => [p.name, f.querySelector(`[data-p="${p.name}"]`).value]).filter(([, v]) => v !== "");
+  if (q.length) url += "?" + q.map(([k, v]) => encodeURIComponent(k) + "=" + encodeURIComponent(v)).join("&");
+  const opts = {method: method.toUpperCase(), credentials: "same-origin", headers: {}};
+  const bodyEl = f.querySelector("textarea");
+  if (bodyEl && bodyEl.value.trim()) { opts.body = bodyEl.value; opts.headers["Content-Type"] = "application/json"; }
+  const out = f.querySelector(".out"), st = f.querySelector(".status");
+  st.textContent = "Calling…"; out.textContent = "";
+  const t = performance.now();
+  try {
+    const r = await fetch(server + url, opts);
+    const text = await r.text();
+    st.innerHTML = `<span class="${r.ok ? "ok" : "err"}">HTTP ${r.status}</span> <span class="muted">${Math.round(performance.now() - t)} ms · ${esc(opts.method)} ${esc(server + url)}</span>`;
+    let shown = text;
+    try { shown = JSON.stringify(JSON.parse(text), null, 2); } catch (e) { if (text.startsWith("<")) shown = "(HTML page, " + text.length + " characters)"; }
+    out.textContent = shown.length > 20000 ? shown.slice(0, 20000) + "\n… cut at 20,000 characters" : shown;
+    f.querySelector(".curl").textContent = `curl -u USER:PASS -X ${opts.method} '${location.origin}${server}${url}'` + (opts.body ? ` -H 'Content-Type: application/json' -d '${opts.body}'` : "");
+  } catch (e) { st.innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+
+(async () => {
+  $("specLink").href = specUrl;
+  let spec;
+  try { const r = await fetch(specUrl, {credentials: "same-origin"}); spec = await r.json(); if (!r.ok) throw new Error(spec.error || "HTTP " + r.status); }
+  catch (e) { $("ops").innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  const server = (spec.servers && spec.servers[0] && spec.servers[0].url) || BASE;
+  $("title").textContent = spec.info.title;
+  const n = Object.values(spec.paths).reduce((a, p) => a + Object.keys(p).length, 0);
+  $("meta").textContent = `${n} operations · OpenAPI ${spec.openapi} · generated from the compiled class, so it cannot drift from the code`;
+  let html = spec.info.description ? `<p class="muted">${esc(spec.info.description)}</p>` : "", i = 0;
+  const ops = [];
+  for (const tag of spec.tags || [{name: ""}]) {
+    html += tag.name ? `<h2>${esc(tag.name)}</h2>` : "";
+    for (const [path, methods] of Object.entries(spec.paths)) for (const [method, op] of Object.entries(methods)) {
+      if (tag.name && !(op.tags || []).includes(tag.name)) continue;
+      const id = "op" + (i++); ops.push([id, method, path, op]);
+      const ex = op.requestBody && op.requestBody.content["application/json"].example;
+      html += `<details class="op" id="${id}"><summary><span class="m ${method.toUpperCase()}">${method.toUpperCase()}</span><span class="path">${esc(path)}</span><span class="sum">${esc(op.summary)}</span></summary><div class="body">
+        ${op.description && op.description !== op.summary ? `<p>${esc(op.description)}</p>` : ""}
+        ${(op.parameters || []).map(p => `<label>${esc(p.name)} <span class="muted">(${p.in}${p.required ? ", required" : ""})</span></label><input data-p="${esc(p.name)}" value="${esc(p.example ?? (p.name === "item" ? "PART003" : p.name === "name" ? "BG_SupplierOnTime" : ""))}">`).join("")}
+        ${op.requestBody ? `<label>JSON body</label><textarea rows="3">${esc(ex ? JSON.stringify(ex) : "")}</textarea>` : ""}
+        <button data-op="${id}">Try it</button>
+        <div class="status"></div><pre class="out"></pre><div class="muted curl" style="font:12px ui-monospace,monospace"></div>
+      </div></details>`;
+    }
+  }
+  $("ops").innerHTML = html;
+  for (const [id, method, path, op] of ops) $(id).querySelector("button").onclick = () => tryIt(id, method, path, op, server);
+})();
+</script>
+</body>
+</html>

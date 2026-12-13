@@ -25,16 +25,19 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/items" Method="GET" Call="Items"/>
   <Route Url="/asof" Method="GET" Call="GetAsOf"/>
   <Route Url="/asof" Method="PUT" Call="SetAsOf"/>
+  <Route Url="/openapi.json" Method="GET" Call="OpenAPISpec"/>
+  <Route Url="/docs" Method="GET" Call="Docs"/>
 </Routes>
 }
 
+/// GET /health — liveness check: app name and the as-of date the plan uses.
 ClassMethod Health() As %Status
 {
     write {"status": "ok", "app": "BasketGuard", "asOf": (##class(BasketGuard.Util).AsOf())}.%ToJSON()
     quit $$$OK
 }
 
-/// GET /lots/next/{item}?location=LOC-WARE-001&asOf=2026-12-14&windowDays=21
+/// GET /lots/next/{item}?location=LOC-WARE-001&asOf=2026-12-14&windowDays=21 — next lot to pick (first expiring lot that still clears the ship window), with every skipped lot and why.
 ClassMethod NextLot(item As %String) As %Status
 {
     set r = ##class(BasketGuard.Lots).NextLot(item, $get(%request.Data("location", 1)), $get(%request.Data("asOf", 1)), $get(%request.Data("windowDays", 1)))
@@ -54,25 +57,28 @@ ClassMethod ZonePlan() As %Status
     quit $$$OK
 }
 
+/// GET /suppliers/ontime — supplier scorecard, worst first: on-time %, average days late, shipments in transit past their promise.
 ClassMethod SupplierOnTime() As %Status
 {
     write ##class(BasketGuard.Monday).SupplierScorecard().%ToJSON()
     quit $$$OK
 }
 
+/// GET /monday — Sam's Monday plan: actions, shortages by part, late store orders, expiring lots, suppliers.
 ClassMethod Monday() As %Status
 {
     write ##class(BasketGuard.Monday).Brief().%ToJSON()
     quit $$$OK
 }
 
+/// GET /humidity — stored hourly humidity around now, the alert threshold and open humidity issues (times in UTC).
 ClassMethod Humidity() As %Status
 {
     write ##class(BasketGuard.Weather.Monitor).Status().%ToJSON()
     quit $$$OK
 }
 
-/// POST /humidity/poll  — fetch now (body may be {"source":"file"} to use the bundled sample feed)
+/// POST /humidity/poll {"source":"file"} — fetch the forecast now, store it and open an SCO Issue if it crosses the threshold (send source "file" to use the bundled sample feed)
 ClassMethod HumidityPoll() As %Status
 {
     set body = {}
@@ -127,13 +133,14 @@ ClassMethod Items() As %Status
     quit $$$OK
 }
 
+/// GET /asof — the date the plan treats as "today".
 ClassMethod GetAsOf() As %Status
 {
     write {"asOf": (##class(BasketGuard.Util).AsOf())}.%ToJSON()
     quit $$$OK
 }
 
-/// PUT /asof {"asOf":"2026-12-21"} or {"asOf":"today"}; rebuilds the date-based cubes.
+/// PUT /asof {"asOf":"2026-12-21"} — set the date the plan treats as "today" (send "today" for the real date); rebuilds the date-based cubes.
 ClassMethod SetAsOf() As %Status
 {
     set body = {}.%FromJSON(%request.Content)
@@ -143,6 +150,7 @@ ClassMethod SetAsOf() As %Status
     quit $$$OK
 }
 
+/// GET / — the BasketGuard dashboard (HTML).
 ClassMethod Dashboard() As %Status
 {
     set %response.ContentType = "text/html"
@@ -150,6 +158,39 @@ ClassMethod Dashboard() As %Status
     set stream = ##class(%Stream.FileCharacter).%New()
     set stream.TranslateTable = "UTF8"
     if '##class(%File).Exists(file) { write "<p>Dashboard file not found: ", ..EscapeHTML(file), "</p>" quit $$$OK }
+    do stream.LinkToFile(file)
+    do stream.OutputToDevice()
+    quit $$$OK
+}
+
+/// GET /openapi.json?class=BasketGuard.API — OpenAPI 3.0.3 description of this API, built from the compiled class (Community Idea DPI-I-767). Pass class= to document another %CSP.REST class.
+ClassMethod OpenAPISpec() As %Status
+{
+    set cls = $get(%request.Data("class", 1), $classname())
+    if '##class(BasketGuard.OpenAPI).IsRestClass(cls) {
+        set %response.Status = "404 Not Found"
+        write {"error": ("Not a compiled %CSP.REST class: "_cls)}.%ToJSON()
+        quit $$$OK
+    }
+    set base = $select(cls = $classname(): %request.Application, 1: ##class(BasketGuard.OpenAPI).AppPathFor(cls))
+    if $extract(base, *) = "/" { set base = $extract(base, 1, *-1) }
+    write ##class(BasketGuard.OpenAPI).SpecJSON(cls, base, $select(cls = $classname(): "BasketGuard API", 1: cls))
+    quit $$$OK
+}
+
+/// GET /docs — interactive API explorer: read each endpoint and try it from the browser (Community Idea DPI-I-767).
+ClassMethod Docs() As %Status
+{
+    quit ..ServeFile("/dashboard/docs.html")
+}
+
+ClassMethod ServeFile(rel As %String) As %Status [ Private ]
+{
+    set %response.ContentType = "text/html"
+    set file = $get(^BasketGuard("home"))_rel
+    set stream = ##class(%Stream.FileCharacter).%New()
+    set stream.TranslateTable = "UTF8"
+    if '##class(%File).Exists(file) { write "<p>File not found: ", ..EscapeHTML(file), "</p>" quit $$$OK }
     do stream.LinkToFile(file)
     do stream.OutputToDevice()
     quit $$$OK
