@@ -15,6 +15,9 @@
   input, select, button { font:inherit; padding:5px 9px; border-radius:6px; border:1px solid #c9cfdb; }
   button { background:var(--accent); color:#fff; border-color:var(--accent); cursor:pointer; }
   button.ghost { background:transparent; color:#fff; border-color:#c9cfdb; }
+  header input { background:#fff; color:var(--ink); color-scheme:light; }
+  header input:disabled { background:#e9ecf2; color:var(--ink); -webkit-text-fill-color:var(--ink); opacity:1; }
+  button:disabled { opacity:.55; cursor:not-allowed; }
   main { padding:18px 22px 40px; display:grid; gap:16px; grid-template-columns:repeat(12,1fr); max-width:1400px; margin:0 auto; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
   .card h2 { font-size:14px; margin:0 0 10px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); }
