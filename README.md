@@ -150,7 +150,7 @@ module.xml         IPM package definition
 | Complete the Survey | Survey submitted | + |
 | First Article on Developer Community | | |
 | Second Article on Developer Community | | |
-| Video | | |
+| Video | [Sam's Monday morning in BasketGuard](https://youtu.be/A6CKxqycvso) (YouTube, under 5 minutes, the working app) | + |
 
 ## Use of AI
 
