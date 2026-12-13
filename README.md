@@ -38,7 +38,7 @@ You need Docker with Compose. The script uses the same images as the contest set
 `intersystems/supplychainorchestrator-community:2026.1-1.7.3` and `intersystems/webgateway:2026.1`.
 
 ```bash
-git clone <this repo> basketguard && cd basketguard
+git clone https://github.com/MuhammadIbrahimli/basketguard && cd basketguard
 ./scripts/install.sh
 python3 tests/test_api.py      # 22 end-to-end checks, standard library only
 node tests/dashboard_smoke.js  # optional: runs the dashboard script against the live API
