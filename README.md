@@ -72,6 +72,27 @@ node tests/docs_smoke.js       # optional: the API explorer lists every route an
 
 Ports: 52773 (web) and 1972 (IRIS). Data is kept in `./.iris-data`.
 
+### Install with IPM
+
+BasketGuard is also an IPM package ([`module.xml`](module.xml)). In namespace `SC` of a running SCO instance:
+
+```objectscript
+zpm "install basketguard"
+```
+
+The SCO image has no IPM yet. Load the installer from [pm.community.intersystems.com](https://pm.community.intersystems.com/packages/zpm/latest/installer) in `%SYS`, then run `zpm "enable -map -globally"` so IPM works in `SC`. From a clone you can also use `zpm "load /path/to/basketguard"`.
+
+The package compiles the classes, copies the data, KPI and dashboard files to `<mgr>/basketguard/`, and runs the same `BasketGuard.Installer.Setup` as `install.sh`.
+
+To check that it worked:
+
+1. `zpm "list"` shows `basketguard 1.0.0`, and the install log ends with `[SC|basketguard] Activate SUCCESS` after five `KPI BG_...: ok` lines.
+2. `curl -u superuser:SYS http://localhost:52773/api/basketguard/health` answers 200 with `"status":"ok"`.
+3. `curl -u superuser:SYS http://localhost:52773/api/SC/scbi/v1/kpi/values/BG_SupplierOnTime` returns a value (60% on the contest data).
+4. http://localhost:52773/api/basketguard/ opens the dashboard.
+
+We tested this from an empty data folder on `supplychainorchestrator-community:2026.1-1.7.3` with IPM 0.10.11, then ran the three test scripts above against it.
+
 ## API
 
 All routes are under `/api/basketguard` and use IRIS password authentication.
@@ -111,6 +132,7 @@ weather/           sample weather file (made-up data, see above)
 data/              contest dataset (MIT, InterSystems; see data/LICENSE-dataset)
 data/own/          our own warehouse-zone dataset (synthetic, see data/own/README.md)
 tests/             end-to-end API tests and smoke tests for the dashboard and the API explorer
+module.xml         IPM package definition
 ```
 
 ## Bonus table
@@ -121,11 +143,11 @@ tests/             end-to-end API tests and smoke tests for the dashboard and th
 | Business Intelligence Visualization | | |
 | Embedded Python | [`BasketGuard.Zones`](src/BasketGuard/Zones.cls) (zone fits and move plan), [`BasketGuard.OpenAPI`](src/BasketGuard/OpenAPI.cls) (spec generator), [`Installer.LoadData`](src/BasketGuard/Installer.cls) with [`scripts/load_data.py`](scripts/load_data.py), and [`python/basketguard_logic.py`](python/basketguard_logic.py) for the plan, all run inside IRIS | + |
 | Docker Container Usage | [`docker-compose.yml`](docker-compose.yml) and [`scripts/install.sh`](scripts/install.sh): one command from an empty folder; see [Install](#install) | + |
-| IPM Package Deployment | | |
+| IPM Package Deployment | [`module.xml`](module.xml): `zpm "install basketguard"`, with checks in [Install with IPM](#install-with-ipm) | + |
 | Online Demo | https://muhammadibrahimli.github.io/basketguard/ (read-only snapshot, see [Online demo](#online-demo)) | + |
 | Implement an InterSystems Community Idea | [DPI-I-767](https://ideas.intersystems.com/ideas/DPI-I-767): `/api/basketguard/docs` and `/openapi.json`, see [Interactive API docs](#interactive-api-docs-community-idea-dpi-i-767) | + |
 | Find a Bug in Supply Chain Orchestrator | | |
-| Complete the Survey | | |
+| Complete the Survey | Survey submitted | + |
 | First Article on Developer Community | | |
 | Second Article on Developer Community | | |
 | Video | | |

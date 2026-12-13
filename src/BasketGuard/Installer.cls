@@ -11,6 +11,9 @@ Parameter ITEM = "BasketGuard.Weather";
 ClassMethod Setup(home As %String = "/opt/basketguard", loadData As %Boolean = 1) As %Status
 {
     set sc = $$$OK
+    // IPM runs Setup inside a transaction. Adding the weather service makes SCO recompile its
+    // production class, which ends that transaction, so open it again at the end for IPM to commit.
+    set tlevel = $tlevel
     try {
         set ^BasketGuard("home") = home
         set:'$data(^BasketGuard("asOf")) ^BasketGuard("asOf") = ##class(BasketGuard.Util).#DEFAULTASOF
@@ -19,10 +22,46 @@ ClassMethod Setup(home As %String = "/opt/basketguard", loadData As %Boolean = 1
         $$$ThrowOnError(..WebAndSSL())
         $$$ThrowOnError(..BuildCubes())
         $$$ThrowOnError(..AddWeatherService())
+        $$$ThrowOnError(..CreateKpis(home))
+        set poll = ##class(BasketGuard.Weather.Monitor).Poll()
+        write !, "Weather: ", $select(poll.source '= "": poll.source, 1: "?"), ", ", $select(poll.action '= "": poll.action, 1: ""), !
         write !, "BasketGuard set up. Dashboard: http://localhost:52773"_..#WEBAPP_"/", !
     } catch ex {
         set sc = ex.AsStatus()
         write !, "Setup failed: ", $system.Status.GetErrorText(sc), !
+    }
+    while $tlevel < tlevel { tstart }
+    quit sc
+}
+
+/// Create or update the five SCO Business KPIs from home/kpi/*.json through SCO's own KPI
+/// class, the same code the /api/SC/scbi/v1/kpi/definitions endpoint runs. Safe to re-run.
+ClassMethod CreateKpis(home As %String = "/opt/basketguard") As %Status
+{
+    set sc = $$$OK
+    // The KPI class sets an HTTP status on %response, as it does inside the REST call.
+    new %response
+    set %response = ##class(%CSP.Response).%New()
+    try {
+        set impl = "SC.Core.API.KPI.KpiApiImpl", dir = ##class(%File).NormalizeDirectory(home_"/kpi")
+        set rs = ##class(%File).FileSetFunc(dir, "*.json")
+        while rs.%Next() {
+            set file = ##class(%Stream.FileCharacter).%New()
+            $$$ThrowOnError(file.LinkToFile(rs.Name))
+            set body = {}.%FromJSON(file)
+            if +$classmethod(impl, "GetKpiIdByName", body.name) > 0 {
+                set r = $classmethod(impl, "UpdateKpiDefinition", body.name, body)
+            } else {
+                set r = $classmethod(impl, "CreateKpiDefinition", body)
+            }
+            // The KPI class answers with the saved definition as JSON text.
+            if '$isobject(r) && ($extract(r) = "{") set r = {}.%FromJSON(r)
+            set ok = $isobject(r) && (r.name = body.name)
+            write "KPI ", body.name, ": ", $select(ok: "ok", 1: "FAILED "_$select($isobject(r): r.%ToJSON(), 1: r)), !
+            if 'ok set sc = $$$ADDSC(sc, $$$ERROR($$$GeneralError, "KPI "_body.name_" was not saved"))
+        }
+    } catch ex {
+        set sc = ex.AsStatus()
     }
     quit sc
 }
