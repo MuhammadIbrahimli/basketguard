@@ -47,6 +47,8 @@ The contest data has one humidity number for the whole warehouse, but the dock b
 
 BasketGuard implements the Community Opportunity idea [DPI-I-767, "Automatically Expose Interactive API Documentation"](https://ideas.intersystems.com/ideas/DPI-I-767). `GET /api/basketguard/openapi.json` builds an OpenAPI 3.0.3 document at request time from the compiled REST class: routes and path parameters from its `UrlMap`, summaries, query parameters and example bodies from each method's doc comment, and nested `Map` entries followed. `GET /api/basketguard/docs` is a self-contained explorer (no CDN) where Sam's IT team can read every endpoint and press **Try it**.
 
+How it helps Sam: the store systems and the handheld scanners that ask "which lot do I pick next?" or "what must leave the dock before the damp spell?" are built by people who never open the class code. With the docs served by the app itself, they see each call, its parameters and a live answer, so a new integration or a scanner fix takes minutes, and the docs can't drift from the code because they are generated from it on every request.
+
 It is not tied to BasketGuard: `openapi.json?class=scbiAPI.disp` documents SCO's own KPI API (8 paths) and `?class=datamodelAPI.disp` the SCO Data API (81 paths), each pointed at its own web application, and `docs?class=…` opens them in the explorer. The specs pass `openapi-spec-validator`.
 
 ## Online demo
