@@ -40,6 +40,24 @@ ClassMethod DeliveryStatus(actual As %String, committed As %String) As %String
     quit $select($extract(actual, 1, 10) ] $extract(committed, 1, 10): "Late", 1: "OnTime")
 }
 
+/// Shipment status for the Power BI report: like DeliveryStatus, but a shipment that has not
+/// arrived and is past its committed day (as of the as-of date) is "Overdue".
+ClassMethod ShipmentStatus(actual As %String, committed As %String) As %String [ SqlName = ShipmentStatus, SqlProc ]
+{
+    set s = ..DeliveryStatus(actual, committed)
+    if (s = "InTransit") && (committed '= "") && ($extract(..AsOf(), 1, 10) ] $extract(committed, 1, 10)) quit "Overdue"
+    quit s
+}
+
+/// Whole days late for the Power BI report: for a delivered shipment as DaysLate, for an
+/// overdue one the days from the committed time to the as-of date.
+ClassMethod ShipmentDaysLate(actual As %String, committed As %String) As %Integer [ SqlName = ShipmentDaysLate, SqlProc ]
+{
+    if actual '= "" quit ..DaysLate(actual, committed)
+    if ..ShipmentStatus(actual, committed) '= "Overdue" quit 0
+    quit ..DaysLate(..AsOf(), committed)
+}
+
 /// Whole days late (0 when on time or not delivered).
 ClassMethod DaysLate(actual As %String, committed As %String) As %Integer
 {
