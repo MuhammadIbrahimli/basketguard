@@ -27,7 +27,8 @@ ClassMethod Setup(home As %String = "/opt/basketguard", loadData As %Boolean = 1
     quit sc
 }
 
-/// Load the contest CSVs (home/data) into SC_Data with scripts/load_data.py. Safe to re-run.
+/// Load the contest CSVs (home/data) into SC_Data with scripts/load_data.py, then the
+/// zone dataset (home/data/own). Safe to re-run.
 ClassMethod LoadData(home As %String = "/opt/basketguard") As %Status [ Language = python ]
 {
     import sys, os, importlib, iris
@@ -39,7 +40,8 @@ ClassMethod LoadData(home As %String = "/opt/basketguard") As %Status [ Language
         load_data.main()
     except SystemExit:
         return iris.system.Status.Error(5001, "Data load: row counts do not match the CSV files")
-    return iris.system.Status.OK()
+    # BasketGuard's own dataset: warehouse zones, slotting, limits and logger readings
+    return iris.cls("BasketGuard.Zones").Load(home)
 }
 
 /// Web application for the REST API + dashboard, and a TLS client config for the weather call.

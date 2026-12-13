@@ -19,6 +19,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/monday" Method="GET" Call="Monday"/>
   <Route Url="/humidity" Method="GET" Call="Humidity"/>
   <Route Url="/humidity/poll" Method="POST" Call="HumidityPoll"/>
+  <Route Url="/zones" Method="GET" Call="ZonePlan"/>
   <Route Url="/kpi/:name" Method="GET" Call="KpiValue"/>
   <Route Url="/revenue" Method="GET" Call="Revenue"/>
   <Route Url="/items" Method="GET" Call="Items"/>
@@ -43,6 +44,13 @@ ClassMethod NextLot(item As %String) As %Status
         set %response.Status = "404 Not Found", r.message = "No stock of "_item_" in the warehouse."
     }
     write r.%ToJSON()
+    quit $$$OK
+}
+
+/// GET /zones[?outdoorPeak=95] — zone-by-zone humidity plan from BasketGuard's own dataset
+ClassMethod ZonePlan() As %Status
+{
+    write ##class(BasketGuard.Zones).PlanJSON($get(%request.Data("outdoorPeak", 1)))
     quit $$$OK
 }
 

@@ -69,6 +69,22 @@ check("issue is visible in SCO's own Issues API", any(str(i.get("uid", "")).star
 code, v = kpi("BG_WarehouseHumidity")
 check("humidity KPI shows the 48h peak", code == 200 and v and v[0]["value"] >= 80, v)
 
+# Own dataset: zone-by-zone humidity plan (data/own)
+code, z = call(A + "/zones")
+check("zone plan learns all 4 zones from 336 readings each", code == 200 and len(z["zones"]) == 4 and all(x["readings"] == 336 for x in z["zones"]), z.get("zones"))
+check("zone fits are good (R2 >= 0.7)", all((x["r2"] or 0) >= 0.7 for x in z["zones"]), [x["r2"] for x in z["zones"]])
+dock = next(x for x in z["zones"] if x["zoneId"] == "Z-DOCK-A")
+mezz = next(x for x in z["zones"] if x["zoneId"] == "Z-MEZZ-C")
+check("dock zone reacts to outside air more than the dehumidified mezzanine", dock["gain"] > 2 * mezz["gain"], (dock["gain"], mezz["gain"]))
+check("every move goes to a zone that stays under the item's limit", z["moves"] and all(m["toPeakRH"] <= m["limitRH"] < m["fromPeakRH"] for m in z["moves"]), z["moves"][:2])
+used = {}
+for m in z["moves"]:
+    used[m["toZone"]] = used.get(m["toZone"], 0) + m["unitsToMove"]
+cap = {x["zoneId"]: x["freeCapacityUnits"] for x in z["zones"]}
+check("moves fit the free capacity of each zone", all(u <= cap[k] for k, u in used.items()), (used, cap))
+code, dry = call(A + "/zones?outdoorPeak=40")
+check("what-if: dry air means nothing to move", code == 200 and not dry["moves"] and not dry["unmoved"], dry.get("headline"))
+
 # Task 4: dashboard KPIs and the Monday plan agree
 code, m = call(A + "/monday")
 check("Monday plan answers", code == 200 and m["actions"], code)

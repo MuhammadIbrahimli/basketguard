@@ -138,8 +138,11 @@ ClassMethod Evaluate(source As %String = "") As %DynamicObject
     set issue.severity = $select(rh >= 90: 1, 1: 2)
     set hours = ##class(BasketGuard.Util).DaysBetween(now, at) * 24
     set issue.urgency = $select(hours < 12: 1, hours < 24: 2, 1: 3)
-    set issue.issueData = {"peakHumidity": (+rh), "peakAt": (at), "threshold": (thr), "softGoodsUnits": (soft),
-        "advice": "Move cookies and gingerbread away from dock doors, close bay doors, run dehumidifiers."}.%ToJSON()
+    set data = {"peakHumidity": (+rh), "peakAt": (at), "threshold": (thr), "softGoodsUnits": (soft),
+        "advice": "Move cookies and gingerbread away from dock doors, close bay doors, run dehumidifiers."}
+    set note = ##class(BasketGuard.Zones).IssueNote()
+    set:note'="" data.zonePlan = note
+    set issue.issueData = $extract(data.%ToJSON(), 1, 512)
     set sc = issue.%Save()
     if $$$ISERR(sc) quit {"peak": (peak), "issue": null, "action": ("Could not save issue: "_$system.Status.GetErrorText(sc))}
     quit {"peak": (peak), "issue": (issue.uid), "action": ("Opened issue "_issue.uid_": "_issue.description)}

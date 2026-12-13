@@ -1,0 +1,161 @@
+/// Zone-level humidity plan, built on BasketGuard's own dataset (data/own/).
+///
+/// The weather forecast gives one outside humidity number. Each zone of the warehouse
+/// reacts to outside air differently, so BasketGuard learns, per zone, how indoor humidity
+/// follows outdoor humidity (least-squares line over two weeks of logger readings), applies
+/// it to the forecast peak, and lists the stock that will sit above its family's limit,
+/// with where to move it and how many units fit there.
+Class BasketGuard.Zones
+{
+
+Parameter LOCATION = "LOC-WARE-001";
+
+/// Load data/own/*.csv into the BasketGuard_Data zone tables (replaces what is there).
+ClassMethod Load(home As %String = "/opt/basketguard") As %Status [ Language = python ]
+{
+    import csv, os, iris
+    own = os.path.join(home, "data", "own")
+
+    def run(sql, *args):
+        try:
+            return iris.sql.exec(sql, *args)
+        except Exception as e:
+            if getattr(e, "sqlcode", None) == 100:   # DELETE on an empty table
+                return None
+            raise
+
+    def rows(name):
+        with open(os.path.join(own, name), newline="") as f:
+            return list(csv.DictReader(f))
+
+    for t in ("Zone", "ZoneSlot", "ZoneReading", "HumidityLimit"):
+        run(f"DELETE FROM BasketGuard_Data.{t}")
+    for r in rows("zones.csv"):
+        run("INSERT INTO BasketGuard_Data.Zone (zoneId, locationId, name, nearDockDoors, dehumidifier, freeCapacityUnits) VALUES (?,?,?,?,?,?)",
+            r["ZoneId"], r["LocationId"], r["Name"], int(r["NearDockDoors"] == "Y"), int(r["Dehumidifier"] == "Y"), int(r["FreeCapacityUnits"]))
+    for r in rows("zoneSlotting.csv"):
+        run("INSERT INTO BasketGuard_Data.ZoneSlot (productId, zoneId, shareOfStock) VALUES (?,?,?)",
+            r["ProductId"], r["ZoneId"], float(r["ShareOfStock"]))
+    for r in rows("humidityLimits.csv"):
+        run("INSERT INTO BasketGuard_Data.HumidityLimit (family, maxIndoorRH, whatGoesWrong) VALUES (?,?,?)",
+            r["Family"], float(r["MaxIndoorRH"]), r["WhatGoesWrong"])
+    stmt = iris.sql.prepare("INSERT INTO BasketGuard_Data.ZoneReading (zoneId, readingTime, indoorRH, outdoorRH) VALUES (?,?,?,?)")
+    readings = rows("zoneReadings.csv")
+    for r in readings:
+        stmt.execute(r["ZoneId"], r["ReadingTime"], float(r["IndoorRH"]), float(r["OutdoorRH"]))
+    n = list(iris.sql.exec("SELECT COUNT(*) FROM BasketGuard_Data.ZoneReading"))[0][0]
+    if n != len(readings):
+        return iris.system.Status.Error(5001, f"Zone readings: loaded {n} of {len(readings)}")
+    return iris.system.Status.OK()
+}
+
+/// The plan as a JSON string. outdoorPeak lets a caller try "what if" values.
+ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python ]
+{
+    import json, iris
+    loc = "LOC-WARE-001"
+    q = lambda sql, *a: [list(r) for r in iris.sql.exec(sql, *a)]
+
+    # 1. learn each zone's response to outside air
+    zones = {}
+    for zid, name, dock, dehum, cap in q("SELECT %EXACT(zoneId), name, nearDockDoors, dehumidifier, freeCapacityUnits FROM BasketGuard_Data.Zone WHERE locationId = ? ORDER BY zoneId", loc):
+        pts = q("SELECT outdoorRH, indoorRH FROM BasketGuard_Data.ZoneReading WHERE zoneId = ?", zid)
+        n = len(pts)
+        if n < 24:
+            continue
+        mx = sum(p[0] for p in pts) / n
+        my = sum(p[1] for p in pts) / n
+        sxx = sum((p[0] - mx) ** 2 for p in pts)
+        sxy = sum((p[0] - mx) * (p[1] - my) for p in pts)
+        gain = sxy / sxx if sxx else 0.0
+        base = my - gain * mx
+        ss_res = sum((p[1] - (base + gain * p[0])) ** 2 for p in pts)
+        ss_tot = sum((p[1] - my) ** 2 for p in pts)
+        zones[zid] = {"zoneId": zid, "name": name, "nearDockDoors": bool(dock), "dehumidifier": bool(dehum),
+                      "freeCapacityUnits": int(cap or 0), "readings": n, "base": round(base, 2), "gain": round(gain, 3),
+                      "r2": round(1 - ss_res / ss_tot, 3) if ss_tot else None, "productsAtRisk": 0, "unitsAtRisk": 0}
+
+    # 2. the outdoor peak for the next 48 hours (weather feed, stored in UTC)
+    mon = iris.cls("BasketGuard.Weather.Monitor")
+    forecast = {"source": None, "peakOutdoorRH": None, "at": None}
+    if outdoorPeak not in ("", None):
+        forecast.update(source="what-if", peakOutdoorRH=float(outdoorPeak))
+    else:
+        r = q("SELECT TOP 1 relativeHumidity, readingTime, source FROM BasketGuard_Data.HumidityReading WHERE locationId = ? AND readingTime BETWEEN ? AND ? ORDER BY relativeHumidity DESC, readingTime",
+              loc, mon.NowUTC(0), mon.NowUTC(2))
+        if r:
+            forecast.update(peakOutdoorRH=float(r[0][0]), at=str(r[0][1]), source=r[0][2])
+    peak = forecast["peakOutdoorRH"]
+    for z in zones.values():
+        z["predictedPeakRH"] = None if peak is None else round(min(99.0, z["base"] + z["gain"] * peak), 1)
+
+    # 3. stock per zone, and which of it will sit above its family's limit
+    limits = {f: (float(m), why) for f, m, why in q("SELECT %EXACT(family), maxIndoorRH, whatGoesWrong FROM BasketGuard_Data.HumidityLimit")}
+    asof = iris.cls("BasketGuard.Util").AsOf()
+    stock = q("SELECT %EXACT(i.productId), SUM(i.quantity) FROM SC_Data.ProductInventory i WHERE i.siteLocationId = ? AND (i.expirationDate IS NULL OR i.expirationDate >= ?) GROUP BY %EXACT(i.productId)", loc, asof)
+    stock = {p: float(u or 0) for p, u in stock}
+    products = {p: (n, f) for p, n, f in q("SELECT %EXACT(uid), name, %EXACT(productFamily) FROM SC_Data.Product")}
+    at_risk = []
+    for pid, zid, share in q("SELECT %EXACT(productId), %EXACT(zoneId), shareOfStock FROM BasketGuard_Data.ZoneSlot"):
+        z = zones.get(zid)
+        name, fam = products.get(pid, (pid, None))
+        if not z or fam not in limits or z["predictedPeakRH"] is None:
+            continue
+        units = int(round(stock.get(pid, 0) * float(share)))
+        limit, why = limits[fam]
+        if units and z["predictedPeakRH"] > limit:
+            at_risk.append({"productId": pid, "name": name, "family": fam, "limitRH": limit, "whatGoesWrong": why,
+                            "fromZone": zid, "fromPeakRH": z["predictedPeakRH"], "units": units,
+                            "overBy": round(z["predictedPeakRH"] - limit, 1)})
+            z["productsAtRisk"] += 1
+            z["unitsAtRisk"] += units
+
+    # 4. moves: worst first, into the driest zone that stays under the limit and has room
+    room = {zid: z["freeCapacityUnits"] for zid, z in zones.items()}
+    moves, unmoved = [], []
+    for item in sorted(at_risk, key=lambda a: (-a["overBy"], -a["units"])):
+        left = item["units"]
+        for z in sorted(zones.values(), key=lambda z: z["predictedPeakRH"]):
+            if left <= 0:
+                break
+            if z["zoneId"] == item["fromZone"] or z["predictedPeakRH"] > item["limitRH"] or room[z["zoneId"]] <= 0:
+                continue
+            n = min(left, room[z["zoneId"]])
+            room[z["zoneId"]] -= n
+            left -= n
+            moves.append(dict(item, toZone=z["zoneId"], toPeakRH=z["predictedPeakRH"], unitsToMove=n))
+        if left > 0:
+            unmoved.append(dict(item, unitsLeft=left))
+
+    moved_units = sum(m["unitsToMove"] for m in moves)
+    if peak is None:
+        headline = "No outdoor forecast stored yet; poll the weather first."
+    elif not at_risk:
+        headline = f"No zone goes above a product limit at {peak:.0f}% outside humidity."
+    else:
+        to = sorted({m["toZone"] for m in moves})
+        headline = (f"{len(at_risk)} stock slot{'' if len(at_risk) == 1 else 's'} ({sum(a['units'] for a in at_risk):,} units) will sit above their limit; "
+                    f"move {moved_units:,} units to {', '.join(to) if to else 'no dry zone with room'}.")
+    out = {"location": loc, "asOf": asof, "forecast": forecast, "headline": headline,
+           "zones": sorted(zones.values(), key=lambda z: -(z["predictedPeakRH"] or 0)),
+           "moves": moves, "unmoved": unmoved, "unitsToMove": moved_units,
+           "dataset": "BasketGuard own dataset (data/own), synthetic logger readings, see data/own/README.md"}
+    return json.dumps(out)
+}
+
+ClassMethod Plan(outdoorPeak As %String = "") As %DynamicObject
+{
+    quit {}.%FromJSON(..PlanJSON(outdoorPeak))
+}
+
+/// One line for the humidity issue (SCO keeps issueData short).
+ClassMethod IssueNote() As %String
+{
+    set p = ..Plan()
+    if 'p.moves.%Size() quit ""
+    set zones = "", it = p.moves.%GetIterator()
+    while it.%GetNext(, .m) { set:(","_zones_",")'[(","_m.fromZone_",") zones = zones_$select(zones = "": "", 1: ",")_m.fromZone }
+    quit "Move "_p.unitsToMove_" units from "_zones_" to "_p.moves.%Get(0).toZone
+}
+
+}

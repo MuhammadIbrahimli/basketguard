@@ -1,0 +1,5 @@
+ZoneId,LocationId,Name,NearDockDoors,Dehumidifier,FreeCapacityUnits
+Z-DOCK-A,LOC-WARE-001,"Dock A, beside bay doors 1-4",Y,N,2000
+Z-AISLE-B,LOC-WARE-001,"Aisle B, middle racking",N,N,8000
+Z-MEZZ-C,LOC-WARE-001,"Mezzanine C, dehumidified cage",N,Y,15000
+Z-PACK-D,LOC-WARE-001,"Packing area D, near the kitting tables",N,N,3000

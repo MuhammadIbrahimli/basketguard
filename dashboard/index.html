@@ -65,6 +65,8 @@
   </section>
   <section class="card span6"><h2>Revenue by basket</h2><div id="revenue" class="muted">Loading…</div></section>
 
+  <section class="card span12"><h2>Move before the damp spell (zone by zone)</h2><div id="zones" class="muted">Loading…</div></section>
+
   <section class="card span12"><h2>Stock that cannot ship (expired or inside 21 days)</h2><div id="expiring" class="muted">Loading…</div></section>
 </main>
 <script>
@@ -176,7 +178,24 @@ async function findLot() {
   } catch (e) { $("lot").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
-async function loadAll() { await Promise.all([loadTiles(), loadMonday(), loadHumidity(), loadRevenue()]); }
+async function loadZones() {
+  try {
+    const d = await get("/zones");
+    const f = d.forecast;
+    if (f.peakOutdoorRH == null) { $("zones").innerHTML = `<p>${esc(d.headline)}</p>`; return; }
+    const zc = v => v >= 75 ? "var(--bad)" : v >= 65 ? "var(--warn)" : "var(--good)";
+    let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Outside peak ${f.peakOutdoorRH}% (${esc(f.source)}). Each zone's line is learned from two weeks of its own logger readings.</span></p>`;
+    h += `<table><tr><th>Zone</th><th style="width:30%">Expected peak inside</th><th class="n">Reacts to outside air</th><th class="n">Fit (R²)</th><th class="n">Stock above its limit</th></tr>` +
+      d.zones.map(z => `<tr><td><b>${esc(z.zoneId)}</b><br><span class="muted">${esc(z.name)}</span></td><td><div class="bar"><span style="width:${z.predictedPeakRH}%;background:${zc(z.predictedPeakRH)}"></span></div><span class="muted">${z.predictedPeakRH}%</span></td><td class="n">${Math.round(z.gain * 100)}%</td><td class="n">${z.r2}</td><td class="n">${z.unitsAtRisk ? `${num(z.unitsAtRisk)} units, ${z.productsAtRisk} items` : "none"}</td></tr>`).join("") + "</table>";
+    if (d.moves.length) h += `<table style="margin-top:10px"><tr><th>Move</th><th class="n">Units</th><th>From</th><th>To</th><th>Why</th></tr>` +
+      d.moves.map(m => `<tr><td>${esc(m.name)}</td><td class="n">${num(m.unitsToMove)}</td><td>${esc(m.fromZone)} <span class="muted">${m.fromPeakRH}%</span></td><td>${esc(m.toZone)} <span class="muted">${m.toPeakRH}%</span></td><td class="muted">${esc(m.whatGoesWrong)} above ${m.limitRH}%</td></tr>`).join("") + "</table>";
+    if (d.unmoved.length) h += `<p class="err">No dry zone has room for ${num(d.unmoved.reduce((a, u) => a + u.unitsLeft, 0))} more units: close the bay doors and run the dehumidifiers.</p>`;
+    h += `<p class="muted">Own dataset: warehouse zones and logger readings (data/own). API: GET ${esc(API)}/zones?outdoorPeak=95</p>`;
+    $("zones").innerHTML = h;
+  } catch (e) { $("zones").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+
+async function loadAll() { await Promise.all([loadTiles(), loadMonday(), loadHumidity(), loadRevenue(), loadZones()]); }
 $("findLot").onclick = findLot;
 $("applyAsof").onclick = async () => {
   if (!$("asof").value) return;
@@ -187,7 +206,7 @@ $("applyAsof").onclick = async () => {
 $("pollWeather").onclick = async () => {
   $("humidity").textContent = "Checking the forecast…";
   await get("/humidity/poll", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
-  await Promise.all([loadHumidity(), loadTiles()]);
+  await Promise.all([loadHumidity(), loadTiles(), loadZones()]);
 };
 (async () => {
   const a = await get("/asof"); $("asof").value = a.asOf.slice(0, 10);
