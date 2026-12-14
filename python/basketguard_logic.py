@@ -31,6 +31,18 @@ def money(x):
     return round(float(x or 0), 2)
 
 
+def count(n, word):
+    """"1 lot", "54 lots", "65,333 units"."""
+    return "%s %s%s" % (format(int(round(n)), ","), word, "" if int(round(n)) == 1 else "s")
+
+
+def spoken(d, now):
+    """A date the way Sam would say it: "Tue, Dec 15" (with the year when it is not this one)."""
+    d = dt(d)
+    text = "%s %d" % (d.strftime("%a, %b"), d.day)
+    return text if d.year == now.year else "%s, %d" % (text, d.year)
+
+
 def _names(q, table):
     return {r[0]: r[1] for r in q(f"SELECT uid, name FROM SC_Data.{table}")}
 
@@ -222,11 +234,15 @@ def brief(q, as_of, horizon_days=14, window_days=21):
     total_value = money(sum(o["value"] for o in orders.values()))
     actions = []
     for s in shortages[:3]:
-        text = "%s: %d units short for %d store orders worth $%s (%s), first due to ship %s." % (
-            s["name"], round(s["unitsShort"]), s["ordersAtRisk"], format(s["valueAtRisk"], ",.2f"), ", ".join(s["baskets"]), s["firstShipBy"])
+        first = dt(s["firstShipBy"])
+        when = "the oldest was due to ship" if first.date() < now.date() else "the first is due to ship"
+        text = "%s: %s short for %s worth $%s (%s); %s %s." % (
+            s["name"], count(s["unitsShort"], "unit"), count(s["ordersAtRisk"], "store order"), format(s["valueAtRisk"], ",.2f"),
+            ", ".join(s["baskets"]), when, spoken(first, now))
         if s["inboundSoon"]:
             n = s["inboundSoon"][0]
-            text += " Ask %s to speed up the %s due %s (%d units)." % (n["supplier"], n["type"], n["likely"], n["qty"])
+            what = "shipment already on the way" if n["type"] == "in transit" else "open PO"
+            text += " Ask %s to speed up the %s, likely %s (%s)." % (n["supplier"], what, spoken(n["likely"], now), count(n["qty"], "unit"))
         else:
             text += " Nothing is on the way."
         if s["bestSupplier"]:
@@ -235,19 +251,20 @@ def brief(q, as_of, horizon_days=14, window_days=21):
     if late_orders:
         top = late_by_store[0]
         actions.append({"priority": len(actions) + 1, "kind": "orders",
-                        "text": "%d store orders are already past their ship date ($%s). %s has the most waiting (%d orders)."
-                                % (len(late_orders), format(money(sum(o["value"] for o in late_orders)), ",.2f"), top["store"], top["orders"])})
+                        "text": "%s already past the ship date ($%s). %s has the most waiting (%s)."
+                                % (count(len(late_orders), "store order"), format(money(sum(o["value"] for o in late_orders)), ",.2f"),
+                                   top["store"], count(top["orders"], "order"))})
     soon = [e for e in expiring if e["state"] != "expired"]
     if soon:
-        units = sum(e["quantity"] for e in soon)
         actions.append({"priority": len(actions) + 1, "kind": "stock",
-                        "text": "%d units in %d lots expire within %d days and cannot go to stores. Use them for local sales or donation before %s."
-                                % (units, len(soon), window_days, soon[-1]["expirationDate"])})
+                        "text": "%s in %s expire within %d days and cannot go to stores. Move them to local sales or donation now; the first expires %s."
+                                % (count(sum(e["quantity"] for e in soon), "unit"), count(len(soon), "lot"), window_days,
+                                   spoken(soon[0]["expirationDate"], now))})
     dead = [e for e in expiring if e["state"] == "expired"]
     if dead:
         actions.append({"priority": len(actions) + 1, "kind": "stock",
-                        "text": "%d lots (%d units) are already expired. Pull them from the pick face so nobody packs them."
-                                % (len(dead), sum(e["quantity"] for e in dead))})
+                        "text": "Already expired: %s (%s). Pull from the pick face so nobody packs them."
+                                % (count(len(dead), "lot"), count(sum(e["quantity"] for e in dead), "unit"))})
 
     return {"asOf": as_of, "horizonDays": horizon_days, "shipWindowDays": window_days,
             "headline": {"openOrdersDue": len(orders), "openValueDue": total_value, "ordersAtRisk": len(at_risk),

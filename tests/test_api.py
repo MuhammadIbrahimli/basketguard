@@ -1,7 +1,7 @@
 """End-to-end checks against a running BasketGuard (after scripts/install.sh).
 Usage: python3 tests/test_api.py [base_url]   (stdlib only)"""
 from collections import Counter
-import base64, json, os, sys, urllib.request
+import base64, json, os, re, sys, urllib.request
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:" + os.environ.get("BASKETGUARD_PORT", "52773")).rstrip("/")
 AUTH = "Basic " + base64.b64encode(os.environ.get("IRIS_AUTH", "superuser:SYS").encode()).decode()
@@ -134,6 +134,9 @@ check("API explorer page is served", code == 200 and "Try it" in html, code)
 # Task 4: dashboard KPIs and the Monday plan agree
 code, m = call(A + "/monday")
 check("Monday plan answers", code == 200 and m["actions"], code)
+texts = " ".join(a["text"] for a in m["actions"])
+check("actions read like a note: no ISO dates, thousands separated",
+      not re.search(r"\d{4}-\d{2}-\d{2}|\b\d{5,}\b", texts), texts)
 code, late = kpi("BG_LateStoreOrders")
 code2, lval = kpi("BG_LateOrderValue")
 check("late-orders KPI matches the plan", late and late[0]["value"] == m["headline"]["ordersAlreadyLate"], (late, m["headline"]))
