@@ -270,7 +270,7 @@ ClassMethod DecideLocked(uid As %String, optionNumber As %String, why As %String
     set a.actionTaken = $extract("Option "_optionNumber_": "_opt.name, 1, 128), a.resolution = $extract("Chosen by "_user, 1, 50)
     do a.%Save()
     set why = $zstrip(why, "<>W")
-    $$$ThrowOnError(..Stamp(uid, "manual", "Option "_optionNumber_": "_opt.name_". "_$select(why '= "": "Why: "_why_". ", 1: "")_done.summary, user))
+    $$$ThrowOnError(..Stamp(uid, "manual", "Option "_optionNumber_": "_opt.name_". "_$select(why '= "": "Why: "_why_$select(".!?"[$extract(why, *): " ", 1: ". "), 1: "")_done.summary, user))
     set d = ##class(BasketGuard.Data.Decision).%New()
     set d.issueUid = uid, d.kind = c.kind, d.objectId = c.objectId, d.title = $extract(c.title, 1, 256), d.optionNumber = optionNumber, d.optionName = $extract(opt.name, 1, 128)
     set d.decidedBy = user, d.decidedAt = $zdatetime($ztimestamp, 3), d.why = $extract(why, 1, 512)
