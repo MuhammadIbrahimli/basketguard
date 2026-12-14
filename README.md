@@ -32,7 +32,7 @@ Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` 
 
 As of Monday, December 14, 2026 (the contest snapshot), the dashboard opens with:
 
-1. **Good morning, Sam.** The date and one sentence on the day: 304 store orders ($26,895) due in the next 14 days, 23 of them ($1,995) at risk.
+1. **The day in one sentence**, in large type: *23 store orders are at risk: Candy Canes (12 ct) is 50 units short.* Under it, the totals: 304 store orders ($26,895) due in the next 14 days, 23 of them ($1,995) at risk.
 2. **Do this first**, the largest block on the page: the first step in large type, the next ones side by side. *Candy Canes (12 ct): 50 units short for 23 store orders worth $1,994.58. Ask Golden Oven Bakery to speed up the open PO due 2026-12-15 (290 units). For extra units, Cocoa Ridge Chocolatiers has the best on-time record.* After that come 127 store orders already past their ship date ($8,008.39), with the store that has the most waiting, and the lots that can no longer ship.
 3. **Five SCO Business KPIs** in one ruled row: supplier on-time %, % of stock that can no longer ship, late store orders, value of those orders, and peak humidity over the next 48 hours.
 4. **Baskets at risk.** Each short part, the orders and dollars it blocks, and the next delivery. Delivery dates are *likely* dates: the supplier's promise plus that supplier's average delay so far.
