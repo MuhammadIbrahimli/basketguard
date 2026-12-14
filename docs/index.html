@@ -11,6 +11,7 @@
   header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; padding:14px 22px; background:#1d2433; color:#fff; }
   header h1 { font-size:18px; margin:0; letter-spacing:.2px; }
   header .sub { color:#c9cfdb; font-size:13px; }
+  header .what { font-size:14px; margin:2px 0; } header a { color:#9dc3ee; }
   header .ctl { display:flex; gap:8px; align-items:center; font-size:13px; }
   input, select, button { font:inherit; padding:5px 9px; border-radius:6px; border:1px solid #c9cfdb; }
   button { background:var(--accent); color:#fff; border-color:var(--accent); cursor:pointer; }
@@ -45,6 +46,8 @@
 <header>
   <div>
     <h1>BasketGuard · CrunchCo Distribution Center</h1>
+    <div class="what">What is short, late or about to spoil this week, and what to do first.
+      <a id="docsLink" href="#">API docs</a> · <a href="https://github.com/MuhammadIbrahimli/basketguard">Source and install</a></div>
     <div class="sub" id="asofText">Loading…</div>
   </div>
   <div class="ctl">
@@ -72,7 +75,7 @@
 
   <section class="card span12"><h2>Stock that cannot ship (expired or inside 21 days)</h2><div id="expiring" class="muted">Loading…</div></section>
 </main>
-<script>window.BG_STATIC = {"savedAt": "2026-12-13 23:11 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-14 00:46 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -80,6 +83,8 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const usd = v => "$" + Number(v || 0).toLocaleString("en-US", {minimumFractionDigits:0, maximumFractionDigits:0});
 const num = v => Number(v || 0).toLocaleString("en-US");
 const fmtDay = s => { if (!s) return ""; const d = new Date(s.slice(0,10) + "T12:00:00"); const o = {weekday:"short", month:"short", day:"numeric"}; if (Math.abs(d - Date.now()) > 200 * 864e5) o.year = "numeric"; return d.toLocaleDateString("en-US", o); };
+const SOURCE = {"open-meteo": "live Open-Meteo forecast", "sample-file": "bundled sample forecast (made-up data, not today's weather)", "what-if": "what-if value"};
+const sourceName = s => SOURCE[s] || s;
 // Online demo: scripts/build_static_demo.py sets window.BG_STATIC and saves every GET answer as a file.
 const STATIC = window.BG_STATIC || null;
 const staticFile = path => "data/" + path.replace(/^\//, "").replace(/[^A-Za-z0-9]+/g, "_") + ".json";
@@ -91,7 +96,10 @@ async function get(path, opts) {
     return r.json();
   }
   const r = await fetch(API + path, Object.assign({credentials:"same-origin"}, opts || {}));
-  if (!r.ok && r.status !== 404) throw new Error(path + ": HTTP " + r.status);
+  if (!r.ok && r.status !== 404) {
+    const why = await r.json().then(b => b.error || b.summary).catch(() => "");
+    throw new Error(why || path + ": HTTP " + r.status);
+  }
   return r.json();
 }
 async function kpi(name, expand) {
@@ -107,12 +115,15 @@ async function loadTiles() {
     const [ot, us, lo, lv, hu] = await Promise.all(["BG_SupplierOnTime","BG_UnshippableStock","BG_LateStoreOrders","BG_LateOrderValue","BG_WarehouseHumidity"].map(k => kpi(k)));
     const v = a => a[0] ? a[0].value : null;
     const h = v(hu);
+    const none = x => x == null || x === "";
+    const show = (x, f) => none(x) ? "–" : f(x);
+    const rate = (x, cls) => none(x) ? "" : cls;
     $("tiles").innerHTML =
-      tile("Suppliers on time (delivered by promised date)", v(ot) + "%", v(ot) >= 90 ? "good" : v(ot) >= 75 ? "warn" : "bad", "BG_SupplierOnTime") +
-      tile("Stock that can no longer ship", v(us) + "%", v(us) <= 10 ? "good" : v(us) <= 25 ? "warn" : "bad", "BG_UnshippableStock") +
-      tile("Store orders past ship date", num(v(lo)), v(lo) == 0 ? "good" : v(lo) < 20 ? "warn" : "bad", "BG_LateStoreOrders") +
-      tile("Value of those late orders", usd(v(lv)), v(lv) == 0 ? "good" : "bad", "BG_LateOrderValue") +
-      tile("Peak humidity, next 48 h", h == null || h === "" ? "–" : h + "%", h >= 80 ? "bad" : h >= 70 ? "warn" : "good", "BG_WarehouseHumidity");
+      tile("Suppliers on time (delivered by promised date)", show(v(ot), x => x + "%"), rate(v(ot), v(ot) >= 90 ? "good" : v(ot) >= 75 ? "warn" : "bad"), "BG_SupplierOnTime") +
+      tile("Stock that can no longer ship", show(v(us), x => x + "%"), rate(v(us), v(us) <= 10 ? "good" : v(us) <= 25 ? "warn" : "bad"), "BG_UnshippableStock") +
+      tile("Store orders past ship date", show(v(lo), num), rate(v(lo), v(lo) == 0 ? "good" : v(lo) < 20 ? "warn" : "bad"), "BG_LateStoreOrders") +
+      tile("Value of those late orders", show(v(lv), usd), rate(v(lv), v(lv) == 0 ? "good" : "bad"), "BG_LateOrderValue") +
+      tile("Peak humidity, next 48 h", show(h, x => x + "%"), rate(h, h >= 80 ? "bad" : h >= 70 ? "warn" : "good"), "BG_WarehouseHumidity");
   } catch (e) { $("tiles").innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
 }
 
@@ -157,7 +168,7 @@ async function loadHumidity() {
       ${[0, 50, 100].map(v => `<text x="2" y="${y(v) + 4}">${v}%</text>`).join("")}
       <text x="${pad}" y="${H - 4}">${esc(local(hrs[0].time))}</text><text x="${W - 90}" y="${H - 4}">${esc(local(hrs[hrs.length - 1].time))}</text>
     </svg>
-    <p>${peak.rh >= 0 ? `Peak ahead: <b>${peak.rh}%</b> on ${esc(local(peak.time))} (warehouse time).` : ""} <span class="muted">Source: ${esc(hrs[hrs.length - 1].source)}</span></p>` +
+    <p>${peak.rh >= 0 ? `Peak ahead: <b>${peak.rh}%</b> on ${esc(local(peak.time))} (warehouse time).` : ""} <span class="muted">Source: ${esc(sourceName(hrs[hrs.length - 1].source))}.</span></p>` +
     (d.openIssues.length ? d.openIssues.map(i => `<p><span class="pill bad">SCO issue ${esc(i.uid)}</span> ${esc(i.description)}</p>`).join("") : `<p class="muted">No open humidity issue.</p>`);
   } catch (e) { $("humidity").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
@@ -197,7 +208,7 @@ async function loadZones() {
     const f = d.forecast;
     if (f.peakOutdoorRH == null) { $("zones").innerHTML = `<p>${esc(d.headline)}</p>`; return; }
     const zc = v => v >= 75 ? "var(--bad)" : v >= 65 ? "var(--warn)" : "var(--good)";
-    let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Outside peak ${f.peakOutdoorRH}% (${esc(f.source)}). Each zone's line is learned from two weeks of its own logger readings.</span></p>`;
+    let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Outside peak ${f.peakOutdoorRH}% (${esc(sourceName(f.source))}). Each zone's line is learned from two weeks of its own logger readings.</span></p>`;
     h += `<table><tr><th>Zone</th><th style="width:30%">Expected peak inside</th><th class="n">Reacts to outside air</th><th class="n">Fit (R²)</th><th class="n">Stock above its limit</th></tr>` +
       d.zones.map(z => `<tr><td><b>${esc(z.zoneId)}</b><br><span class="muted">${esc(z.name)}</span></td><td><div class="bar"><span style="width:${z.predictedPeakRH}%;background:${zc(z.predictedPeakRH)}"></span></div><span class="muted">${z.predictedPeakRH}%</span></td><td class="n">${Math.round(z.gain * 100)}%</td><td class="n">${z.r2}</td><td class="n">${z.unitsAtRisk ? `${num(z.unitsAtRisk)} units, ${z.productsAtRisk} items` : "none"}</td></tr>`).join("") + "</table>";
     if (d.moves.length) h += `<table style="margin-top:10px"><tr><th>Move</th><th class="n">Units</th><th>From</th><th>To</th><th>Why</th></tr>` +
@@ -210,17 +221,24 @@ async function loadZones() {
 
 async function loadAll() { await Promise.all([loadTiles(), loadMonday(), loadHumidity(), loadRevenue(), loadZones()]); }
 $("findLot").onclick = findLot;
-$("applyAsof").onclick = async () => {
-  if (!$("asof").value) return;
+// Run a button action: block double clicks, and say what went wrong instead of hanging.
+async function run(buttonId, action, showError) {
+  const b = $(buttonId);
+  b.disabled = true;
+  try { await action(); } catch (e) { showError(e.message); }
+  b.disabled = false;
+}
+$("applyAsof").onclick = () => run("applyAsof", async () => {
+  if (!$("asof").value) throw new Error("Pick a date first.");
   $("asofText").textContent = "Recalculating for " + $("asof").value + "…";
   await get("/asof", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({asOf: $("asof").value})});
   await loadAll(); findLot();
-};
-$("pollWeather").onclick = async () => {
+}, why => $("asofText").textContent = "Date not changed: " + why);
+$("pollWeather").onclick = () => run("pollWeather", async () => {
   $("humidity").textContent = "Checking the forecast…";
   await get("/humidity/poll", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
   await Promise.all([loadHumidity(), loadTiles(), loadZones()]);
-};
+}, why => $("humidity").innerHTML = `<p class="err">Weather check failed: ${esc(why)}</p>`);
 (async () => {
   if (STATIC) {
     ["asof", "applyAsof", "pollWeather"].forEach(id => $(id).disabled = true);
@@ -229,8 +247,14 @@ $("pollWeather").onclick = async () => {
     b.innerHTML = `<b>Online demo:</b> a read-only snapshot of a real BasketGuard run on SCO, saved ${esc(STATIC.savedAt || "")}. Every number came from the live API; the date and weather buttons need an installed copy (see the README).`;
     document.body.insertBefore(b, document.body.children[1]);
   }
-  const a = await get("/asof"); $("asof").value = a.asOf.slice(0, 10);
-  await loadItems(); await loadAll(); findLot();
+  try {
+    if (!STATIC) $("docsLink").href = API + "/docs";
+    else $("docsLink").href = "https://github.com/MuhammadIbrahimli/basketguard#api";
+    const a = await get("/asof"); $("asof").value = a.asOf.slice(0, 10);
+    await Promise.all([loadItems().then(findLot).catch(e => $("lot").innerHTML = `<p class="err">${esc(e.message)}</p>`), loadAll()]);
+  } catch (e) {
+    $("asofText").textContent = "BasketGuard is not answering (" + e.message + "). Check that the containers are running, then reload.";
+  }
 })();
 </script>
 </body>

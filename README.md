@@ -4,6 +4,8 @@
 
 **Online demo (read-only snapshot):** https://muhammadibrahimli.github.io/basketguard/
 
+[![The BasketGuard dashboard: five KPI tiles, the "Do this first" list and the humidity forecast](docs/dashboard.png)](https://muhammadibrahimli.github.io/basketguard/)
+
 ```bash
 ./scripts/install.sh          # about 3 minutes on the first run (image pull not counted)
 # then open http://localhost:52773/api/basketguard/       dashboard  (login superuser / SYS)
@@ -67,7 +69,7 @@ You need Docker with Compose. The script uses the same images as the contest set
 ```bash
 git clone https://github.com/MuhammadIbrahimli/basketguard && cd basketguard
 ./scripts/install.sh
-python3 tests/test_api.py      # 36 end-to-end checks, standard library only
+python3 tests/test_api.py      # 59 end-to-end checks, standard library only
 node tests/dashboard_smoke.js  # optional: runs the dashboard script against the live API
 node tests/docs_smoke.js       # optional: the API explorer lists every route and "Try it" works
 ```
@@ -75,6 +77,16 @@ node tests/docs_smoke.js       # optional: the API explorer lists every route an
 `install.sh` starts the containers, waits for IRIS, and compiles the classes in `src/`. It then loads the 17 contest CSVs into `SC_Data` (row counts are checked against the files) and our zone dataset into `BasketGuard_Data`, builds the cubes, creates the `/api/basketguard` web app, adds the weather service to the running production, and creates the KPIs. Re-running it is safe.
 
 Ports: 52773 (web) and 1972 (IRIS). Data is kept in `./.iris-data`.
+
+**Ports already in use, or Windows.** On Windows run the script from Git Bash (and use `python` if `python3` is not found). Windows sometimes reserves 52773, and another IRIS may hold 1972. Both can be changed:
+
+```bash
+export BASKETGUARD_PORT=42773 BASKETGUARD_IRIS_PORT=11972
+./scripts/install.sh
+python3 tests/test_api.py
+node tests/dashboard_smoke.js http://localhost:42773/api/basketguard
+node tests/docs_smoke.js http://localhost:42773/api/basketguard
+```
 
 ### Install with IPM
 
@@ -99,7 +111,7 @@ We tested this from an empty data folder on `supplychainorchestrator-community:2
 
 ## API
 
-All routes are under `/api/basketguard` and use IRIS password authentication.
+All routes are under `/api/basketguard` and use IRIS password authentication. An invalid date or parameter is answered with 400 and an `error` message, and nothing is changed.
 
 | Route | Returns |
 |---|---|
