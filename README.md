@@ -98,11 +98,17 @@ zpm "install basketguard"
 
 The SCO image has no IPM yet. Load the installer from [pm.community.intersystems.com](https://pm.community.intersystems.com/packages/zpm/latest/installer) in `%SYS`, then run `zpm "enable -map -globally"` so IPM works in `SC`. From a clone you can also use `zpm "load /path/to/basketguard"`.
 
+On a brand-new SCO container the `SuperUser` account must change its password at first login, so REST calls answer 401 until you sign in to the Management Portal once, or run this in `%SYS` (the same line `install.sh` uses):
+
+```objectscript
+do ##class(Security.Users).Get("SuperUser",.p) set p("ChangePassword")=0,p("PasswordNeverExpires")=1 do ##class(Security.Users).Modify("SuperUser",.p)
+```
+
 The package compiles the classes, copies the data, KPI and dashboard files to `<mgr>/basketguard/`, and runs the same `BasketGuard.Installer.Setup` as `install.sh`.
 
 To check that it worked:
 
-1. `zpm "list"` shows `basketguard 1.0.0`, and the install log ends with `[SC|basketguard] Activate SUCCESS` after five `KPI BG_...: ok` lines.
+1. `zpm "list"` shows `basketguard 1.0.1`, and the install log ends with `[SC|basketguard] Activate SUCCESS` after five `KPI BG_...: ok` lines.
 2. `curl -u superuser:SYS http://localhost:52773/api/basketguard/health` answers 200 with `"status":"ok"`.
 3. `curl -u superuser:SYS http://localhost:52773/api/SC/scbi/v1/kpi/values/BG_SupplierOnTime` returns a value (60% on the contest data).
 4. http://localhost:52773/api/basketguard/ opens the dashboard.

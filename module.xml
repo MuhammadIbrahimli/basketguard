@@ -3,7 +3,7 @@
   <Document name="basketguard.ZPM">
     <Module>
       <Name>basketguard</Name>
-      <Version>1.0.0</Version>
+      <Version>1.0.1</Version>
       <Description>Monday-morning plan for a holiday gift-basket warehouse on InterSystems Supply Chain Orchestrator: cubes, five SCO Business KPIs, a next-lot API, humidity issues, a zone plan and a dashboard.</Description>
       <Keywords>supply chain,SCO,KPI,dashboard,embedded python</Keywords>
       <Packaging>module</Packaging>
