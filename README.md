@@ -149,7 +149,7 @@ module.xml         IPM package definition
 | Find a Bug in Supply Chain Orchestrator | [#65](https://github.com/intersystems-community/sco-bug-reports/issues/65) (KPI PUT renames the KPI, 200 on a refused update) and [#66](https://github.com/intersystems-community/sco-bug-reports/issues/66) (KPI with no spec or a missing cube is accepted, then values calls fail with 500) | + |
 | Complete the Survey | Survey submitted | + |
 | First Article on Developer Community | | |
-| Second Article on Developer Community | | |
+| Second Article on Developer Community | Spanish translation of the first article: [El lunes de Sam en Supply Chain Orchestrator](https://es.community.intersystems.com/post/el-lunes-de-sam-en-supply-chain-orchestrator-kpi-una-incidencia-por-el-tiempo-y-un-plan-para) | + |
 | Video | [Sam's Monday morning in BasketGuard](https://youtu.be/A6CKxqycvso) (YouTube, under 5 minutes, the working app) | + |
 
 ## Use of AI
