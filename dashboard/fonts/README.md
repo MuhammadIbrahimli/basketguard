@@ -1,13 +1,10 @@
-# Fonts
+# Dashboard fonts
 
-The dashboard and the API explorer use three open fonts, embedded in the pages so they work offline and need no font service.
+Source Serif 4, IBM Plex Sans and IBM Plex Mono, latin subsets, all under the SIL Open Font
+License 1.1 (see the `LICENSE-*.txt` files). The files come from the
+`@fontsource/source-serif-4` 5.3.2, `@fontsource/ibm-plex-sans` 5.3.1 and
+`@fontsource/ibm-plex-mono` 5.3.2 packages.
 
-| File | Made from | License |
-| --- | --- | --- |
-| BasketGuardSerif-SemiBold.woff2 | Source Serif 4, SemiBold (Adobe) | [OFL-Source-Serif-4.txt](OFL-Source-Serif-4.txt) |
-| BasketGuardSans-Regular.woff2, BasketGuardSans-SemiBold.woff2 | IBM Plex Sans (IBM) | [OFL-IBM-Plex.txt](OFL-IBM-Plex.txt) |
-| BasketGuardMono-Regular.woff2, BasketGuardMono-Medium.woff2 | IBM Plex Mono (IBM) | [OFL-IBM-Plex.txt](OFL-IBM-Plex.txt) |
-
-They are cut down to Latin letters, digits and punctuation to keep the page small. Because they are modified, they are renamed "BasketGuard Serif / Sans / Mono", as the SIL Open Font License asks for fonts with a Reserved Font Name ("Source", "Plex"). The license files stay with them.
-
-After changing a font file, run `python3 scripts/inline_fonts.py` to embed it again in `dashboard/index.html` and `dashboard/docs.html`.
+`fonts.css` holds the same files as data URIs. The app puts it into each page as it serves it,
+so nothing is loaded from outside and the dashboard works offline. After changing a font, run
+`python3 scripts/build_fonts.py`.
