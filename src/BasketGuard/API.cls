@@ -128,8 +128,16 @@ ClassMethod KpiValue(name As %String) As %Status
 {
     if $extract(name, 1, 3) '= "BG_" { set %response.Status = "404 Not Found" write {"error": "unknown KPI"}.%ToJSON() quit $$$OK }
     // Pass the call through to SCO's own KPI REST API with the caller's credentials.
+    // Default: this instance's own web server, which every SCO install has (Docker or IPM).
+    // ^BasketGuard("gateway") and ("gatewayPort") override it when the KPI API lives elsewhere.
     set req = ##class(%Net.HttpRequest).%New()
-    set req.Server = $get(^BasketGuard("gateway"), "webgateway"), req.Port = $get(^BasketGuard("gatewayPort"), 80), req.Timeout = 30
+    if $data(^BasketGuard("gateway")) {
+        set req.Server = ^BasketGuard("gateway"), req.Port = $get(^BasketGuard("gatewayPort"), 80)
+    } else {
+        do ##class(%Library.RoutineMgr).GetWebServerPort(.port)
+        set req.Server = "127.0.0.1", req.Port = $select(+$get(port): +port, 1: 52773)
+    }
+    set req.Timeout = 30
     do req.SetHeader("Authorization", %request.GetCgiEnv("HTTP_AUTHORIZATION"))
     set expand = $get(%request.Data("expandDimension", 1))
     set url = "/api/"_$namespace_"/scbi/v1/kpi/values/"_name_$select(expand '= "": "?expandDimension="_$zconvert(expand, "O", "URL"), 1: "")
