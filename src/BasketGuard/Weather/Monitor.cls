@@ -133,27 +133,44 @@ ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObj
 {
     &sql(SELECT TOP 1 uid INTO :openUid FROM SC_Data.Issue WHERE issueCategory = :cat AND impactedObjectId = :loc AND status = 'open')
     set hasOpen = (SQLCODE = 0)
+    set issue = ""
+    if hasOpen {
+        &sql(SELECT ID INTO :openId FROM SC_Data.Issue WHERE uid = :openUid)
+        set:SQLCODE=0 issue = ##class(SC.Data.Issue).%OpenId(openId)
+    }
     if rh < thr {
+        // An issue opened from the bundled sample feed is not real: once the live forecast
+        // stays dry, close it so the dashboard and SCO show the real weather again.
+        if $isobject(issue) && (issue.triggerObjectId = "sample-file") && (source = "open-meteo") {
+            set issue.status = "closed", issue.closeTime = $zdatetime($ztimestamp, 3)
+            set issue.resolutionNote = "Opened from the bundled sample forecast; the live forecast stays below "_thr_"%."
+            set sc = issue.%Save()
+            if $$$ISOK(sc) quit {"peak": (peak), "issue": "", "action": ("Closed sample-data issue "_openUid_": the live forecast stays below "_thr_"%.")}
+        }
         quit {"peak": (peak), "issue": ($select(hasOpen: openUid, 1: "")), "action": ("Humidity stays below "_thr_"% for the next 48 hours.")}
     }
-    if hasOpen quit {"peak": (peak), "issue": (openUid), "action": "An open humidity issue already covers this spell."}
-    set soft = ..SoftGoodsUnits()
-    set issue = ##class(SC.Data.Issue).%New()
-    set issue.uid = "BG-HUM-"_$translate($zdatetime($horolog, 8), ": ", "")
+    set isNew = '$isobject(issue)
+    if isNew {
+        set issue = ##class(SC.Data.Issue).%New()
+        set issue.uid = "BG-HUM-"_$translate($zdatetime($horolog, 8), ": ", "")
+        set issue.issueCategory = cat, issue.impactedObjectType = "Location", issue.impactedObjectId = loc
+        set issue.triggerType = "externalEvent", issue.source = "BasketGuard"
+        set issue.status = "open"
+    }
+    // A new forecast refreshes the open issue, so its text always matches the latest peak.
+    set issue.triggerObjectId = $select(source '= "": source, 1: "weather")
     set issue.description = $extract("Humidity "_(+rh)_"% forecast at the warehouse, "_$extract(at, 6, 16)_" UTC. Protect cookies.", 1, 128)
-    set issue.issueCategory = cat, issue.impactedObjectType = "Location", issue.impactedObjectId = loc
-    set issue.triggerType = "externalEvent", issue.triggerObjectId = $select(source '= "": source, 1: "weather"), issue.source = "BasketGuard"
-    set issue.status = "open"
     set issue.severity = $select(rh >= 90: 1, 1: 2)
     set hours = ##class(BasketGuard.Util).DaysBetween(now, at) * 24
     set issue.urgency = $select(hours < 12: 1, hours < 24: 2, 1: 3)
-    set data = {"peakHumidity": (+rh), "peakAt": (at), "threshold": (thr), "softGoodsUnits": (soft),
+    set data = {"peakHumidity": (+rh), "peakAt": (at), "threshold": (thr), "softGoodsUnits": (..SoftGoodsUnits()),
         "advice": "Move cookies and gingerbread away from dock doors, close bay doors, run dehumidifiers."}
     set note = ##class(BasketGuard.Zones).IssueNote()
     set:note'="" data.zonePlan = note
     set issue.issueData = $extract(data.%ToJSON(), 1, 512)
     set sc = issue.%Save()
-    if $$$ISERR(sc) quit {"peak": (peak), "issue": null, "action": ("Could not save issue: "_$system.Status.GetErrorText(sc))}
+    if $$$ISERR(sc) quit {"peak": (peak), "issue": ($select(isNew: null, 1: openUid)), "action": ("Could not save issue: "_$system.Status.GetErrorText(sc))}
+    if 'isNew quit {"peak": (peak), "issue": (issue.uid), "action": ("Updated open issue "_issue.uid_" to the latest forecast: "_issue.description)}
     quit {"peak": (peak), "issue": (issue.uid), "action": ("Opened issue "_issue.uid_": "_issue.description)}
 }
 

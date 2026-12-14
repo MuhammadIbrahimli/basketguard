@@ -151,5 +151,20 @@ check("item list for the lot finder", code == 200 and len(items) > 0 and items[0
 code, html = call(A + "/")
 check("dashboard page is served", code == 200 and "BasketGuard" in html, code)
 
+# Leave the live forecast behind: the humidity checks above used the bundled sample feed,
+# and the dashboard should show today's weather after the tests, not made-up data.
+code, p = call(A + "/humidity/poll", "POST", {})
+check("live weather poll after the tests", code == 200 and p.get("source") in ("open-meteo", "sample-file"), p)
+code, h = call(A + "/humidity")
+if p.get("source") == "open-meteo":
+    check("no sample readings left in the chart window", code == 200 and all(r["source"] == "open-meteo" for r in h["hours"]),
+          Counter(r["source"] for r in h.get("hours", [])))
+    peak = (p.get("peak") or {}).get("relativeHumidity")
+    if peak is not None and peak >= h["threshold"]:
+        check("the open humidity issue matches the live peak",
+              len(h["openIssues"]) == 1 and f"Humidity {peak:g}%" in h["openIssues"][0]["description"], (peak, h.get("openIssues")))
+else:
+    print("NOTE live weather service not reachable from this machine; the dashboard keeps the labelled sample forecast")
+
 print(f"\n{'ALL PASSED' if not failures else str(len(failures)) + ' FAILED'}")
 sys.exit(1 if failures else 0)
