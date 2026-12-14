@@ -79,6 +79,15 @@ check("skipped lots all expire before the chosen lot",
 code, _ = call(A + "/lots/next/NO-SUCH-ITEM")
 check("unknown item gives 404", code == 404, code)
 
+for query in ("asOf=abc", "asOf=2026-13-01", "windowDays=abc", "windowDays=-5"):
+    code, d = call(A + "/lots/next/PART003?" + query)
+    check(f"next lot refuses {query} with 400", code == 400 and "error" in d, (code, str(d)[:200]))
+code, d = call(A + "/lots/next/PART003?asOf=2026-12-21&windowDays=0")
+check("next lot accepts a valid asOf and windowDays", code == 200 and d["shipWindowDays"] in (0, "0"), (code, str(d)[:200]))
+for query in ("outdoorPeak=abc", "outdoorPeak=500", "outdoorPeak=-1"):
+    code, d = call(A + "/zones?" + query)
+    check(f"zone plan refuses {query} with 400", code == 400 and "error" in d, (code, str(d)[:200]))
+
 # Task 3: humidity ingest + SCO issue
 code, p = call(A + "/humidity/poll?source=file", "POST", {})
 check("humidity poll stores 72 hourly readings", code == 200 and p["readingsStored"] == 72, p)

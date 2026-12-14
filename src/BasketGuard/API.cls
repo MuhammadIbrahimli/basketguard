@@ -68,7 +68,10 @@ ClassMethod Health() As %Status
 /// GET /lots/next/{item}?location=LOC-WARE-001&asOf=2026-12-14&windowDays=21 — next lot to pick (first expiring lot that still clears the ship window), with every skipped lot and why.
 ClassMethod NextLot(item As %String) As %Status
 {
-    set r = ##class(BasketGuard.Lots).NextLot(item, $get(%request.Data("location", 1)), $get(%request.Data("asOf", 1)), $get(%request.Data("windowDays", 1)))
+    set asOf = $get(%request.Data("asOf", 1)), window = $get(%request.Data("windowDays", 1))
+    if (asOf '= "") && '##class(BasketGuard.Util).IsDate(asOf) { quit ..BadRequest("asOf must be a real date YYYY-MM-DD.") }
+    if (window '= "") && '$match(window, "\d{1,4}") { quit ..BadRequest("windowDays must be a whole number of days, 0 or more.") }
+    set r = ##class(BasketGuard.Lots).NextLot(item, $get(%request.Data("location", 1)), asOf, window)
     if r.%IsDefined("error") {
         set %response.Status = "400 Bad Request"
     } elseif ('r.summary.shippableLots) && ('r.skipped.%Size()) {
@@ -81,7 +84,9 @@ ClassMethod NextLot(item As %String) As %Status
 /// GET /zones[?outdoorPeak=95] — zone-by-zone humidity plan from BasketGuard's own dataset
 ClassMethod ZonePlan() As %Status
 {
-    write ##class(BasketGuard.Zones).PlanJSON($get(%request.Data("outdoorPeak", 1)))
+    set peak = $get(%request.Data("outdoorPeak", 1))
+    if (peak '= "") && ('$match(peak, "\d{1,3}(\.\d+)?") || (peak > 100)) { quit ..BadRequest("outdoorPeak is a relative humidity from 0 to 100.") }
+    write ##class(BasketGuard.Zones).PlanJSON(peak)
     quit $$$OK
 }
 
