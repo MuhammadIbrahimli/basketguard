@@ -193,14 +193,7 @@ ClassMethod SetAsOf() As %Status
 /// GET / — the BasketGuard dashboard (HTML).
 ClassMethod Dashboard() As %Status
 {
-    set %response.ContentType = "text/html"
-    set file = $get(^BasketGuard("home"))_"/dashboard/index.html"
-    set stream = ##class(%Stream.FileCharacter).%New()
-    set stream.TranslateTable = "UTF8"
-    if '##class(%File).Exists(file) { write "<p>Dashboard file not found: ", ..EscapeHTML(file), "</p>" quit $$$OK }
-    do stream.LinkToFile(file)
-    do stream.OutputToDevice()
-    quit $$$OK
+    quit ..ServeFile("/dashboard/index.html")
 }
 
 /// GET /openapi.json?class=BasketGuard.API — OpenAPI 3.0.3 description of this API, built from the compiled class (Community Idea DPI-I-767). Pass class= to document another %CSP.REST class.
@@ -240,7 +233,16 @@ ClassMethod ServeFile(rel As %String) As %Status [ Private ]
     set stream.TranslateTable = "UTF8"
     if '##class(%File).Exists(file) { write "<p>File not found: ", ..EscapeHTML(file), "</p>" quit $$$OK }
     do stream.LinkToFile(file)
-    do stream.OutputToDevice()
+    // The bundled fonts go into the page where it says /*BG_FONTS*/, so no extra route is needed.
+    set html = stream.Read(3000000)
+    write $piece(html, "/*BG_FONTS*/", 1)
+    if html [ "/*BG_FONTS*/" {
+        set fonts = ##class(%Stream.FileCharacter).%New()
+        set fonts.TranslateTable = "UTF8"
+        do fonts.LinkToFile($get(^BasketGuard("home"))_"/dashboard/fonts/fonts.css")
+        do fonts.OutputToDevice()
+        write $piece(html, "/*BG_FONTS*/", 2, *)
+    }
     quit $$$OK
 }
 

@@ -5,6 +5,11 @@ under docs/data/, and copies the dashboard with window.BG_STATIC set, so the pag
 the saved files instead of the API. Nothing is edited by hand.
 
     python3 scripts/build_static_demo.py [http://localhost:42773/api/basketguard] [user:pass]
+
+After a change to the dashboard's look only, rebuild the page and keep the saved answers
+(and the time they were saved):
+
+    python3 scripts/build_static_demo.py --page-only
 """
 import base64, json, os, re, shutil, sys, urllib.request
 from datetime import datetime, timezone
@@ -28,7 +33,23 @@ def save(path, data):
         json.dump(data, f, separators=(",", ":"))
 
 
+def write_page(saved):
+    with open(os.path.join(ROOT, "dashboard", "index.html"), encoding="utf-8") as f:
+        html = f.read()
+    with open(os.path.join(ROOT, "dashboard", "fonts", "fonts.css"), encoding="utf-8") as f:
+        html = html.replace("/*BG_FONTS*/", f.read(), 1)
+    html = html.replace("<script>", '<script>window.BG_STATIC = {"savedAt": "%s"};</script>\n<script>' % saved, 1)
+    with open(os.path.join(OUT, "index.html"), "w", encoding="utf-8") as f:
+        f.write(html)
+
+
 def main():
+    if "--page-only" in sys.argv:
+        with open(os.path.join(OUT, "index.html"), encoding="utf-8") as f:
+            saved = re.search(r'window\.BG_STATIC = \{"savedAt": "([^"]*)"\}', f.read()).group(1)
+        write_page(saved)
+        print(f"rebuilt docs/index.html, saved answers from {saved} kept")
+        return
     shutil.rmtree(os.path.join(OUT, "data"), ignore_errors=True)
     os.makedirs(os.path.join(OUT, "data"))
     paths = ["/asof", "/items", "/monday", "/humidity", "/revenue", "/zones"] + ["/kpi/" + k for k in KPIS] + ["/kpi/BG_SupplierOnTime?expandDimension=supplier"]
@@ -41,11 +62,7 @@ def main():
         except urllib.error.HTTPError as e:   # 404: no stock, still a valid answer
             save("/lots/next/" + it["id"], json.loads(e.read().decode("utf-8")))
     saved = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    with open(os.path.join(ROOT, "dashboard", "index.html"), encoding="utf-8") as f:
-        html = f.read()
-    html = html.replace("<script>", '<script>window.BG_STATIC = {"savedAt": "%s"};</script>\n<script>' % saved, 1)
-    with open(os.path.join(OUT, "index.html"), "w", encoding="utf-8") as f:
-        f.write(html)
+    write_page(saved)
     open(os.path.join(OUT, ".nojekyll"), "w").close()
     print(f"saved {len(paths) + len(items)} answers and docs/index.html ({saved})")
 
