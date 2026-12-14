@@ -35,6 +35,12 @@ A = "/api/basketguard"
 code, _ = call(A + "/asof", "PUT", {"asOf": "2026-12-14"})
 check("set as-of date", code == 200, code)
 
+for bad in ({}, {"asOf": ""}, {"asOf": "banana"}, {"asOf": "2026-13-45"}, {"asOf": "2026-02-30"}, {"asOf": 5}, ["2026-12-21"]):
+    code, d = call(A + "/asof", "PUT", bad)
+    check(f"bad as-of {json.dumps(bad)} is refused with 400", code == 400 and "error" in d, (code, d))
+code, d = call(A + "/asof")
+check("refused dates leave the as-of date unchanged", code == 200 and d["asOf"].startswith("2026-12-14"), d)
+
 code, d = call(A + "/health")
 check("health", code == 200 and d.get("status") == "ok", d)
 

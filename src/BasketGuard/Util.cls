@@ -14,9 +14,20 @@ Parameter SHIPWINDOWDAYS = 21;
 ClassMethod AsOf() As %String
 {
     set v = $get(^BasketGuard("asOf"), ..#DEFAULTASOF)
+    // a value that is not a date (set by hand) must not break the plan
+    set:'..IsDate(v, 1) v = ..#DEFAULTASOF
     if $zconvert(v, "L") = "today" quit $zdatetime($horolog, 3)
     if $length(v) = 10 set v = v_" 08:00:00"
     quit v
+}
+
+/// 1 when v is a real calendar date "YYYY-MM-DD", optionally followed by " HH:MM:SS";
+/// with allowToday, the word "today" is accepted too.
+ClassMethod IsDate(v As %String, allowToday As %Boolean = 0) As %Boolean
+{
+    if allowToday && ($zconvert(v, "L") = "today") quit 1
+    if '$match(v, "\d{4}-\d{2}-\d{2}( ([01]\d|2[0-3]):[0-5]\d:[0-5]\d)?") quit 0
+    quit $zdateh($extract(v, 1, 10), 3, , , , , , , "") '= ""
 }
 
 /// Fractional days from timestamp a to timestamp b (b - a). Empty input gives "".

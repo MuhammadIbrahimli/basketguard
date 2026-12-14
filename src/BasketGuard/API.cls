@@ -171,8 +171,15 @@ ClassMethod GetAsOf() As %Status
 /// PUT /asof {"asOf":"2026-12-21"} — set the date the plan treats as "today" (send "today" for the real date); rebuilds the date-based cubes.
 ClassMethod SetAsOf() As %Status
 {
-    set body = {}.%FromJSON(%request.Content)
-    set ^BasketGuard("asOf") = body.asOf
+    set asOf = ""
+    try {
+        set body = {}.%FromJSON(%request.Content)
+        set:body.%IsA("%Library.DynamicObject")&&(body.%GetTypeOf("asOf")="string") asOf = body.asOf
+    } catch { }
+    if '##class(BasketGuard.Util).IsDate(asOf, 1) {
+        quit ..BadRequest("Send JSON (Content-Type: application/json) such as {""asOf"":""2026-12-21""}; asOf must be a real date YYYY-MM-DD or ""today"". The as-of date was not changed.")
+    }
+    set ^BasketGuard("asOf") = asOf
     do ##class(BasketGuard.Installer).BuildCubes()
     write {"asOf": (##class(BasketGuard.Util).AsOf())}.%ToJSON()
     quit $$$OK
@@ -210,6 +217,14 @@ ClassMethod OpenAPISpec() As %Status
 ClassMethod Docs() As %Status
 {
     quit ..ServeFile("/dashboard/docs.html")
+}
+
+/// Answer 400 with a message a person can act on.
+ClassMethod BadRequest(message As %String) As %Status [ Private ]
+{
+    set %response.Status = "400 Bad Request"
+    write {"error": (message)}.%ToJSON()
+    quit $$$OK
 }
 
 ClassMethod ServeFile(rel As %String) As %Status [ Private ]
