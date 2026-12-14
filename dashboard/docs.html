@@ -4,26 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BasketGuard API docs</title>
+<style>/*BG_FONTS*/</style>
 <style>
-  :root { --bg:#f6f4ef; --card:#fff; --ink:#1d2433; --muted:#667085; --line:#e4e1d8; --good:#1f8a4c; --bad:#c2352b; --accent:#23527c; }
+  :root {
+    --paper:#f5f1e8; --sheet:#fcfaf4; --ink:#1c1b18; --muted:#5a564b; --rule:#d5cebd;
+    --pine:#1f4d3a; --brick:#9b2f22;
+    --serif:"Source Serif 4",Georgia,"Times New Roman",serif;
+    --sans:"IBM Plex Sans","Segoe UI",Helvetica,Arial,sans-serif;
+    --mono:"IBM Plex Mono",Consolas,Menlo,monospace;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
-  header { padding:16px 24px; border-bottom:1px solid var(--line); background:var(--card); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
-  header h1 { margin:0; font-size:20px; } header a { color:var(--accent); }
-  main { max-width:1100px; margin:0 auto; padding:16px 24px 40px; }
-  .op { background:var(--card); border:1px solid var(--line); border-radius:10px; margin:10px 0; }
-  .op > summary { cursor:pointer; padding:10px 14px; display:flex; gap:10px; align-items:center; list-style:none; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:14px/1.5 var(--sans); font-variant-numeric:tabular-nums lining-nums; }
+  a { color:var(--pine); text-underline-offset:3px; text-decoration-thickness:1px; }
+  header, main { max-width:1100px; margin:0 auto; }
+  header { display:flex; gap:8px 20px; align-items:baseline; flex-wrap:wrap; padding:26px 0 12px; border-bottom:3px double var(--ink); }
+  header h1 { margin:0 auto 0 0; font:600 30px var(--serif); }
+  header .muted, header a { font:12px var(--mono); }
+  main { padding:8px 0 64px; }
+  @media (max-width:1140px){ header, main { margin:0 24px; } }
+  h2 { margin:34px 0 0; padding-top:10px; border-top:1px solid var(--ink); font:500 11.5px var(--mono); letter-spacing:.16em; text-transform:uppercase; }
+  .op { border-bottom:1px solid var(--rule); }
+  .op[open] { background:var(--sheet); }
+  .op > summary { cursor:pointer; padding:11px 8px; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:baseline; list-style:none; }
   .op > summary::-webkit-details-marker { display:none; }
-  .m { font:600 12px ui-monospace,monospace; padding:2px 8px; border-radius:6px; color:#fff; min-width:54px; text-align:center; }
-  .GET{background:#23527c} .POST{background:#1f8a4c} .PUT{background:#c77700} .DELETE{background:#c2352b} .PATCH{background:#6b4fa3}
-  .path { font:13px ui-monospace,monospace; } .sum { color:var(--muted); }
-  .body { padding:0 14px 14px; border-top:1px solid var(--line); }
-  label { display:block; margin:8px 0 2px; font-size:12px; color:var(--muted); }
-  input, textarea { width:100%; font:13px ui-monospace,monospace; padding:6px 8px; border:1px solid var(--line); border-radius:6px; }
-  button { margin-top:10px; font:inherit; padding:6px 14px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; }
-  pre { background:#1d2433; color:#e8eaf0; padding:10px; border-radius:8px; overflow:auto; max-height:420px; font-size:12px; }
-  .status { margin-top:10px; font-size:13px; } .ok { color:var(--good); } .err { color:var(--bad); } .muted { color:var(--muted); }
-  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:22px 0 4px; }
+  .op > summary:hover { background:var(--sheet); }
+  .m { font:500 10.5px var(--mono); letter-spacing:.1em; border:1px solid currentColor; padding:1px 0; width:58px; text-align:center; flex:none; }
+  .GET { color:var(--pine); } .POST, .PUT, .PATCH { color:var(--ink); } .DELETE { color:var(--brick); }
+  .path { font:500 13px var(--mono); } .sum { color:var(--muted); flex:1 1 260px; }
+  .body { padding:4px 8px 18px 80px; }
+  @media (max-width:640px){ .body { padding-left:8px; } }
+  label { display:block; margin:10px 0 3px; font:11px var(--mono); color:var(--muted); }
+  input, textarea { width:100%; font:13px var(--mono); padding:7px 9px; border:1px solid var(--ink); border-radius:0; background:var(--sheet); color:var(--ink); }
+  button { margin-top:12px; font:500 13px var(--mono); padding:7px 16px; border:1px solid var(--pine); border-radius:0; background:var(--pine); color:var(--sheet); cursor:pointer; }
+  :focus-visible { outline:2px solid var(--pine); outline-offset:2px; }
+  pre { margin:10px 0; background:var(--paper); border-top:1px solid var(--ink); border-bottom:1px solid var(--rule); padding:12px; overflow:auto; max-height:420px; font:12px/1.55 var(--mono); }
+  pre:empty { display:none; }
+  .curl { font:12px var(--mono); overflow-wrap:anywhere; }
+  .status { margin-top:10px; font:12px var(--mono); } .ok { color:var(--pine); } .err { color:var(--brick); } .muted { color:var(--muted); }
 </style>
 </head>
 <body>
@@ -89,7 +106,7 @@ async function tryIt(id, method, path, op, server) {
         ${(op.parameters || []).map(p => `<label>${esc(p.name)} <span class="muted">(${p.in}${p.required ? ", required" : ""})</span></label><input data-p="${esc(p.name)}" value="${esc(p.example ?? (p.name === "item" ? "PART003" : p.name === "name" ? "BG_SupplierOnTime" : ""))}">`).join("")}
         ${op.requestBody ? `<label>JSON body</label><textarea rows="3">${esc(ex ? JSON.stringify(ex) : "")}</textarea>` : ""}
         <button data-op="${id}">Try it</button>
-        <div class="status"></div><pre class="out"></pre><div class="muted curl" style="font:12px ui-monospace,monospace"></div>
+        <div class="status"></div><pre class="out"></pre><div class="muted curl"></div>
       </div></details>`;
     }
   }
