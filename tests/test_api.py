@@ -113,6 +113,12 @@ for m in z["moves"]:
     used[m["toZone"]] = used.get(m["toZone"], 0) + m["unitsToMove"]
 cap = {x["zoneId"]: x["freeCapacityUnits"] for x in z["zones"]}
 check("moves fit the free capacity of each zone", all(u <= cap[k] for k, u in used.items()), (used, cap))
+moved = Counter()
+for m in z["moves"]:
+    moved[m["productId"]] += m["unitsToMove"]
+shippable = {pid: call(A + "/lots/next/" + pid)[1].get("summary", {}).get("shippableUnits", 0) for pid in moved}
+check("zone plan moves only stock that can still ship (21-day rule)", all(moved[p] <= shippable[p] for p in moved), (moved, shippable))
+check("zone plan names zones in plain words", all(m["fromZoneName"] and m["toZoneName"] and not m["toZoneName"].startswith("Z-") for m in z["moves"]), z["moves"][:1])
 code, dry = call(A + "/zones?outdoorPeak=40")
 check("what-if: dry air means nothing to move", code == 200 and not dry["moves"] and not dry["unmoved"], dry.get("headline"))
 

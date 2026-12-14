@@ -71,7 +71,7 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
         base = my - gain * mx
         ss_res = sum((p[1] - (base + gain * p[0])) ** 2 for p in pts)
         ss_tot = sum((p[1] - my) ** 2 for p in pts)
-        zones[zid] = {"zoneId": zid, "name": name, "nearDockDoors": bool(dock), "dehumidifier": bool(dehum),
+        zones[zid] = {"zoneId": zid, "name": name, "shortName": str(name).split(",")[0].strip(), "nearDockDoors": bool(dock), "dehumidifier": bool(dehum),
                       "freeCapacityUnits": int(cap or 0), "readings": n, "base": round(base, 2), "gain": round(gain, 3),
                       "r2": round(1 - ss_res / ss_tot, 3) if ss_tot else None, "productsAtRisk": 0, "unitsAtRisk": 0}
 
@@ -91,9 +91,25 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
 
     # 3. stock per zone, and which of it will sit above its family's limit
     limits = {f: (float(m), why) for f, m, why in q("SELECT %EXACT(family), maxIndoorRH, whatGoesWrong FROM BasketGuard_Data.HumidityLimit")}
-    asof = iris.cls("BasketGuard.Util").AsOf()
-    stock = q("SELECT %EXACT(i.productId), SUM(i.quantity) FROM SC_Data.ProductInventory i WHERE i.siteLocationId = ? AND (i.expirationDate IS NULL OR i.expirationDate >= ?) GROUP BY %EXACT(i.productId)", loc, asof)
-    stock = {p: float(u or 0) for p, u in stock}
+    # Only stock that can still ship counts: the same 21-day rule as the lot API and the
+    # BG_UnshippableStock KPI. Expired and soon-expiring lots go to local sales or donation
+    # (the plan's "cannot ship" list), so moving them would waste the crew's time.
+    from datetime import datetime
+    util = iris.cls("BasketGuard.Util")
+    asof = util.AsOf()
+    try:
+        window = int(util._GetParameter("SHIPWINDOWDAYS"))
+    except Exception:
+        window = 21
+    def ts(v):
+        v = str(v)[:19]
+        return datetime.strptime(v, "%Y-%m-%d %H:%M:%S") if len(v) == 19 else datetime.strptime(v[:10], "%Y-%m-%d")
+    now = ts(asof)
+    stock, unshippable = {}, {}
+    for pid, qty, exp in q("SELECT %EXACT(productId), quantity, expirationDate FROM SC_Data.ProductInventory WHERE siteLocationId = ? AND quantity > 0", loc):
+        ok = exp in (None, "") or (ts(exp) - now).total_seconds() / 86400 >= window
+        bucket = stock if ok else unshippable
+        bucket[pid] = bucket.get(pid, 0.0) + float(qty or 0)
     products = {p: (n, f) for p, n, f in q("SELECT %EXACT(uid), name, %EXACT(productFamily) FROM SC_Data.Product")}
     at_risk = []
     for pid, zid, share in q("SELECT %EXACT(productId), %EXACT(zoneId), shareOfStock FROM BasketGuard_Data.ZoneSlot"):
@@ -105,7 +121,7 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
         limit, why = limits[fam]
         if units and z["predictedPeakRH"] > limit:
             at_risk.append({"productId": pid, "name": name, "family": fam, "limitRH": limit, "whatGoesWrong": why,
-                            "fromZone": zid, "fromPeakRH": z["predictedPeakRH"], "units": units,
+                            "fromZone": zid, "fromZoneName": z["shortName"], "fromPeakRH": z["predictedPeakRH"], "units": units,
                             "overBy": round(z["predictedPeakRH"] - limit, 1)})
             z["productsAtRisk"] += 1
             z["unitsAtRisk"] += units
@@ -123,7 +139,7 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
             n = min(left, room[z["zoneId"]])
             room[z["zoneId"]] -= n
             left -= n
-            moves.append(dict(item, toZone=z["zoneId"], toPeakRH=z["predictedPeakRH"], unitsToMove=n))
+            moves.append(dict(item, toZone=z["zoneId"], toZoneName=z["shortName"], toPeakRH=z["predictedPeakRH"], unitsToMove=n))
         if left > 0:
             unmoved.append(dict(item, unitsLeft=left))
 
@@ -133,10 +149,12 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
     elif not at_risk:
         headline = f"No zone goes above a product limit at {peak:.0f}% outside humidity."
     else:
-        to = sorted({m["toZone"] for m in moves})
+        to = sorted({m["toZoneName"] for m in moves})
         headline = (f"{len(at_risk)} stock slot{'' if len(at_risk) == 1 else 's'} ({sum(a['units'] for a in at_risk):,} units) will sit above their limit; "
                     f"move {moved_units:,} units to {', '.join(to) if to else 'no dry zone with room'}.")
-    out = {"location": loc, "asOf": asof, "forecast": forecast, "headline": headline,
+    left_out = int(round(sum(unshippable.get(pid, 0.0) * float(share) for pid, zid, share in q("SELECT %EXACT(productId), %EXACT(zoneId), shareOfStock FROM BasketGuard_Data.ZoneSlot") if zid in zones)))
+    out = {"location": loc, "asOf": asof, "forecast": forecast, "headline": headline, "shipWindowDays": window,
+           "unshippableUnitsLeftOut": left_out,
            "zones": sorted(zones.values(), key=lambda z: -(z["predictedPeakRH"] or 0)),
            "moves": moves, "unmoved": unmoved, "unitsToMove": moved_units,
            "dataset": "BasketGuard own dataset (data/own), synthetic logger readings, see data/own/README.md"}
@@ -155,8 +173,8 @@ ClassMethod IssueNote() As %String
     if 'p.moves.%Size() quit ""
     set from = "", to = "", it = p.moves.%GetIterator()
     while it.%GetNext(, .m) {
-        set:(", "_from_", ")'[(", "_m.fromZone_", ") from = from_$select(from = "": "", 1: ", ")_m.fromZone
-        set:(", "_to_", ")'[(", "_m.toZone_", ") to = to_$select(to = "": "", 1: ", ")_m.toZone
+        set:(", "_from_", ")'[(", "_m.fromZoneName_", ") from = from_$select(from = "": "", 1: ", ")_m.fromZoneName
+        set:(", "_to_", ")'[(", "_m.toZoneName_", ") to = to_$select(to = "": "", 1: ", ")_m.toZoneName
     }
     quit "Move "_p.unitsToMove_" units from "_from_" to "_to
 }

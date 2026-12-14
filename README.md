@@ -23,7 +23,7 @@ As of Monday, December 14, 2026 (the contest snapshot), the dashboard opens with
 5. **Supplier scorecard** with on-time bars and shipments in transit past their promised date.
 6. **Next lot to pick.** Choose an item and get the lot to pack first, plus the lots that were skipped and why.
 7. **Revenue by basket**, shipped and still open.
-8. **Move before the damp spell.** Each storage zone's expected indoor peak for the coming forecast, and the stock that will sit above its humidity limit, with where to move it: *Caramel Popcorn Tin: 4,460 units from Dock A (81.5%) to Mezzanine C (48.5%), caramel turns sticky above 60%.* Moves stay within each zone's free capacity.
+8. **Move before the damp spell.** Each storage zone's expected indoor peak for the coming forecast, and the stock that will sit above its humidity limit, with where to move it: *Caramel Popcorn Tin: 2,040 units from Dock A (81.5%) to Mezzanine C (48.5%), caramel turns sticky above 60%.* Only stock that can still ship is moved (the same 21-day rule as the lot API), and moves stay within each zone's free capacity.
 9. The **lots that cannot ship** because they are expired or expire within 21 days.
 
 An **As of** date at the top lets Sam replay any day. Changing it rebuilds the cubes, so the KPIs and the plan always agree.
@@ -43,7 +43,7 @@ The five KPIs are ordinary SCO Business KPIs, so they also appear in SCO's own K
 
 The contest data has one humidity number for the whole warehouse, but the dock bays get damp long before a dehumidified mezzanine does. BasketGuard ships its own dataset in [`data/own/`](data/own/README.md): four storage zones, where each part is slotted, the humidity limit of each product family, and two weeks of hourly indoor readings from a logger in each zone next to a rooftop logger outside (1,344 rows, synthetic, made by `scripts/make_zone_dataset.py` from a fixed seed).
 
-`BasketGuard.Zones` (Embedded Python) fits a least-squares line per zone, *indoor = base + gain × outdoor*, so it learns that Dock A follows 73% of every change outside air while Mezzanine C follows 20% (R² 0.76–0.92). It applies each line to the forecast peak, joins SCO's `ProductInventory` and `Product` tables, and lists the stock that will sit above its limit with a move to the driest zone that has room. The humidity Issue in SCO carries the move as `zonePlan`, and `GET /zones?outdoorPeak=95` answers "what if it gets worse".
+`BasketGuard.Zones` (Embedded Python) fits a least-squares line per zone, *indoor = base + gain × outdoor*, so it learns that Dock A follows 73% of every change outside air while Mezzanine C follows 20% (R² 0.76–0.92). It applies each line to the forecast peak, joins SCO's `ProductInventory` and `Product` tables, and lists the stock that can still ship and will sit above its limit, with a move to the driest zone that has room. Expired and soon-expiring lots are left out, because the plan already sends them to local sales or donation. The humidity Issue in SCO carries the move as `zonePlan`, and `GET /zones?outdoorPeak=95` answers "what if it gets worse".
 
 ## Interactive API docs (Community Idea DPI-I-767)
 
