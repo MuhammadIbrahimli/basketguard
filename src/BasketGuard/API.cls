@@ -182,7 +182,7 @@ ClassMethod SetAsOf() As %Status
         set:body.%IsA("%Library.DynamicObject")&&(body.%GetTypeOf("asOf")="string") asOf = body.asOf
     } catch { }
     if '##class(BasketGuard.Util).IsDate(asOf, 1) {
-        quit ..BadRequest("Send JSON (Content-Type: application/json) such as {""asOf"":""2026-12-21""}; asOf must be a real date YYYY-MM-DD or ""today"". The as-of date was not changed.")
+        quit ..BadRequest("asOf must be a real date (YYYY-MM-DD) or ""today"", sent as JSON: {""asOf"":""2026-12-21""}. The as-of date was not changed.")
     }
     set ^BasketGuard("asOf") = asOf
     do ##class(BasketGuard.Installer).BuildCubes()

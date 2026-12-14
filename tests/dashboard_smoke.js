@@ -20,5 +20,13 @@ setTimeout(() => {
   for (const k of need) console.log(k.padEnd(10), (els[k] ? els[k].innerHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "").slice(0, 160));
   console.log("header    ", el("asofText").textContent);
   if (errors.length || empty.length) { console.error("FAIL errors:", errors.map(e => e.id), "empty:", empty); process.exit(1); }
-  console.log("DASHBOARD OK");
+  // a refused date must be explained on the page, and the button must work again
+  (async () => {
+    el("asof").value = "2026-13-45";
+    await el("applyAsof").onclick();
+    const msg = el("asofText").textContent;
+    console.log("bad date  ", msg.slice(0, 120));
+    if (!/Date not changed: .*real date/.test(msg) || el("applyAsof").disabled) { console.error("FAIL: refused date not explained"); process.exit(1); }
+    console.log("DASHBOARD OK");
+  })();
 }, 6000);
