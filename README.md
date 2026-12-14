@@ -32,17 +32,20 @@ Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` 
 
 As of Monday, December 14, 2026 (the contest snapshot), the dashboard opens with:
 
-1. **Do this first.** *Candy Canes (12 ct): 50 units short for 23 store orders worth $1,994.58. Ask Golden Oven Bakery to speed up the open PO due 2026-12-15 (290 units). For extra units, Cocoa Ridge Chocolatiers has the best on-time record.* After that come 127 store orders already past their ship date ($8,008.39), with the store that has the most waiting, and the lots that can no longer ship.
-2. **Five KPI tiles** from SCO Business KPIs: supplier on-time %, % of stock that can no longer ship, late store orders, value of those orders, and peak humidity over the next 48 hours.
-3. **Humidity** for the next 72 hours with the alert line. The SCO issue the feed opened is shown under the chart.
+1. **The day in one sentence**, built from the same numbers as the plan: *23 store orders are at risk because Candy Canes (12 ct) is short.* Under it: 304 orders ($26,895) due in the next 14 days, 127 already past the ship date, 64 lots that can no longer go to stores.
+2. **Do this first**, a numbered list with a short title per step and the detail under it. *Candy Canes (12 ct): 50 units short for 23 store orders worth $1,994.58. Ask Golden Oven Bakery to speed up the open PO due 2026-12-15 (290 units). For extra units, Cocoa Ridge Chocolatiers has the best on-time record.* After that come 127 store orders already past their ship date ($8,008.39), with the store that has the most waiting, and the lots that can no longer ship.
+3. **Five SCO Business KPIs** in one ruled row: supplier on-time %, % of stock that can no longer ship, late store orders, value of those orders, and peak humidity over the next 48 hours.
 4. **Baskets at risk.** Each short part, the orders and dollars it blocks, and the next delivery. Delivery dates are *likely* dates: the supplier's promise plus that supplier's average delay so far.
-5. **Supplier scorecard** with on-time bars and shipments in transit past their promised date.
-6. **Next lot to pick.** Choose an item and get the lot to pack first, plus the lots that were skipped and why.
+5. **Humidity** for the next 72 hours with the alert line. The SCO issue the feed opened is shown under the chart.
+6. **Supplier scorecard** with on-time bars and shipments in transit past their promised date.
 7. **Revenue by basket**, shipped and still open.
-8. **Move before the damp spell.** Each storage zone's expected indoor peak for the coming forecast, and the stock that will sit above its humidity limit, with where to move it: *Caramel Popcorn Tin: 2,040 units from Dock A (81.5%) to Mezzanine C (48.5%), caramel turns sticky above 60%.* Only stock that can still ship is moved (the same 21-day rule as the lot API), and moves stay within each zone's free capacity.
+8. **Next lot to pick.** Choose an item and get the lot to pack first, plus the lots that were skipped and why.
 9. The **lots that cannot ship** because they are expired or expire within 21 days.
+10. **Move before the damp spell.** Each storage zone's expected indoor peak for the coming forecast, and the stock that will sit above its humidity limit, with where to move it: *Caramel Popcorn Tin: 2,040 units from Dock A (81.5%) to Mezzanine C (48.5%), caramel turns sticky above 60%.* Only stock that can still ship is moved (the same 21-day rule as the lot API), and moves stay within each zone's free capacity.
 
 An **As of** date at the top lets Sam replay any day. Changing it rebuilds the cubes, so the KPIs and the plan always agree.
+
+The page is laid out like a printed shipping sheet: paper, ink, one green for what is fine and brick red only for real problems, so the eye goes to the summary and the first step. The fonts (Source Serif 4 and IBM Plex, SIL Open Font License) are inside the page, so it looks the same offline and in the online demo.
 
 ## How each task maps to SCO
 
@@ -166,9 +169,10 @@ The full, always-current list is at `/api/basketguard/docs`.
 ```
 src/BasketGuard/   cubes, REST API, lot logic, weather service, zone plan and OpenAPI generator (Embedded Python), installer
 python/            plan and scorecard logic (Embedded Python)
-scripts/           install.sh, load_data.py, make_zone_dataset.py, build_static_demo.py, dev_sync.sh
+scripts/           install.sh, load_data.py, make_zone_dataset.py, build_static_demo.py, inline_fonts.py, dev_sync.sh
 kpi/               SCO Business KPI definitions (JSON)
 dashboard/         dashboard and API explorer (plain HTML, JS and SVG; nothing loaded from outside)
+dashboard/fonts/   Source Serif 4 and IBM Plex, cut down and embedded in the pages (SIL OFL, licenses included)
 docs/              online demo: the dashboard on a saved snapshot (GitHub Pages)
 weather/           sample weather file (made-up data, see above)
 data/              contest dataset (MIT, InterSystems; see data/LICENSE-dataset)
