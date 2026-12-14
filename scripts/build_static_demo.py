@@ -4,12 +4,12 @@ It calls every GET endpoint the dashboard uses on a running install, saves each 
 under docs/data/, and copies the dashboard with window.BG_STATIC set, so the page reads
 the saved files instead of the API. Nothing is edited by hand.
 
-    python3 scripts/build_static_demo.py [http://localhost:52773/api/basketguard] [user:pass]
+    python3 scripts/build_static_demo.py [http://localhost:42773/api/basketguard] [user:pass]
 """
 import base64, json, os, re, shutil, sys, urllib.request
 from datetime import datetime, timezone
 
-BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:52773/api/basketguard"
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:42773/api/basketguard"
 AUTH = sys.argv[2] if len(sys.argv) > 2 else os.environ.get("IRIS_AUTH", "superuser:SYS")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "docs")

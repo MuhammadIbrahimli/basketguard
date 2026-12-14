@@ -1,7 +1,7 @@
 // Runs the dashboard script against the live API with a tiny DOM stub (no browser needed).
 // Usage: node tests/dashboard_smoke.js [baseUrl] [user:pass]
 const fs = require("fs");
-const base = process.argv[2] || "http://localhost:52773/api/basketguard";
+const base = process.argv[2] || "http://localhost:42773/api/basketguard";
 const auth = "Basic " + Buffer.from(process.argv[3] || "superuser:SYS").toString("base64");
 const html = fs.readFileSync(__dirname + "/../dashboard/index.html", "utf8");
 const script = html.split("<script>")[1].split("</script>")[0];

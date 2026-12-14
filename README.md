@@ -6,11 +6,27 @@
 
 [![The BasketGuard dashboard: five KPI tiles, the "Do this first" list and the humidity forecast](docs/dashboard.png)](https://muhammadibrahimli.github.io/basketguard/)
 
+**Run it** (about 3 minutes on the first run, plus the image download). You need Docker Desktop or Docker with Compose, Git, and Python 3; Node.js only for the two optional browser-free UI tests.
+
+macOS / Linux:
+
 ```bash
-./scripts/install.sh          # about 3 minutes on the first run (image pull not counted)
-# then open http://localhost:52773/api/basketguard/       dashboard  (login superuser / SYS)
-#      and  http://localhost:52773/api/basketguard/docs   interactive API docs
+git clone https://github.com/MuhammadIbrahimli/basketguard && cd basketguard
+./scripts/install.sh
+python3 tests/test_api.py
 ```
+
+Windows (PowerShell, with [Git for Windows](https://git-scm.com/download/win), which brings Git Bash):
+
+```powershell
+git clone https://github.com/MuhammadIbrahimli/basketguard; cd basketguard
+& "$env:ProgramFiles\Git\bin\bash.exe" scripts/install.sh
+python tests\test_api.py
+```
+
+On Windows use `python`, not `python3`: there `python3` is usually a Microsoft Store shortcut that only prints "Python". Plain `bash` in PowerShell starts WSL, not Git Bash, so call Git Bash by its path as above.
+
+Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` / `SYS`) and http://localhost:42773/api/basketguard/docs (interactive API docs). The web port is 42773, below the port range that Windows reserves for Hyper-V and WSL.
 
 ## What Sam sees on Monday morning
 
@@ -63,40 +79,44 @@ https://muhammadibrahimli.github.io/basketguard/ is the dashboard running on a r
 
 ## Install
 
-You need Docker with Compose. The script uses the same images as the contest setup:
+You need Docker with Compose, Git (Git Bash on Windows) and Python 3. Node.js is needed only for the two optional UI tests. The script uses the same images as the contest setup:
 `intersystems/supplychainorchestrator-community:2026.1-1.7.3` and `intersystems/webgateway:2026.1`.
 
 ```bash
 git clone https://github.com/MuhammadIbrahimli/basketguard && cd basketguard
 ./scripts/install.sh
-python3 tests/test_api.py      # 59 end-to-end checks, standard library only
+python3 tests/test_api.py      # 64 end-to-end checks, standard library only (Windows: python)
 node tests/dashboard_smoke.js  # optional: runs the dashboard script against the live API
 node tests/docs_smoke.js       # optional: the API explorer lists every route and "Try it" works
 ```
 
+The API tests use the bundled sample forecast to check the humidity issue flow, then fetch the live forecast again, so the dashboard shows today's weather after they run.
+
 `install.sh` starts the containers, waits for IRIS, and compiles the classes in `src/`. It then loads the 17 contest CSVs into `SC_Data` (row counts are checked against the files) and our zone dataset into `BasketGuard_Data`, builds the cubes, creates the `/api/basketguard` web app, adds the weather service to the running production, and creates the KPIs. Re-running it is safe.
 
-Ports: 52773 (web) and 1972 (IRIS). Data is kept in `./.iris-data`.
+Ports: 42773 (web) and 1972 (IRIS). Data is kept in `./.iris-data`.
 
-**Ports already in use, or Windows.** On Windows run the script from Git Bash (and use `python` if `python3` is not found). Windows sometimes reserves 52773, and another IRIS may hold 1972. Both can be changed:
+**Ports already in use.** Another IRIS may hold 1972, or another app 42773. Both can be changed (in Git Bash on Windows):
 
 ```bash
-export BASKETGUARD_PORT=42773 BASKETGUARD_IRIS_PORT=11972
+export BASKETGUARD_PORT=43773 BASKETGUARD_IRIS_PORT=11972
 ./scripts/install.sh
 python3 tests/test_api.py
-node tests/dashboard_smoke.js http://localhost:42773/api/basketguard
-node tests/docs_smoke.js http://localhost:42773/api/basketguard
+node tests/dashboard_smoke.js http://localhost:43773/api/basketguard
+node tests/docs_smoke.js http://localhost:43773/api/basketguard
 ```
 
 ### Install with IPM
 
-BasketGuard is also an IPM package ([`module.xml`](module.xml)). In namespace `SC` of a running SCO instance:
+BasketGuard is also an IPM package ([`module.xml`](module.xml)). Once the package is published to the public IPM registry (it goes there with the Open Exchange listing, which is waiting for approval), install it in namespace `SC` of a running SCO instance with:
 
 ```objectscript
 zpm "install basketguard"
 ```
 
-The SCO image has no IPM yet. Load the installer from [pm.community.intersystems.com](https://pm.community.intersystems.com/packages/zpm/latest/installer) in `%SYS`, then run `zpm "enable -map -globally"` so IPM works in `SC`. From a clone you can also use `zpm "load /path/to/basketguard"`.
+Until then, install it from a clone with `zpm "load /path/to/basketguard"`, which runs the same package definition.
+
+The SCO image has no IPM yet. Load the installer from [pm.community.intersystems.com](https://pm.community.intersystems.com/packages/zpm/latest/installer) in `%SYS`, then run `zpm "enable -map -globally"` so IPM works in `SC`.
 
 On a brand-new SCO container the `SuperUser` account must change its password at first login, so REST calls answer 401 until you sign in to the Management Portal once, or run this in `%SYS` (the same line `install.sh` uses):
 
@@ -109,7 +129,7 @@ The package compiles the classes, copies the data, KPI and dashboard files to `<
 To check that it worked:
 
 1. `zpm "list"` shows `basketguard 1.0.1`, and the install log ends with `[SC|basketguard] Activate SUCCESS` after five `KPI BG_...: ok` lines.
-2. `curl -u superuser:SYS http://localhost:52773/api/basketguard/health` answers 200 with `"status":"ok"`.
+2. `curl -u superuser:SYS http://localhost:52773/api/basketguard/health` (your SCO's own web port, 52773 in the contest image) answers 200 with `"status":"ok"`.
 3. `curl -u superuser:SYS http://localhost:52773/api/SC/scbi/v1/kpi/values/BG_SupplierOnTime` returns a value (60% on the contest data).
 4. http://localhost:52773/api/basketguard/ opens the dashboard.
 

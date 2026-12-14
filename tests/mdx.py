@@ -1,7 +1,7 @@
 """Run an MDX query against SCO's DeepSee REST API and print a small table."""
 import base64, json, os, sys, urllib.request
 
-BASE = os.environ.get("SCO_URL", "http://localhost:52773")
+BASE = os.environ.get("SCO_URL", "http://localhost:" + os.environ.get("BASKETGUARD_PORT", "42773"))
 AUTH = base64.b64encode(f"{os.environ.get('SCO_USER','superuser')}:{os.environ.get('SCO_PASSWORD','SYS')}".encode()).decode()
 
 def mdx(query):

@@ -2,7 +2,7 @@
 // it must list every operation of the generated OpenAPI spec, and "Try it" must call the API.
 // Usage: node tests/docs_smoke.js [baseUrl] [user:pass]
 const fs = require("fs");
-const base = process.argv[2] || "http://localhost:52773/api/basketguard";
+const base = process.argv[2] || "http://localhost:42773/api/basketguard";
 const auth = "Basic " + Buffer.from(process.argv[3] || "superuser:SYS").toString("base64");
 const html = fs.readFileSync(__dirname + "/../dashboard/docs.html", "utf8");
 const script = html.split("<script>")[1].split("</script>")[0];

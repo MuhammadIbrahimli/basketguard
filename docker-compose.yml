@@ -19,7 +19,7 @@ services:
     init: true
     hostname: webgateway
     ports:
-      - "${BASKETGUARD_PORT:-52773}:80"
+      - "${BASKETGUARD_PORT:-42773}:80"
     environment:
       - ISC_DATA_DIRECTORY=/webgateway-shared/durable
       - ISC_CSP_CONF_FILE=/webgateway-shared/CSP.conf

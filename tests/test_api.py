@@ -3,7 +3,7 @@ Usage: python3 tests/test_api.py [base_url]   (stdlib only)"""
 from collections import Counter
 import base64, json, os, re, sys, urllib.request
 
-BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:" + os.environ.get("BASKETGUARD_PORT", "52773")).rstrip("/")
+BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:" + os.environ.get("BASKETGUARD_PORT", "42773")).rstrip("/")
 AUTH = "Basic " + base64.b64encode(os.environ.get("IRIS_AUTH", "superuser:SYS").encode()).decode()
 failures = []
 

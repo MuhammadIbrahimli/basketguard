@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 USER_PASS="${IRIS_USER:-superuser}:${IRIS_PASSWORD:-SYS}"
-BASE="http://localhost:${BASKETGUARD_PORT:-52773}"
+BASE="http://localhost:${BASKETGUARD_PORT:-42773}"
 
 docker info >/dev/null 2>&1 || { echo "Docker is not running. Start Docker Desktop (or the Docker service) and run this again."; exit 1; }
 
@@ -14,7 +14,7 @@ docker compose up -d || {
   echo
   echo "The containers did not start. If the message above says a port is taken or \"forbidden\""
   echo "(Windows reserves some ports), choose free ones and run this again, for example:"
-  echo "  BASKETGUARD_PORT=42773 ./scripts/install.sh          # web port, default 52773"
+  echo "  BASKETGUARD_PORT=43773 ./scripts/install.sh          # web port, default 42773"
   echo "  BASKETGUARD_IRIS_PORT=11972 ./scripts/install.sh     # IRIS port, default 1972"
   exit 1
 }
