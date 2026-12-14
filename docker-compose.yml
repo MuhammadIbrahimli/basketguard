@@ -7,7 +7,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
-      - "1972:1972"
+      - "${BASKETGUARD_IRIS_PORT:-1972}:1972"
     volumes:
       - ./.iris-data:/external
       - ./:/opt/basketguard

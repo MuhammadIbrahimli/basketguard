@@ -6,17 +6,27 @@ cd "$(dirname "$0")/.."
 USER_PASS="${IRIS_USER:-superuser}:${IRIS_PASSWORD:-SYS}"
 BASE="http://localhost:${BASKETGUARD_PORT:-52773}"
 
+docker info >/dev/null 2>&1 || { echo "Docker is not running. Start Docker Desktop (or the Docker service) and run this again."; exit 1; }
+
 mkdir -p .iris-data && chmod 777 .iris-data
 echo "== Starting containers (first pull can take a few minutes)"
-docker compose up -d
+docker compose up -d || {
+  echo
+  echo "The containers did not start. If the message above says a port is taken or \"forbidden\""
+  echo "(Windows reserves some ports), choose free ones and run this again, for example:"
+  echo "  BASKETGUARD_PORT=42773 ./scripts/install.sh          # web port, default 52773"
+  echo "  BASKETGUARD_IRIS_PORT=11972 ./scripts/install.sh     # IRIS port, default 1972"
+  exit 1
+}
 
 SCO=$(docker compose ps -q sco)
 echo -n "== Waiting for IRIS to be healthy"
 for i in $(seq 1 120); do
   st=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$SCO")
-  [ "$st" = "healthy" ] && break
+  case "$st" in healthy|exited|dead|unhealthy) break ;; esac
   echo -n "."; sleep 5
 done; echo " $st"
+case "$st" in exited|dead|unhealthy) echo "IRIS did not start. See: docker compose logs sco"; exit 1 ;; esac
 
 echo "== Loading classes, data, cubes, web app and weather service"
 (docker compose exec -T sco iris session IRIS -U %SYS <<'OS'
@@ -35,6 +45,7 @@ for i in $(seq 1 60); do
   [ "$code" = "200" ] && break
   echo -n "."; sleep 3
 done; echo " $code"
+[ "$code" = "200" ] || { echo "BasketGuard does not answer at $BASE (HTTP $code). See: docker compose logs webgateway"; exit 1; }
 
 echo "== Creating SCO Business KPIs"
 for f in kpi/*.json; do

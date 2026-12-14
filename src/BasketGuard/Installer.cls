@@ -25,7 +25,7 @@ ClassMethod Setup(home As %String = "/opt/basketguard", loadData As %Boolean = 1
         $$$ThrowOnError(..CreateKpis(home))
         set poll = ##class(BasketGuard.Weather.Monitor).Poll()
         write !, "Weather: ", $select(poll.source '= "": poll.source, 1: "?"), ", ", $select(poll.action '= "": poll.action, 1: ""), !
-        write !, "BasketGuard set up. Dashboard: http://localhost:52773"_..#WEBAPP_"/", !
+        write !, "BasketGuard set up. Dashboard: "_..#WEBAPP_"/ on your web server.", !
     } catch ex {
         set sc = ex.AsStatus()
         write !, "Setup failed: ", $system.Status.GetErrorText(sc), !
