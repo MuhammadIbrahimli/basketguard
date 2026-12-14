@@ -2,6 +2,8 @@
 
 **TL;DR:** BasketGuard turns CrunchCo's supply chain data into a Monday-morning plan for Sam, the warehouse manager. One command sets up InterSystems Supply Chain Orchestrator with the contest data. It adds four SCO analytics cubes, five SCO Business KPIs, a next-lot REST API, an hourly humidity feed that opens SCO issues, a zone-by-zone plan that says which stock to move before a damp spell (from our own warehouse-sensor dataset), interactive API docs generated from the code, and a one-page dashboard that starts with **"Do this first"**.
 
+**Needs Supply Chain Orchestrator, not plain IRIS.** BasketGuard reads SCO's own tables (`SC_Data`), adds SCO Business KPIs and opens SCO issues, so it does not run on a plain InterSystems IRIS instance. The supported way to try it is the one-command Docker install below: `scripts/install.sh` pulls the free SCO Community image (`supplychainorchestrator-community:2026.1-1.7.3`) and sets everything up. To see it working, open the dashboard at http://localhost:42773/api/basketguard/ and run `tests/test_api.py`. IPM install also needs an SCO instance, see [Install with IPM](#install-with-ipm).
+
 **Online demo (read-only snapshot):** https://muhammadibrahimli.github.io/basketguard/
 
 [![The BasketGuard dashboard: the day in one sentence and the "Do this first" block](docs/dashboard.png)](https://muhammadibrahimli.github.io/basketguard/)
@@ -111,15 +113,20 @@ node tests/docs_smoke.js http://localhost:43773/api/basketguard
 
 ### Install with IPM
 
-BasketGuard is also an IPM package ([`module.xml`](module.xml)). Once the package is published to the public IPM registry (it goes there with the Open Exchange listing, which is waiting for approval), install it in namespace `SC` of a running SCO instance with:
+BasketGuard is also an IPM package ([`module.xml`](module.xml)), published in the public IPM registry as [`basketguard` 1.0.1](https://pm.community.intersystems.com/packages/basketguard). It needs an SCO instance and installs into its namespace `SC`. On plain IRIS it cannot work, because SCO's tables and KPI API are missing there; use the Docker install above instead.
+
+The SCO image has no IPM yet. Load the installer from [pm.community.intersystems.com](https://pm.community.intersystems.com/packages/zpm/latest/installer) in `%SYS`, then run `zpm "enable -map -globally"` so IPM works in `SC`. The new namespace has no registry configured, so add the public one first, then install:
 
 ```objectscript
+zn "SC"
+zpm "repo -reset-defaults"
 zpm "install basketguard"
+set ^BasketGuard("gateway")="localhost",^BasketGuard("gatewayPort")=52773
 ```
 
-Until then, install it from a clone with `zpm "load /path/to/basketguard"`, which runs the same package definition.
+The last line points the dashboard's KPI calls at the instance's own web server (use your instance's web port if it is not 52773). The Docker install does not need it, because there the calls go through the `webgateway` container.
 
-The SCO image has no IPM yet. Load the installer from [pm.community.intersystems.com](https://pm.community.intersystems.com/packages/zpm/latest/installer) in `%SYS`, then run `zpm "enable -map -globally"` so IPM works in `SC`.
+You can also install from a clone with `zpm "load /path/to/basketguard"`, which runs the same package definition.
 
 On a brand-new SCO container the `SuperUser` account must change its password at first login, so REST calls answer 401 until you sign in to the Management Portal once, or run this in `%SYS` (the same line `install.sh` uses):
 
@@ -136,7 +143,7 @@ To check that it worked:
 3. `curl -u superuser:SYS http://localhost:52773/api/SC/scbi/v1/kpi/values/BG_SupplierOnTime` returns a value (60% on the contest data).
 4. http://localhost:52773/api/basketguard/ opens the dashboard.
 
-We tested this from an empty data folder on `supplychainorchestrator-community:2026.1-1.7.3` with IPM 0.10.11, then ran the three test scripts above against it.
+We tested `zpm "install basketguard"` from the public registry on a fresh `supplychainorchestrator-community:2026.1-1.7.3` container with IPM 0.10.11, then ran the three test scripts above against it (`BASKETGUARD_PORT=52773`).
 
 ## API
 
@@ -189,7 +196,7 @@ module.xml         IPM package definition
 | Business Intelligence Visualization | [Power BI supplier report](bi/) | + |
 | Embedded Python | [`BasketGuard.Zones`](src/BasketGuard/Zones.cls) (zone fits and move plan), [`BasketGuard.OpenAPI`](src/BasketGuard/OpenAPI.cls) (spec generator), [`Installer.LoadData`](src/BasketGuard/Installer.cls) with [`scripts/load_data.py`](scripts/load_data.py), and [`python/basketguard_logic.py`](python/basketguard_logic.py) for the plan, all run inside IRIS | + |
 | Docker Container Usage | [`docker-compose.yml`](docker-compose.yml) and [`scripts/install.sh`](scripts/install.sh): one command from an empty folder; see [Install](#install) | + |
-| IPM Package Deployment | [`module.xml`](module.xml): `zpm "install basketguard"`, with checks in [Install with IPM](#install-with-ipm) | + |
+| IPM Package Deployment | [`basketguard` 1.0.1 in the public IPM registry](https://pm.community.intersystems.com/packages/basketguard), from [`module.xml`](module.xml): `zpm "install basketguard"` on an SCO instance, with checks in [Install with IPM](#install-with-ipm) | + |
 | Online Demo | https://muhammadibrahimli.github.io/basketguard/ (read-only snapshot, see [Online demo](#online-demo)) | + |
 | Implement an InterSystems Community Idea | [DPI-I-767](https://ideas.intersystems.com/ideas/DPI-I-767): `/api/basketguard/docs` and `/openapi.json`, see [Interactive API docs](#interactive-api-docs-community-idea-dpi-i-767) | + |
 | Find a Bug in Supply Chain Orchestrator | [#65](https://github.com/intersystems-community/sco-bug-reports/issues/65) (KPI PUT renames the KPI, 200 on a refused update) and [#66](https://github.com/intersystems-community/sco-bug-reports/issues/66) (KPI with no spec or a missing cube is accepted, then values calls fail with 500) | + |
