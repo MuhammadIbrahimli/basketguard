@@ -9,7 +9,7 @@ ClassMethod Run(auth As %String = "") As %DynamicObject
     set out = {"checks": [], "passed": 0, "failed": 0, "ranAt": ($zdatetime($ztimestamp, 3)_" UTC")}
     set started = $zhorolog
     do ..Add(out, "Contest data", "Every row of the 15 contest CSV files is in SCO's SC_Data tables", "Data")
-    do ..Add(out, "Task 1", "The five BasketGuard Business KPIs answer through SCO's own KPI API", "Kpis", auth)
+    do ..Add(out, "Task 1", "The five BasketGuard Business KPIs answer through SCO's own KPI code", "Kpis", auth)
     do ..Add(out, "Task 2", "The next-lot finder never picks an expired lot or one inside the 21-day window, for any item", "Lots")
     do ..Add(out, "Task 3", "The weather service runs in SCO's production and its forecast is stored", "Weather")
     do ..Add(out, "Task 3", "A damp forecast has an open SCO Issue, or Sam has just decided on it", "HumidityIssue")
@@ -77,22 +77,12 @@ ClassMethod Kpis(Output detail As %String, auth As %String = "") As %Boolean
     quit ok
 }
 
-/// One KPI value from SCO's /api/SC/scbi/v1/kpi/values/{name}, or "".
-ClassMethod KpiValue(name As %String, auth As %String) As %String
+/// One KPI value from SCO's own KPI code, formatted, or "".
+ClassMethod KpiValue(name As %String, auth As %String = "") As %String
 {
-    set req = ##class(%Net.HttpRequest).%New()
-    if $data(^BasketGuard("gateway")) {
-        set req.Server = ^BasketGuard("gateway"), req.Port = $get(^BasketGuard("gatewayPort"), 80)
-    } else {
-        do ##class(%Library.RoutineMgr).GetWebServerPort(.port)
-        set req.Server = "127.0.0.1", req.Port = $select(+$get(port): +port, 1: 52773)
-    }
-    set req.Timeout = 30
-    set auth = ##class(BasketGuard.Util).KpiAuth(auth)
-    do:auth'="" req.SetHeader("Authorization", auth)
-    if $$$ISERR(req.Get("/api/"_$namespace_"/scbi/v1/kpi/values/"_name)) quit ""
-    if req.HttpResponse.StatusCode '= 200 quit ""
-    try { set v = {}.%FromJSON(req.HttpResponse.Data).values.%Get(0).value } catch { set v = "" }
+    set r = ##class(BasketGuard.Util).KpiValue(name, "", .status)
+    if +status '= 200 quit ""
+    try { set v = r.values.%Get(0).value } catch { set v = "" }
     quit $select(v = "": "", 1: $fnumber(v, ",", $select(v '= (v \ 1): 1, 1: 0)))
 }
 

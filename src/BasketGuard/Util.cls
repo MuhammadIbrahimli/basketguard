@@ -10,11 +10,29 @@ Parameter DEFAULTASOF = "2026-12-14 08:00:00";
 /// Minimum days a lot must still have before expiry to be shippable (3 weeks).
 Parameter SHIPWINDOWDAYS = 21;
 
-/// Authorization for SCO's KPI API: the caller's own login, or in the public demo
-/// (no login) the read-only KPI service user set up by Installer.CloudSetup.
-ClassMethod KpiAuth(callerAuth As %String = "") As %String
+/// A KPI value from SCO's own KPI class, the same code GET /api/SC/scbi/v1/kpi/values/{name}
+/// runs, called in-process so no second login or HTTP round trip is needed.
+/// Returns the JSON answer and sets httpStatus (200, 404, ...).
+ClassMethod KpiValue(name As %String, expandDimension As %String = "", Output httpStatus As %String) As %DynamicObject
 {
-    quit $select(callerAuth '= "": callerAuth, 1: $get(^BasketGuard("kpiAuth")))
+    new %response, %request
+    set %response = ##class(%CSP.Response).%New(), %request = ##class(%CSP.Request).%New()
+    set:expandDimension'="" %request.Data("expandDimension", 1) = expandDimension
+    // SCO 1.7.3's GetKpiValue writes a dump of %request to the current device: send that to
+    // /dev/null so it does not end up in our JSON answer.
+    set io = $io, null = "/dev/null"
+    try {
+        open null:"WS":2
+        use null
+        set r = ##class(SC.Core.API.KPI.KpiApiImpl).GetKpiValue(name)
+        use io close null
+        if '$isobject(r) set r = $select($extract(r) = "{": {}.%FromJSON(r), 1: {"error": (r)})
+        set httpStatus = $select(%response.Status '= "": %response.Status, 1: "200 OK")
+    } catch ex {
+        use io close null
+        set r = {"error": (ex.DisplayString())}, httpStatus = "500 Internal Server Error"
+    }
+    quit r
 }
 
 /// The "as of" moment as an ODBC timestamp.

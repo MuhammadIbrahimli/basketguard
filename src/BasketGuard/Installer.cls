@@ -164,8 +164,7 @@ ClassMethod AddDecisionProcess() As %Status
 }
 
 /// Developer Cloud (and any public demo): run while the image is built, after Setup.
-/// The dashboard and its API open without a login, the KPI calls use a read-only service
-/// user, and the built-in accounts get a random password so the image never keeps SYS.
+/// The dashboard and its API open without a login, and the built-in accounts get a random password so the image never keeps SYS.
 ClassMethod CloudSetup() As %Status
 {
     new $namespace
@@ -180,18 +179,6 @@ ClassMethod CloudSetup() As %Status
         $$$ThrowOnError(##class(Security.Applications).Modify(..#WEBAPP, .p))
         kill u set u("Enabled") = 1
         $$$ThrowOnError(##class(Security.Users).Modify("UnknownUser", .u))
-        // Service user for the KPI pass-through: SCO's KPI API, read only.
-        set pw = ..RandomPassword()
-        if '##class(Security.Users).Exists("bgkpi") {
-            set u = ##class(Security.Users).%New()
-            set u.Name = "bgkpi", u.FullName = "BasketGuard KPI reader", u.Enabled = 1, u.PasswordExternal = pw
-            $$$ThrowOnError(u.%Save())
-        }
-        kill u set u("Password") = pw, u("Roles") = "SC_SC_API_Analytics,SC_SC_KPI_Select", u("Enabled") = 1
-        set u("ChangePassword") = 0, u("PasswordNeverExpires") = 1
-        $$$ThrowOnError(##class(Security.Users).Modify("bgkpi", .u))
-        set $namespace = ns
-        set ^BasketGuard("kpiAuth") = "Basic "_$system.Encryption.Base64Encode("bgkpi:"_pw)
         $$$ThrowOnError(..LockAccounts())
         write "Public demo: dashboard open without a login; built-in accounts have new passwords.", !
     } catch ex {

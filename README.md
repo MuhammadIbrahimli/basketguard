@@ -4,7 +4,7 @@
 
 **Needs Supply Chain Orchestrator, not plain IRIS.** BasketGuard reads SCO's own tables (`SC_Data`), adds SCO Business KPIs and opens SCO issues, so it does not run on a plain InterSystems IRIS instance. The supported way to try it is the one-command Docker install below: `scripts/install.sh` pulls the free SCO Community image (`supplychainorchestrator-community:2026.1-1.7.3`) and sets everything up. To see it working, open the dashboard at http://localhost:42773/api/basketguard/ and run `tests/test_api.py`. IPM install also needs an SCO instance, see [Install with IPM](#install-with-ipm).
 
-**Online demo (read-only snapshot):** https://muhammadibrahimli.github.io/basketguard/
+**Live demo (no login, every button works):** https://basketguard.developer.iris-cloud.app/ on InterSystems Developer Cloud. Read-only snapshot: https://muhammadibrahimli.github.io/basketguard/
 
 **Article:** [Sam's Monday in Supply Chain Orchestrator: KPIs, an issue from the weather, and a plan you can act on](https://community.intersystems.com/node/591573) on the InterSystems Developer Community ([Spanish translation](https://es.community.intersystems.com/post/el-lunes-de-sam-en-supply-chain-orchestrator-kpi-una-incidencia-por-el-tiempo-y-un-plan-para)).
 
@@ -34,13 +34,13 @@ Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` 
 
 ## 3-minute tour for judges
 
-1. **Open the dashboard** ([online snapshot](https://muhammadibrahimli.github.io/basketguard/), or http://localhost:42773/api/basketguard/ after the install below). The first line is the day in dollars: *Move 12,441 units to Mezzanine C before the peak: it protects $70,542 of stock. Doing nothing on these 3 problems would cost $460,980; the recommended options save $249,498.*
+1. **Open the dashboard**: the [live demo](https://basketguard.developer.iris-cloud.app/) (no login), the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/), or http://localhost:42773/api/basketguard/ after the install below. The first line is the day in dollars: *Move 12,441 units to Mezzanine C before the peak: it protects $70,542 of stock. Doing nothing on these 3 problems would cost $460,980; the recommended options save $249,498.*
 2. **"Do this first: decide in SCO."** Each card is an open SCO issue (damp spell, shortage, lots that can no longer ship) that SCO's own issue analysis filled with two or three options. Every option says what it costs and what it saves. Pick one, write why, press **Decide and close the issue**.
 3. **See it done.** BasketGuard carries the option out, closes the issue through SCO's issue API (`resolutionType` *manual*, the option and the reason in `resolutionNote`, the user in `resolutionUser`) and lists it under **Done today**. The zone plan and the Monday plan change at once, and the weather feed does not reopen the same damp spell for 12 hours.
-4. **Press "Check everything"** (or open `/api/basketguard/#check`). Ten checks covering all four tasks run on the server and show pass or fail: data loaded, KPIs answer through SCO, the lot API never returns a lot inside the ship window, the weather feed opened exactly one issue, decisions closed their issues, and more.
+4. **Press "Check everything"** (or open [https://basketguard.developer.iris-cloud.app/api/basketguard/#check](https://basketguard.developer.iris-cloud.app/api/basketguard/#check)). Ten checks covering all four tasks run on the server and show pass or fail: data loaded, KPIs answer through SCO, the lot API never returns a lot inside the ship window, the weather feed opened exactly one issue, decisions closed their issues, and more.
 5. **Press "Reset demo"** to put stock, zones and the date back as installed. The interactive API docs are at `/api/basketguard/docs`.
 
-In the online snapshot the buttons that change data are switched off; the live demo and a local install have them all.
+In the read-only snapshot the buttons that change data are switched off; the live demo and a local install have them all. The live demo is shared, so press **Reset demo** if someone decided before you.
 
 ## What Sam sees on Monday morning
 
@@ -93,7 +93,9 @@ Open [Who to call on Monday](bi/) in Power BI Desktop and refresh from the runni
 
 ## Live demo on InterSystems Developer Cloud
 
-The [`Dockerfile`](Dockerfile) in the repo root builds one container from the SCO Community image with everything installed ([`cloud/build.sh`](cloud/build.sh)); the SCO image's own web server answers on port 52773, so no web gateway is needed. In that image the dashboard opens without a login, so judges can decide, check and reset. Only the BasketGuard app is open: the KPI calls go to SCO's KPI API as a read-only service user, and SCO's own APIs and the Management Portal keep their login with a new admin password (set it with the `BG_ADMIN_PASSWORD` variable; otherwise it is random). IRIS init method for Developer Cloud: `SC:##class(BasketGuard.Installer).CloudStart()` (fetches today's forecast and opens the issues).
+https://basketguard.developer.iris-cloud.app/ runs the current `main` branch; every push redeploys it.
+
+The [`Dockerfile`](Dockerfile) in the repo root builds one container from the SCO Community image with everything installed ([`cloud/build.sh`](cloud/build.sh)); the SCO image's own web server answers on port 52773, so no web gateway is needed. In that image the dashboard opens without a login, so judges can decide, check and reset. Only the BasketGuard app is open: SCO's own APIs and the Management Portal keep their login with a new admin password (set it with the `BG_ADMIN_PASSWORD` variable; otherwise it is random). IRIS init method for Developer Cloud: `SC:##class(BasketGuard.Installer).CloudStart()` (fetches today's forecast and opens the issues).
 
 To try the same image locally: `docker build -t basketguard-cloud . && docker run -p 52773:52773 basketguard-cloud`, then open http://localhost:52773/.
 
@@ -219,7 +221,7 @@ module.xml         IPM package definition
 | Embedded Python | [`BasketGuard.Zones`](src/BasketGuard/Zones.cls) (zone fits and move plan), [`BasketGuard.OpenAPI`](src/BasketGuard/OpenAPI.cls) (spec generator), [`Installer.LoadData`](src/BasketGuard/Installer.cls) with [`scripts/load_data.py`](scripts/load_data.py), and [`python/basketguard_logic.py`](python/basketguard_logic.py) for the plan, all run inside IRIS | + |
 | Docker Container Usage | [`docker-compose.yml`](docker-compose.yml) and [`scripts/install.sh`](scripts/install.sh): one command from an empty folder; see [Install](#install) | + |
 | IPM Package Deployment | [`basketguard` in the public IPM registry](https://pm.community.intersystems.com/packages/basketguard), from [`module.xml`](module.xml): `zpm "install basketguard"` on an SCO instance, with checks in [Install with IPM](#install-with-ipm) | + |
-| Online Demo | https://muhammadibrahimli.github.io/basketguard/ (read-only snapshot, see [Online demo](#online-demo)) | + |
+| Online Demo | Live on InterSystems Developer Cloud: https://basketguard.developer.iris-cloud.app/ (no login; see [Live demo](#live-demo-on-intersystems-developer-cloud)), plus a read-only snapshot at https://muhammadibrahimli.github.io/basketguard/ | + |
 | Implement an InterSystems Community Idea | [DPI-I-767](https://ideas.intersystems.com/ideas/DPI-I-767): `/api/basketguard/docs` and `/openapi.json`, see [Interactive API docs](#interactive-api-docs-community-idea-dpi-i-767) | + |
 | Find a Bug in Supply Chain Orchestrator | [#65](https://github.com/intersystems-community/sco-bug-reports/issues/65) (KPI PUT renames the KPI, 200 on a refused update) and [#66](https://github.com/intersystems-community/sco-bug-reports/issues/66) (KPI with no spec or a missing cube is accepted, then values calls fail with 500) | + |
 | Complete the Survey | Survey submitted | + |

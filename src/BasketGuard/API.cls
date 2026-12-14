@@ -126,29 +126,14 @@ ClassMethod HumidityPoll() As %Status
     quit $$$OK
 }
 
-/// GET /kpi/{name}[?expandDimension=x] — SCO Business KPI value, read through SCO's own KPI API
-/// so the dashboard needs only one login.
+/// GET /kpi/{name}[?expandDimension=x] — SCO Business KPI value from SCO's own KPI code
+/// (the class behind /api/SC/scbi/v1/kpi/values), so the dashboard needs only one login.
 ClassMethod KpiValue(name As %String) As %Status
 {
     if $extract(name, 1, 3) '= "BG_" { set %response.Status = "404 Not Found" write {"error": "unknown KPI"}.%ToJSON() quit $$$OK }
-    // Pass the call through to SCO's own KPI REST API with the caller's credentials.
-    // Default: this instance's own web server, which every SCO install has (Docker or IPM).
-    // ^BasketGuard("gateway") and ("gatewayPort") override it when the KPI API lives elsewhere.
-    set req = ##class(%Net.HttpRequest).%New()
-    if $data(^BasketGuard("gateway")) {
-        set req.Server = ^BasketGuard("gateway"), req.Port = $get(^BasketGuard("gatewayPort"), 80)
-    } else {
-        do ##class(%Library.RoutineMgr).GetWebServerPort(.port)
-        set req.Server = "127.0.0.1", req.Port = $select(+$get(port): +port, 1: 52773)
-    }
-    set req.Timeout = 30
-    do req.SetHeader("Authorization", ##class(BasketGuard.Util).KpiAuth(%request.GetCgiEnv("HTTP_AUTHORIZATION")))
-    set expand = $get(%request.Data("expandDimension", 1))
-    set url = "/api/"_$namespace_"/scbi/v1/kpi/values/"_name_$select(expand '= "": "?expandDimension="_$zconvert(expand, "O", "URL"), 1: "")
-    set sc = req.Get(url)
-    if $$$ISERR(sc) { set %response.Status = "502 Bad Gateway" write {"error": ($system.Status.GetErrorText(sc))}.%ToJSON() quit $$$OK }
-    set %response.Status = req.HttpResponse.StatusCode
-    do req.HttpResponse.Data.OutputToDevice()
+    set r = ##class(BasketGuard.Util).KpiValue(name, $get(%request.Data("expandDimension", 1)), .status)
+    set %response.Status = status
+    write r.%ToJSON()
     quit $$$OK
 }
 

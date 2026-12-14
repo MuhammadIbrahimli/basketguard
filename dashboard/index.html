@@ -203,7 +203,7 @@ const STATIC = window.BG_STATIC || null;
 const staticFile = path => "data/" + path.replace(/^\//, "").replace(/[^A-Za-z0-9]+/g, "_") + ".json";
 async function get(path, opts) {
   if (STATIC) {
-    if (opts && opts.method && opts.method !== "GET") { alert("This online demo is a read-only snapshot. Install BasketGuard to change the date or poll the weather."); throw new Error("read-only demo"); }
+    if (opts && opts.method && opts.method !== "GET") { alert("This is a read-only snapshot. To decide, check and reset, open the live demo at https://basketguard.developer.iris-cloud.app/ or install BasketGuard."); throw new Error("read-only demo"); }
     const r = await fetch(staticFile(path));
     if (!r.ok) throw new Error(path + ": not in the snapshot");
     return r.json();
