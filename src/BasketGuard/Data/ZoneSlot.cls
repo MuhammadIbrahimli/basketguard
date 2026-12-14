@@ -6,7 +6,8 @@ Property productId As %String(MAXLEN = 64) [ Required ];
 
 Property zoneId As %String(MAXLEN = 32) [ Required ];
 
-Property shareOfStock As %Numeric(SCALE = 2);
+/// Six decimals, so a decision that moves part of a slot leaves no rounding crumbs behind.
+Property shareOfStock As %Numeric(SCALE = 6);
 
 Index ProdZone On (productId, zoneId) [ Unique ];
 

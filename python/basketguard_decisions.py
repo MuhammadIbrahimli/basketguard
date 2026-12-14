@@ -1,0 +1,220 @@
+"""BasketGuard decisions: each "do this first" problem becomes one SCO Issue.
+
+For each problem this module works out 2-3 options with what each one still costs
+(dollars of stock or store orders left at risk) and how long it takes. SCO's own issue
+analysis runs the BasketGuard.BP.DecisionAnalysis process, which writes these options
+into SCO's IssueAnalysis as scenarios. Sam picks one on the dashboard; BasketGuard
+carries it out (moves stock between zones, pulls lots) and SCO closes the issue.
+
+Pure Python over SQL rows and the two plans, like basketguard_logic.
+`q(sql, *args)` must return a list of row tuples.
+"""
+import hashlib, json
+from datetime import timedelta
+
+from basketguard_logic import LOCAL, PULLED, count, dt, money, spoken, unit_costs, usd
+
+# Stated assumptions, shown with the options.
+MOVE_UNITS_PER_HOUR = 600      # two people with a pallet jack, cartons of 10-24
+PULL_UNITS_PER_HOUR = 1500     # tagging and moving whole lots off the pick face
+LOCAL_RECOVERY = 0.5           # share of cost a local sale or outlet price brings back
+
+
+def fingerprint(obj):
+    return hashlib.sha1(json.dumps(obj, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def option(n, name, description, cost, hours, action, recommended=False, feasible=True):
+    return {"number": str(n), "name": name[:64], "description": description[:512], "costImpact": money(cost),
+            "timeImpact": None if hours is None else round(hours, 1), "feasibility": 1 if feasible else 0,
+            "recommended": 1 if recommended else 0, "action": action}
+
+
+def _names(items, key):
+    seen = []
+    for m in items:
+        if m[key] not in seen:
+            seen.append(m[key])
+    return ", ".join(seen)
+
+
+def zone_case(plan):
+    """Damp air ahead: move stock out of the zones that will go above each item's limit."""
+    if plan.get("forecast", {}).get("peakOutdoorRH") is None or not (plan["moves"] or plan["unmoved"]):
+        return None
+    moves, total = plan["moves"], plan["valueAtRisk"]
+    worst = [m for m in moves if m["overBy"] >= 15]
+    peak = plan["forecast"]["peakOutdoorRH"]
+
+    def left(ms):
+        return total - sum(m["value"] for m in ms)
+
+    def units(ms):
+        return sum(m["unitsToMove"] for m in ms)
+
+    opts = [option(1, "Move %s to %s" % (count(units(moves), "unit"), _names(moves, "toZoneName")),
+                   "Move every item that will sit above its humidity limit, worst first: %s. Protects %s of stock%s."
+                   % ("; ".join("%s %s %s to %s" % (format(m["unitsToMove"], ","), m["name"], m["fromZoneName"], m["toZoneName"]) for m in moves[:4])
+                      + ("; and %d more" % (len(moves) - 4) if len(moves) > 4 else ""), usd(plan["valueMoved"]),
+                      "; %s stays at risk because the dry zones are full" % usd(left(moves)) if left(moves) > 0.5 else ""),
+                   left(moves), units(moves) / MOVE_UNITS_PER_HOUR, {"moves": "all"}, recommended=True)]
+    if worst and len(worst) < len(moves):
+        opts.append(option(2, "Move only the %d worst items" % len(worst),
+                           "Move the items that will be 15 points or more above their limit (%s); leave the rest. Quicker, but %s of stock stays at risk."
+                           % (", ".join(m["name"] for m in worst), usd(left(worst))),
+                           left(worst), units(worst) / MOVE_UNITS_PER_HOUR, {"moves": "worst"}))
+    opts.append(option(len(opts) + 1, "Leave the stock where it is",
+                       "Outside humidity peaks at %.0f%%. %s of stock in %s sits above its limit: %s."
+                       % (peak, usd(total), _names(moves + plan["unmoved"], "fromZoneName"),
+                          "; ".join(sorted({m["whatGoesWrong"].lower() for m in moves + plan["unmoved"]}))[:300]),
+                       total, 0, {"moves": "none"}))
+    return {"kind": "zone", "category": "Humidity", "objectType": "Location", "objectId": plan["location"],
+            "title": "Damp air at %.0f%% outside: %s of stock above its limit" % (peak, usd(total)),
+            "atStake": money(total),
+            "root": "Outside humidity peaks at %.0f%% (%s). Each zone follows outside air by its own learned line, so %s go above the limit for the items stored there."
+                    % (peak, {"open-meteo": "Open-Meteo forecast", "sample-file": "bundled sample forecast"}.get(plan["forecast"].get("source"), "forecast"), _names(moves + plan["unmoved"], "fromZoneName")),
+            "impact": "%s across %s would go %s." % (usd(total), count(len(moves) + len(plan["unmoved"]), "stock slot"),
+                                                     "soft, sticky or bloomed"),
+            "recommendation": "Move %s to %s before the peak." % (count(units(moves), "unit"), _names(moves, "toZoneName")),
+            "fingerprint": fingerprint(["zone", peak, [(m["productId"], m["fromZone"], m["toZone"], m["unitsToMove"]) for m in moves]]),
+            "options": opts}
+
+
+def shortage_case(brief, costs, lead_days):
+    """The most valuable short part: speed up what is coming, buy extra, or wait."""
+    if not brief["shortages"]:
+        return None
+    s = brief["shortages"][0]
+    now = dt(brief["asOf"])
+    short, value = s["unitsShort"], s["valueAtRisk"]
+    inbound = s["inboundSoon"][0] if s["inboundSoon"] else None
+    best = s.get("bestSupplier")
+    cost_extra = short * costs.get(s["part"], 0)
+    opts = []
+    if inbound:
+        covers = inbound["qty"] >= short
+        days = max(0, (dt(inbound["likely"]) - now).days)
+        what = "shipment already on the way" if inbound["type"] == "in transit" else "open purchase order"
+        opts.append(option(1, "Ask %s to speed up the %s" % (inbound["supplier"], "shipment" if inbound["type"] == "in transit" else "PO"),
+                           "%s's %s units are likely on %s. Message to send: \"We are %s short of %s for %s. Can the %s arrive by %s?\" "
+                           "Costs $0 extra; the orders still wait until it lands."
+                           % (inbound["supplier"], format(int(inbound["qty"]), ","), spoken(inbound["likely"], now), count(short, "unit"),
+                              s["name"], count(s["ordersAtRisk"], "store order"), what, spoken(now + timedelta(days=1), now)),
+                           0 if covers else value, days, {"type": "expedite", "supplier": inbound["supplier"],
+                                                          "ref": inbound.get("purchaseOrder") or inbound.get("shipment")},
+                           recommended=covers))
+    if best:
+        opts.append(option(len(opts) + 1, "Buy %s extra from %s" % (count(short, "unit"), best["supplier"]),
+                           "%s has the best on-time record (%s%%). %s at what CrunchCo usually pays; the usual lead time is %s."
+                           % (best["supplier"], best["onTimePct"], usd(cost_extra), count(lead_days.get(s["part"]) or 0, "day") if lead_days.get(s["part"]) else "not on file"),
+                           cost_extra, (lead_days.get(s["part"]) or 0) * 24, {"type": "buy", "supplier": best["supplier"], "units": short},
+                           recommended=not opts or not opts[0]["recommended"]))
+    opts.append(option(len(opts) + 1, "Wait for the regular deliveries",
+                       "%s worth %s stay unpacked (%s) until stock arrives%s."
+                       % (count(s["ordersAtRisk"], "store order"), usd(value), ", ".join(s["baskets"]),
+                          ", likely %s" % spoken(inbound["likely"], now) if inbound else "; nothing is on the way"),
+                       value, None if not inbound else max(0, (dt(inbound["likely"]) - now).days) * 24, {"type": "wait"}))
+    return {"kind": "shortage", "category": "BG-Shortage", "objectType": "Product", "objectId": s["part"],
+            "title": "%s short: %s of store orders waiting" % (s["name"], usd(value)), "atStake": money(value),
+            "root": "%s is %s short for %s (%s); the first was due %s."
+                    % (s["name"], count(short, "unit"), count(s["ordersAtRisk"], "store order"), ", ".join(s["baskets"]), spoken(s["firstShipBy"], now)),
+            "impact": "%s of store orders cannot be packed." % usd(value),
+            "recommendation": opts[[o["recommended"] for o in opts].index(1)]["name"] if any(o["recommended"] for o in opts) else opts[0]["name"],
+            "fingerprint": fingerprint(["shortage", s["part"], short, s["ordersAtRisk"], inbound and (inbound["qty"], inbound["likely"])]),
+            "options": opts}
+
+
+def expiry_lots(q, as_of, window_days):
+    now = dt(as_of)
+    out = []
+    for uid, lot, item, qty, exp, status in q("SELECT uid, lotNumber, %EXACT(productId), quantity, expirationDate, status "
+                                              "FROM SC_Data.ProductInventory WHERE quantity > 0"):
+        e = dt(exp)
+        if e is None:
+            continue
+        days = (e - now).total_seconds() / 86400
+        if days < window_days:
+            out.append({"uid": uid, "lot": lot or uid, "item": item, "quantity": float(qty), "days": days, "status": status or ""})
+    return out
+
+
+def expiry_case(lots, costs, window_days):
+    dead = [x for x in lots if x["days"] <= 0 and x["status"] != PULLED]
+    soon = [x for x in lots if x["days"] > 0 and x["status"] not in (PULLED, LOCAL)]
+    if not dead and not soon:
+        return None
+    val = lambda xs: sum(x["quantity"] * costs.get(x["item"], 0) for x in xs)
+    qty = lambda xs: sum(x["quantity"] for x in xs)
+    dv, sv = val(dead), val(soon)
+    opts = []
+    if soon:
+        opts.append(option(1, "Pull expired lots, sell the rest locally",
+                           "Take %s (%s) off the pick face as written off, and send %s (%s) that expire within %d days to local outlets now, while they can still sell. "
+                           "Assumes a local sale brings back about %d%% of cost, so about %s is lost."
+                           % (count(len(dead), "expired lot"), usd(dv), count(len(soon), "lot"), usd(sv), window_days,
+                              LOCAL_RECOVERY * 100, usd(dv + sv * (1 - LOCAL_RECOVERY))),
+                           dv + sv * (1 - LOCAL_RECOVERY), (qty(dead) + qty(soon)) / PULL_UNITS_PER_HOUR, {"pull": True, "local": True}, recommended=True))
+    if dead:
+        opts.append(option(len(opts) + 1, "Pull only the expired lots",
+                           "Take %s (%s) off the pick face so nobody packs them.%s"
+                           % (count(len(dead), "expired lot"), usd(dv), " The %s of lots inside %d days stay in the racks and expire unsold." % (usd(sv), window_days) if soon else ""),
+                           dv + sv, qty(dead) / PULL_UNITS_PER_HOUR, {"pull": True, "local": False}, recommended=not soon))
+    opts.append(option(len(opts) + 1, "Leave the lots in the racks",
+                       "%s of stock stays where pickers can reach it: expired lots can end up in a store basket, and the rest expires unsold." % usd(dv + sv),
+                       dv + sv, 0, {"pull": False, "local": False}))
+    return {"kind": "expiry", "category": "BG-Expiry", "objectType": "Location", "objectId": "LOC-WARE-001",
+            "title": "%s of stock cannot go to stores (%s)" % (usd(dv + sv), count(len(dead) + len(soon), "lot")), "atStake": money(dv + sv),
+            "root": "%s already expired and %s expire within %d days, inside the store ship window."
+                    % (count(len(dead), "lot"), count(len(soon), "lot"), window_days),
+            "impact": "%s is already lost to expiry; %s more expires unsold unless the lots go to local outlets now." % (usd(dv), usd(sv)),
+            "recommendation": opts[0]["name"],
+            "fingerprint": fingerprint(["expiry", sorted(x["uid"] for x in dead), sorted(x["uid"] for x in soon)]),
+            "options": opts}
+
+
+def cases(q, brief, plan, as_of, window_days):
+    costs = unit_costs(q)
+    lead = {p: int(v) for p, v in q("SELECT %EXACT(uid), defaultLeadTime FROM SC_Data.Product WHERE defaultLeadTime > 0")}
+    out = [c for c in (zone_case(plan), shortage_case(brief, costs, lead),
+                       expiry_case(expiry_lots(q, as_of, window_days), costs, window_days)) if c]
+    nothing = sum(min(o["costImpact"] for o in c["options"] if o["action"] in ({"moves": "none"}, {"type": "wait"}, {"pull": False, "local": False}))
+                  for c in out)
+    return {"cases": out, "costOfDoingNothing": money(nothing),
+            "byKind": {c["kind"]: c["atStake"] for c in out}}
+
+
+def apply_moves(q, run, plan, mode):
+    """Carry out a zone move: shift each item's share of stock from one zone to another
+    and update both zones' free room. Returns what was moved."""
+    moves = plan["moves"] if mode == "all" else [m for m in plan["moves"] if m["overBy"] >= 15] if mode == "worst" else []
+    stock_share = {(p, z): float(s) for p, z, s in q("SELECT %EXACT(productId), %EXACT(zoneId), shareOfStock FROM BasketGuard_Data.ZoneSlot")}
+    done = []
+    for m in moves:
+        old = stock_share.get((m["productId"], m["fromZone"]), 0.0)
+        if old <= 0 or not m["units"]:
+            continue
+        part = old * min(1.0, m["unitsToMove"] / float(m["units"]))
+        stock_share[(m["productId"], m["fromZone"])] = old - part if m["unitsToMove"] < m["units"] else 0.0
+        stock_share[(m["productId"], m["toZone"])] = stock_share.get((m["productId"], m["toZone"]), 0.0) + part
+        m["units"] -= m["unitsToMove"]
+        for key in ((m["productId"], m["fromZone"]), (m["productId"], m["toZone"])):
+            if q("SELECT ID FROM BasketGuard_Data.ZoneSlot WHERE productId = ? AND zoneId = ?", *key):
+                run("UPDATE BasketGuard_Data.ZoneSlot SET shareOfStock = ? WHERE productId = ? AND zoneId = ?", round(stock_share[key], 6), *key)
+            else:
+                run("INSERT INTO BasketGuard_Data.ZoneSlot (productId, zoneId, shareOfStock) VALUES (?,?,?)", key[0], key[1], round(stock_share[key], 6))
+        run("UPDATE BasketGuard_Data.Zone SET freeCapacityUnits = freeCapacityUnits - ? WHERE zoneId = ?", m["unitsToMove"], m["toZone"])
+        run("UPDATE BasketGuard_Data.Zone SET freeCapacityUnits = freeCapacityUnits + ? WHERE zoneId = ?", m["unitsToMove"], m["fromZone"])
+        done.append({"item": m["name"], "units": m["unitsToMove"], "from": m["fromZoneName"], "to": m["toZoneName"], "value": m["value"]})
+    return {"moved": done, "units": sum(d["units"] for d in done), "value": money(sum(d["value"] for d in done))}
+
+
+def apply_expiry(run, lots, action):
+    pulled = [x for x in lots if x["days"] <= 0 and x["status"] != PULLED] if action.get("pull") else []
+    local = [x for x in lots if x["days"] > 0 and x["status"] not in (PULLED, LOCAL)] if action.get("local") else []
+    for x in pulled:
+        run("UPDATE SC_Data.ProductInventory SET status = ? WHERE uid = ?", PULLED, x["uid"])
+    for x in local:
+        run("UPDATE SC_Data.ProductInventory SET status = ? WHERE uid = ?", LOCAL, x["uid"])
+    return {"pulledLots": len(pulled), "pulledUnits": sum(x["quantity"] for x in pulled),
+            "localLots": len(local), "localUnits": sum(x["quantity"] for x in local),
+            }

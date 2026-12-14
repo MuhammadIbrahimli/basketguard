@@ -92,6 +92,29 @@
   .chart { display:block; max-width:760px; }
   .chart text { font:10.5px var(--mono); fill:var(--muted); }
 
+  .cases { display:grid; gap:0; }
+  .case { border-top:1px solid var(--rule); padding:18px 0 20px; }
+  .case:first-child { border-top:0; padding-top:4px; }
+  .case h3 { font:600 22px/1.32 var(--serif); margin:8px 0 4px; letter-spacing:-.005em; }
+  .case .why { color:var(--muted); margin:4px 0 12px; max-width:62em; }
+  .opts { display:grid; gap:8px; margin:0 0 12px; }
+  .opt { display:grid; grid-template-columns:22px minmax(0,1fr) 120px 92px; gap:4px 14px; align-items:baseline; padding:10px 12px; border:1px solid var(--rule); background:var(--paper); cursor:pointer; }
+  .opt:hover { border-color:var(--ink); }
+  .opt.rec { border-color:var(--pine); }
+  .opt input { height:auto; margin:0; accent-color:var(--pine); }
+  .opt .nm { font-weight:600; } .opt .ds { grid-column:2/-1; color:var(--muted); font-size:13px; }
+  .opt .c { text-align:right; font:500 15px var(--mono); } .opt .t { text-align:right; font:12px var(--mono); color:var(--muted); }
+  .decide { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .decide input[type=text] { flex:1 1 320px; font-family:var(--sans); }
+  .stake { display:flex; flex-wrap:wrap; gap:6px 28px; align-items:baseline; margin:0 0 14px; font:12px var(--mono); letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+  .stake b { font:400 30px var(--serif); letter-spacing:-.01em; color:var(--brick); text-transform:none; margin-right:6px; }
+  .stake b.good { color:var(--pine); }
+  .done { margin-top:18px; padding-top:12px; border-top:1px solid var(--ink); }
+  .done li { margin:6px 0; }
+  .also { margin:18px 0 0; padding:0; list-style:none; color:var(--muted); font-size:13px; }
+  .also li { margin:4px 0; }
+  .checks { background:var(--sheet); border:1px solid var(--ink); padding:16px 22px; margin:0 0 24px; }
+  .checks table td:first-child { width:96px; }
   @media (max-width:1080px){
     .span7,.span5{grid-column:span 12}
     .grid { column-gap:0; }
@@ -133,10 +156,18 @@
       <label>As of <input type="date" id="asof"></label>
       <button id="applyAsof">Apply</button>
       <button class="ghost" id="pollWeather" title="Fetch the weather forecast now">Check weather now</button>
+      <button class="ghost" id="selftest" title="Run every check a judge would make and show pass or fail">Check everything</button>
+      <button class="ghost" id="resetDemo" title="Put the demo back as installed: stock, zones, date">Reset demo</button>
     </div>
   </section>
+  <section class="checks" id="checks" hidden></section>
   <main>
-    <section class="first"><h2 class="sec">Do this first</h2><ol class="actions" id="actions"><li class="muted">Loading…</li></ol></section>
+    <section class="first"><h2 class="sec">Do this first: decide in SCO</h2>
+      <div class="stake" id="stake"></div>
+      <div class="cases" id="cases"><p class="muted">Loading…</p></div>
+      <ul class="also" id="actions"></ul>
+      <div class="done" id="done" hidden></div>
+    </section>
 
     <section class="ledger" id="tiles"></section>
 
@@ -216,24 +247,22 @@ async function loadMonday() {
     const h = d.headline;
     $("today").textContent = "Sam's shipping sheet · " + fmtLong(d.asOf);
     const s0 = d.shortages[0];
-    $("lede").textContent = h.ordersAtRisk > 0 && s0
+    if (!LEDE) $("lede").textContent = h.ordersAtRisk > 0 && s0
       ? `${num(h.ordersAtRisk)} store ${h.ordersAtRisk === 1 ? "order is" : "orders are"} at risk: ${s0.name} is ${num(Math.round(s0.unitsShort))} units short.`
       : h.ordersAlreadyLate > 0 ? `${num(h.ordersAlreadyLate)} store ${h.ordersAlreadyLate === 1 ? "order is" : "orders are"} past the ship date; everything due next can be packed.`
       : `Every store order due in the next ${d.horizonDays} days can be packed.`;
     $("asofText").textContent = `${num(h.openOrdersDue)} store orders are due in the next ${d.horizonDays} days, worth ${usd(h.openValueDue)}. At risk: ${num(h.ordersAtRisk)} of them (${usd(h.valueAtRisk)}).`;
-    const KIND = {shortage: ["bad", "Short part"], orders: ["bad", "Late orders"], stock: ["plain", "Stock"]};
-    const action = a => {
-      const m = a.text.match(/^([\s\S]*?\.)\s+(?=[A-Z])([\s\S]*)$/), k = KIND[a.kind] || ["plain", a.kind];
-      return `<li>${tag(k[0], k[1])}<p><strong class="lead">${esc(m ? m[1] : a.text)}</strong> ${esc(m ? m[2] : "")}</p></li>`;
-    };
-    $("actions").innerHTML = d.actions.length ? d.actions.map(action).join("") : "<li>Nothing urgent. Enjoy the coffee.</li>";
+    // The decisions above cover short parts, damp air and spoiling stock; late orders stay a note.
+    const also = d.actions.filter(a => a.kind === "orders");
+    $("actions").innerHTML = also.map(a => `<li>${tag("bad", "Late orders")} ${esc(a.text)}</li>`).join("");
     $("shortages").innerHTML = d.shortages.length ? `<table><tr><th>Part</th><th class="n">Short</th><th class="n">Orders</th><th class="n">Value</th><th>First due</th><th>Next delivery</th></tr>` +
       d.shortages.map(s => `<tr><td><b>${esc(s.name)}</b><br><span class="muted">${esc(s.baskets.join(", "))}</span></td><td class="n">${num(Math.round(s.unitsShort))}</td><td class="n">${s.ordersAtRisk}</td><td class="n">${usd(s.valueAtRisk)}</td><td>${fmtDay(s.firstShipBy)}</td><td>${s.inboundSoon[0] ? `${fmtDay(s.inboundSoon[0].likely)}<br><span class="muted">${esc(s.inboundSoon[0].supplier)}, ${num(s.inboundSoon[0].qty)} units</span>` : tag("bad", "none")}</td></tr>`).join("") + "</table>"
       + `<p class="muted">Arrival dates are likely dates: the supplier's promised date plus their average delay so far.</p>`
       : "<p>Every store order due in the next two weeks can be packed from stock and deliveries on the way.</p>";
     const exp = d.expiringLots;
-    $("expiring").innerHTML = exp.length ? `<table><tr><th>Item</th><th>Lot</th><th class="n">Units</th><th>Expires</th><th>State</th></tr>` +
-      exp.slice(0, 12).map(e => `<tr><td>${esc(e.itemName)}</td><td class="id">${esc(e.lot.slice(0, 8))}…</td><td class="n">${num(e.quantity)}</td><td>${fmtDay(e.expirationDate)}</td><td>${tag(e.state === "expired" ? "bad" : "warn", e.state)}</td></tr>`).join("") + `</table>` +
+    $("expiring").innerHTML = exp.length ? `<table><tr><th>Item</th><th>Lot</th><th class="n">Units</th><th class="n">Value</th><th>Expires</th><th>State</th></tr>` +
+      exp.slice(0, 12).map(e => `<tr><td>${esc(e.itemName)}</td><td class="id">${esc(e.lot.slice(0, 8))}…</td><td class="n">${num(e.quantity)}</td><td class="n">${usd(e.value)}</td><td>${fmtDay(e.expirationDate)}</td><td>${tag(e.state === "expired" ? "bad" : e.state.startsWith("expires") ? "warn" : "plain", e.state)}</td></tr>`).join("") + `</table>` +
+      (h.valueExpired != null ? `<p>${usd(h.valueExpired)} already expired; ${usd(h.valueExpiring)} more expires inside the ship window. <span class="muted">Value at what CrunchCo pays per unit (its purchase orders).</span></p>` : "") +
       (d.headline.lotsExpiringOrExpired > 12 ? `<p class="muted">${d.headline.lotsExpiringOrExpired - 12} more lots in the API: GET ${esc(API)}/monday</p>` : "") : "<p>No lots are expired or inside the ship window.</p>";
     const sup = d.suppliers;
     const byName = Object.fromEntries((await kpi("BG_SupplierOnTime", "supplier")).map(x => [x.label, x.value]));
@@ -308,15 +337,63 @@ async function loadZones() {
     let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Outside peak ${f.peakOutdoorRH}% (${esc(sourceName(f.source))}). Each zone's line is learned from two weeks of its own logger readings.</span></p>`;
     h += `<table><tr><th>Zone</th><th style="width:30%">Expected peak inside</th><th class="n">Reacts to outside air</th><th class="n">Fit (R²)</th><th class="n">Stock above its limit</th></tr>` +
       d.zones.map(z => `<tr><td><b>${esc(z.zoneId)}</b><br><span class="muted">${esc(z.name)}</span></td><td><div class="bar"><span style="width:${z.predictedPeakRH}%;background:${zc(z.predictedPeakRH)}"></span></div><span class="muted">${z.predictedPeakRH}%</span></td><td class="n">${Math.round(z.gain * 100)}%</td><td class="n">${z.r2}</td><td class="n">${z.unitsAtRisk ? `${num(z.unitsAtRisk)} units, ${z.productsAtRisk} items` : "none"}</td></tr>`).join("") + "</table>";
-    if (d.moves.length) h += `<table style="margin-top:28px"><tr><th>Move</th><th class="n">Units</th><th>From</th><th>To</th><th>Why</th></tr>` +
-      d.moves.map(m => `<tr><td>${esc(m.name)}</td><td class="n">${num(m.unitsToMove)}</td><td>${esc(m.fromZoneName || m.fromZone)} <span class="muted">${m.fromPeakRH}%</span></td><td>${esc(m.toZoneName || m.toZone)} <span class="muted">${m.toPeakRH}%</span></td><td class="muted">${esc(m.whatGoesWrong)} above ${m.limitRH}%</td></tr>`).join("") + "</table>";
+    if (d.moves.length) h += `<table style="margin-top:28px"><tr><th>Move</th><th class="n">Units</th><th class="n">Value</th><th>From</th><th>To</th><th>Why</th></tr>` +
+      d.moves.map(m => `<tr><td>${esc(m.name)}</td><td class="n">${num(m.unitsToMove)}</td><td class="n">${usd(m.value)}</td><td>${esc(m.fromZoneName || m.fromZone)} <span class="muted">${m.fromPeakRH}%</span></td><td>${esc(m.toZoneName || m.toZone)} <span class="muted">${m.toPeakRH}%</span></td><td class="muted">${esc(m.whatGoesWrong)} above ${m.limitRH}%</td></tr>`).join("") + "</table>";
     if (d.unmoved.length) h += `<p class="err">No dry zone has room for ${num(d.unmoved.reduce((a, u) => a + u.unitsLeft, 0))} more units: close the bay doors and run the dehumidifiers.</p>`;
     h += `<p class="muted">Own dataset: warehouse zones and logger readings (data/own). API: GET ${esc(API)}/zones?outdoorPeak=95</p>`;
     $("zones").innerHTML = h;
   } catch (e) { $("zones").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
-async function loadAll() { await Promise.all([loadTiles(), loadMonday(), loadHumidity(), loadRevenue(), loadZones()]); }
+let LEDE = "", pollTimer = null;
+const KINDS = {zone: ["bad", "Damp air"], shortage: ["bad", "Short part"], expiry: ["warn", "Spoiling stock"]};
+const hours = h => h == null || h === "" ? "" : h < 1 ? "under 1 h" : Math.round(h) + " h";
+async function loadDecisions() {
+  try {
+    const d = await get("/decisions");
+    LEDE = d.headline;
+    $("lede").textContent = d.headline;
+    $("stake").innerHTML = d.open.length ? `<span><b>${usd(d.costOfDoingNothing)}</b>cost of doing nothing</span><span><b class="good">${usd(d.recommendedSaves)}</b>saved by the recommended options</span>` : "";
+    $("cases").innerHTML = d.open.length ? d.open.map(c => {
+      const k = KINDS[c.kind] || ["plain", c.kind], a = c.analysis;
+      const head = `${tag(k[0], k[1])} ${tag("plain", "SCO issue " + c.uid)}<h3>${esc(c.title)}</h3>`;
+      if (a.status !== "ready") return `<div class="case">${head}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
+      const opts = a.options.map(o => `<label class="opt${o.recommended ? " rec" : ""}"><input type="radio" name="opt-${esc(c.uid)}" value="${esc(o.number)}"${o.recommended ? " checked" : ""}>` +
+        `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="Dollars still at risk after this option">${usd(o.costImpact)} left</span><span class="t" title="Work time">${hours(o.timeImpact)}</span><span class="ds">${esc(o.description)}</span></label>`).join("");
+      return `<div class="case">${head}<p class="why">${esc(a.rootCause)}</p><div class="opts">${opts}</div>
+        <div class="decide"><input type="text" maxlength="400" placeholder="Why this option (saved on the SCO issue)" id="why-${esc(c.uid)}" aria-label="Why">
+        <button data-uid="${esc(c.uid)}" class="decideBtn">Decide and close the issue</button></div><p class="muted" id="msg-${esc(c.uid)}"></p></div>`;
+    }).join("") : `<p class="lead">${esc(d.headline)}</p>`;
+    document.querySelectorAll(".decideBtn").forEach(b => b.onclick = () => decide(b));
+    if (STATIC) document.querySelectorAll(".decideBtn, .decide input, .opt input").forEach(x => x.disabled = true);
+    $("done").hidden = !d.done.length;
+    $("done").innerHTML = `<h2 class="sec" style="border:0;padding:0">Done today</h2><ul class="also">` + d.done.map(x =>
+      `<li>${tag("good", (KINDS[x.kind] || ["", x.kind])[1])} <b>${esc(x.optionName)}</b>: ${esc(x.summary || "")} <span class="muted">${esc(x.decidedBy)}, ${esc(x.decidedAt.slice(11, 16))} UTC${x.why ? ", “" + esc(x.why) + "”" : ""}; protects ${usd(x.valueProtected)}; SCO issue ${esc(x.issue)} closed.</span></li>`).join("") + "</ul>";
+    clearTimeout(pollTimer);
+    if (d.pending && !STATIC) pollTimer = setTimeout(loadDecisions, 5000);
+  } catch (e) { $("cases").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+async function decide(b) {
+  const uid = b.dataset.uid, pick = document.querySelector(`input[name="opt-${CSS.escape(uid)}"]:checked`);
+  const msg = $("msg-" + uid);
+  if (!pick) { msg.textContent = "Pick an option first."; return; }
+  b.disabled = true; msg.textContent = "Carrying it out and closing the issue in SCO…";
+  try {
+    const r = await get("/decisions/" + encodeURIComponent(uid), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({option: pick.value, why: $("why-" + uid).value})});
+    if (r.error) throw new Error(r.error);
+    await loadAll(); findLot();
+  } catch (e) { msg.className = "err"; msg.textContent = e.message; b.disabled = false; }
+}
+async function selfTest() {
+  const box = $("checks");
+  box.hidden = false; box.innerHTML = `<h2 class="sec" style="border:0;padding:0">Check everything</h2><p class="muted">Running the checks on the server…</p>`;
+  const d = await get("/selftest");
+  box.innerHTML = `<h2 class="sec" style="border:0;padding:0">Check everything: ${d.allPassed ? tag("good", `all ${d.passed} passed`) : tag("bad", `${d.failed} of ${d.passed + d.failed} failed`)}</h2>` +
+    `<table><tr><th>Result</th><th>Task</th><th>What is checked</th><th>Found</th></tr>` +
+    d.checks.map(c => `<tr><td>${c.pass ? tag("good", "pass") : tag("bad", "fail")}</td><td>${esc(c.task)}</td><td>${esc(c.name)}</td><td class="muted">${esc(c.detail)}</td></tr>`).join("") +
+    `</table><p class="muted">Ran on the server at ${esc(d.ranAt)} in ${esc(d.seconds)} s. API: GET ${esc(API)}/selftest</p>`;
+}
+async function loadAll() { await Promise.all([loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones()]); }
 $("findLot").onclick = findLot;
 // Run a button action: block double clicks, and say what went wrong instead of hanging.
 async function run(buttonId, action, showError) {
@@ -336,9 +413,17 @@ $("pollWeather").onclick = () => run("pollWeather", async () => {
   await get("/humidity/poll", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
   await Promise.all([loadHumidity(), loadTiles(), loadZones()]);
 }, why => $("humidity").innerHTML = `<p class="err">Weather check failed: ${esc(why)}</p>`);
+$("selftest").onclick = () => run("selftest", selfTest, why => $("checks").innerHTML = `<p class="err">Checks did not run: ${esc(why)}</p>`);
+$("resetDemo").onclick = () => run("resetDemo", async () => {
+  if (!confirm("Put the demo back as installed? Moved stock goes back, pulled lots return to the racks and the date resets.")) return;
+  await get("/demo/reset", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+  const a = await get("/asof"); $("asof").value = a.asOf.slice(0, 10);
+  await loadAll(); findLot();
+}, why => $("asofText").textContent = "Reset failed: " + why);
+if (location.hash === "#check") $("selftest").click();
 (async () => {
   if (STATIC) {
-    ["asof", "applyAsof", "pollWeather"].forEach(id => $(id).disabled = true);
+    ["asof", "applyAsof", "pollWeather", "resetDemo"].forEach(id => $(id).disabled = true);
     const b = document.createElement("div");
     b.className = "demo";
     b.innerHTML = `<b>Online demo:</b> a read-only snapshot of a real BasketGuard run on SCO, saved ${esc(STATIC.savedAt || "")}. Every number came from the live API; the date and weather buttons need an installed copy (see the README).`;

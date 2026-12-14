@@ -150,6 +150,9 @@ ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObj
         quit {"peak": (peak), "issue": ($select(hasOpen: openUid, 1: "")), "action": ("Humidity stays below "_thr_"% for the next 48 hours.")}
     }
     set isNew = '$isobject(issue)
+    // Sam already chose what to do about this damp spell: no second issue for the same spell.
+    set decided = $select(isNew: ##class(BasketGuard.Decisions).DecidedRecently("zone", loc), 1: "")
+    if decided '= "" quit {"peak": (peak), "issue": "", "action": ("Sam already decided on this damp spell (issue "_decided_"); no new issue for "_##class(BasketGuard.Decisions).#QUIETHOURS_" hours.")}
     if isNew {
         set issue = ##class(SC.Data.Issue).%New()
         set issue.uid = "BG-HUM-"_$translate($zdatetime($horolog, 8), ": ", "")
@@ -159,6 +162,8 @@ ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObj
     }
     // A new forecast refreshes the open issue, so its text always matches the latest peak.
     set issue.triggerObjectId = $select(source '= "": source, 1: "weather")
+    // SCO's issue analysis runs BasketGuard's decision process, which offers Sam the options.
+    set issue.processName = ##class(BasketGuard.Decisions).#PROCESS
     set issue.description = $extract("Humidity "_(+rh)_"% forecast at the warehouse, "_$extract(at, 6, 16)_" UTC. Protect cookies.", 1, 128)
     set issue.severity = $select(rh >= 90: 1, 1: 2)
     set hours = ##class(BasketGuard.Util).DaysBetween(now, at) * 24

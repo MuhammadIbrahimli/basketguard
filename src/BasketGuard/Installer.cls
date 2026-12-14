@@ -22,9 +22,13 @@ ClassMethod Setup(home As %String = "/opt/basketguard", loadData As %Boolean = 1
         $$$ThrowOnError(..WebAndSSL())
         $$$ThrowOnError(..BuildCubes())
         $$$ThrowOnError(..AddWeatherService())
+        $$$ThrowOnError(..AddDecisionProcess())
         $$$ThrowOnError(..CreateKpis(home))
         set poll = ##class(BasketGuard.Weather.Monitor).Poll()
         write !, "Weather: ", $select(poll.source '= "": poll.source, 1: "?"), ", ", $select(poll.action '= "": poll.action, 1: ""), !
+        // Open an SCO Issue for each problem to decide, so SCO's issue analysis can start on the options.
+        set dec = ##class(BasketGuard.Decisions).State()
+        write "Decisions: ", dec.open.%Size(), " SCO issues open for Sam; ", dec.headline, !
         write !, "BasketGuard set up. Dashboard: "_..#WEBAPP_"/ on your web server.", !
     } catch ex {
         set sc = ex.AsStatus()
@@ -135,6 +139,101 @@ ClassMethod AddWeatherService(interval As %Integer = 3600, source As %String = "
         quit:$$$ISERR(sc) sc
     }
     quit ##class(Ens.Director).UpdateProduction(10, 1)
+}
+
+/// Add the decision process to SCO's production. SCO's issue analysis sends
+/// IssueAnalysisRequest to the production item named in an issue's processName.
+ClassMethod AddDecisionProcess() As %Status
+{
+    set name = ##class(BasketGuard.Decisions).#PROCESS
+    set prod = ##class(Ens.Config.Production).%OpenId(..#PRODUCTION)
+    if '$isobject(prod) quit $$$ERROR($$$GeneralError, "Production "_..#PRODUCTION_" not found")
+    set found = 0
+    for i = 1:1:prod.Items.Count() { set:prod.Items.GetAt(i).Name=name found = 1 }
+    if 'found {
+        set item = ##class(Ens.Config.Item).%New()
+        set item.Name = name, item.ClassName = name, item.PoolSize = 1, item.Enabled = 1
+        set item.Comment = "BasketGuard: writes Sam's options into SCO's issue analysis"
+        do prod.Items.Insert(item)
+        set sc = prod.%Save()
+        quit:$$$ISERR(sc) sc
+        set sc = prod.SaveToClass()
+        quit:$$$ISERR(sc) sc
+    }
+    quit ##class(Ens.Director).UpdateProduction(10, 1)
+}
+
+/// Developer Cloud (and any public demo): run while the image is built, after Setup.
+/// The dashboard and its API open without a login, the KPI calls use a read-only service
+/// user, and the built-in accounts get a random password so the image never keeps SYS.
+ClassMethod CloudSetup() As %Status
+{
+    new $namespace
+    set sc = $$$OK, ns = $namespace
+    try {
+        set ^BasketGuard("demo") = 1
+        set $namespace = "%SYS"
+        // The BasketGuard app answers without a login. Its code is the only code it runs;
+        // SCO's own apps and the Management Portal still need a password.
+        do ##class(Security.Applications).Get(..#WEBAPP, .p)
+        set p("AutheEnabled") = 64, p("MatchRoles") = ":%All"
+        $$$ThrowOnError(##class(Security.Applications).Modify(..#WEBAPP, .p))
+        kill u set u("Enabled") = 1
+        $$$ThrowOnError(##class(Security.Users).Modify("UnknownUser", .u))
+        // Service user for the KPI pass-through: SCO's KPI API, read only.
+        set pw = ..RandomPassword()
+        if '##class(Security.Users).Exists("bgkpi") {
+            set u = ##class(Security.Users).%New()
+            set u.Name = "bgkpi", u.FullName = "BasketGuard KPI reader", u.Enabled = 1, u.PasswordExternal = pw
+            $$$ThrowOnError(u.%Save())
+        }
+        kill u set u("Password") = pw, u("Roles") = "SC_SC_API_Analytics,SC_SC_KPI_Select", u("Enabled") = 1
+        set u("ChangePassword") = 0, u("PasswordNeverExpires") = 1
+        $$$ThrowOnError(##class(Security.Users).Modify("bgkpi", .u))
+        set $namespace = ns
+        set ^BasketGuard("kpiAuth") = "Basic "_$system.Encryption.Base64Encode("bgkpi:"_pw)
+        $$$ThrowOnError(..LockAccounts())
+        write "Public demo: dashboard open without a login; built-in accounts have new passwords.", !
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
+/// Developer Cloud runs this after IRIS starts ("IRIS init method"): SC:##class(BasketGuard.Installer).CloudStart()
+/// It sets the admin password from the BG_ADMIN_PASSWORD variable (or a random one),
+/// fetches today's forecast and opens the SCO issues for Sam.
+ClassMethod CloudStart() As %Status
+{
+    set sc = $$$OK
+    try {
+        $$$ThrowOnError(..LockAccounts($system.Util.GetEnviron("BG_ADMIN_PASSWORD")))
+        set poll = ##class(BasketGuard.Weather.Monitor).Poll()
+        set dec = ##class(BasketGuard.Decisions).State()
+        set ^BasketGuard("cloudStart") = $zdatetime($ztimestamp, 3)_" UTC: "_poll.action_" "_dec.open.%Size()_" issues open."
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
+/// New password for the built-in accounts that ship with "SYS".
+ClassMethod LockAccounts(password As %String = "") As %Status [ Private ]
+{
+    new $namespace
+    set $namespace = "%SYS", sc = $$$OK
+    set:password="" password = ..RandomPassword()
+    for name = "SuperUser", "_SYSTEM", "Admin", "IRISOwner", "_Ensemble" {
+        continue:'##class(Security.Users).Exists(name)
+        kill u set u("Password") = password, u("ChangePassword") = 0, u("PasswordNeverExpires") = 1
+        set sc = $$$ADDSC(sc, ##class(Security.Users).Modify(name, .u))
+    }
+    quit sc
+}
+
+ClassMethod RandomPassword() As %String [ Private ]
+{
+    quit $translate($system.Encryption.Base64Encode($system.Encryption.GenCryptRand(18)), "+/=", "xyz")
 }
 
 }

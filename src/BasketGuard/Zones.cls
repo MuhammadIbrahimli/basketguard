@@ -111,6 +111,8 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
         bucket = stock if ok else unshippable
         bucket[pid] = bucket.get(pid, 0.0) + float(qty or 0)
     products = {p: (n, f) for p, n, f in q("SELECT %EXACT(uid), name, %EXACT(productFamily) FROM SC_Data.Product")}
+    # What CrunchCo pays per unit, from its own purchase orders: puts a dollar figure on each move.
+    cost = {p: float(v) / float(n) for p, v, n in q("SELECT %EXACT(productId), SUM(value), SUM(quantity) FROM SC_Data.PurchaseOrderLine WHERE quantity > 0 GROUP BY %EXACT(productId)") if n}
     at_risk = []
     for pid, zid, share in q("SELECT %EXACT(productId), %EXACT(zoneId), shareOfStock FROM BasketGuard_Data.ZoneSlot"):
         z = zones.get(zid)
@@ -122,7 +124,8 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
         if units and z["predictedPeakRH"] > limit:
             at_risk.append({"productId": pid, "name": name, "family": fam, "limitRH": limit, "whatGoesWrong": why,
                             "fromZone": zid, "fromZoneName": z["shortName"], "fromPeakRH": z["predictedPeakRH"], "units": units,
-                            "overBy": round(z["predictedPeakRH"] - limit, 1)})
+                            "overBy": round(z["predictedPeakRH"] - limit, 1), "unitCost": round(cost.get(pid, 0.0), 2),
+                            "valueAtRisk": round(units * cost.get(pid, 0.0), 2)})
             z["productsAtRisk"] += 1
             z["unitsAtRisk"] += units
 
@@ -139,24 +142,29 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
             n = min(left, room[z["zoneId"]])
             room[z["zoneId"]] -= n
             left -= n
-            moves.append(dict(item, toZone=z["zoneId"], toZoneName=z["shortName"], toPeakRH=z["predictedPeakRH"], unitsToMove=n))
+            moves.append(dict(item, toZone=z["zoneId"], toZoneName=z["shortName"], toPeakRH=z["predictedPeakRH"], unitsToMove=n,
+                              value=round(n * item["unitCost"], 2)))
         if left > 0:
-            unmoved.append(dict(item, unitsLeft=left))
+            unmoved.append(dict(item, unitsLeft=left, value=round(left * item["unitCost"], 2)))
 
     moved_units = sum(m["unitsToMove"] for m in moves)
+    value_at_risk = round(sum(a["valueAtRisk"] for a in at_risk), 2)
+    value_moved = round(sum(m["value"] for m in moves), 2)
     if peak is None:
         headline = "No outdoor forecast stored yet; poll the weather first."
     elif not at_risk:
-        headline = f"No zone goes above a product limit at {peak:.0f}% outside humidity."
+        headline = f"No stock sits above its humidity limit at {peak:.0f}% outside humidity."
     else:
         to = sorted({m["toZoneName"] for m in moves})
-        headline = (f"{len(at_risk)} stock slot{'' if len(at_risk) == 1 else 's'} ({sum(a['units'] for a in at_risk):,} units) will sit above their limit; "
-                    f"move {moved_units:,} units to {', '.join(to) if to else 'no dry zone with room'}.")
+        headline = (f"${value_at_risk:,.0f} of stock in {len(at_risk)} slot{'' if len(at_risk) == 1 else 's'} ({sum(a['units'] for a in at_risk):,} units) will sit above its humidity limit; "
+                    f"move {moved_units:,} units to {', '.join(to) if to else 'no dry zone with room'}"
+                    + (f" to protect ${value_moved:,.0f} of it." if to else "."))
     left_out = int(round(sum(unshippable.get(pid, 0.0) * float(share) for pid, zid, share in q("SELECT %EXACT(productId), %EXACT(zoneId), shareOfStock FROM BasketGuard_Data.ZoneSlot") if zid in zones)))
     out = {"location": loc, "asOf": asof, "forecast": forecast, "headline": headline, "shipWindowDays": window,
            "unshippableUnitsLeftOut": left_out,
            "zones": sorted(zones.values(), key=lambda z: -(z["predictedPeakRH"] or 0)),
            "moves": moves, "unmoved": unmoved, "unitsToMove": moved_units,
+           "valueAtRisk": value_at_risk, "valueMoved": value_moved, "valueNotMoved": round(value_at_risk - value_moved, 2), "currency": "USD",
            "dataset": "BasketGuard own dataset (data/own), synthetic logger readings, see data/own/README.md"}
     return json.dumps(out)
 }

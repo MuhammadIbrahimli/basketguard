@@ -26,6 +26,10 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/items" Method="GET" Call="Items"/>
   <Route Url="/asof" Method="GET" Call="GetAsOf"/>
   <Route Url="/asof" Method="PUT" Call="SetAsOf"/>
+  <Route Url="/decisions" Method="GET" Call="DecisionsState"/>
+  <Route Url="/decisions/:uid" Method="POST" Call="Decide"/>
+  <Route Url="/demo/reset" Method="POST" Call="DemoReset"/>
+  <Route Url="/selftest" Method="GET" Call="SelfTest"/>
   <Route Url="/openapi.json" Method="GET" Call="OpenAPISpec"/>
   <Route Url="/docs" Method="GET" Call="Docs"/>
 </Routes>
@@ -138,7 +142,7 @@ ClassMethod KpiValue(name As %String) As %Status
         set req.Server = "127.0.0.1", req.Port = $select(+$get(port): +port, 1: 52773)
     }
     set req.Timeout = 30
-    do req.SetHeader("Authorization", %request.GetCgiEnv("HTTP_AUTHORIZATION"))
+    do req.SetHeader("Authorization", ##class(BasketGuard.Util).KpiAuth(%request.GetCgiEnv("HTTP_AUTHORIZATION")))
     set expand = $get(%request.Data("expandDimension", 1))
     set url = "/api/"_$namespace_"/scbi/v1/kpi/values/"_name_$select(expand '= "": "?expandDimension="_$zconvert(expand, "O", "URL"), 1: "")
     set sc = req.Get(url)
@@ -195,6 +199,45 @@ ClassMethod SetAsOf() As %Status
     set ^BasketGuard("asOf") = asOf
     do ##class(BasketGuard.Installer).BuildCubes()
     write {"asOf": (##class(BasketGuard.Util).AsOf())}.%ToJSON()
+    quit $$$OK
+}
+
+/// GET /decisions — problems to decide as open SCO Issues, with the options SCO's issue analysis saved, the cost of doing nothing and today's decisions.
+ClassMethod DecisionsState() As %Status
+{
+    write ##class(BasketGuard.Decisions).State().%ToJSON()
+    quit $$$OK
+}
+
+/// POST /decisions/{uid} {"option":"1","why":"dry zones have room"} — carry out one of SCO's options for the issue and close it in SCO, recording who, when and why.
+ClassMethod Decide(uid As %String) As %Status
+{
+    set body = ""
+    try { set body = {}.%FromJSON(%request.Content) } catch { }
+    if '$isobject(body) || 'body.%IsA("%Library.DynamicObject") || (body.option = "") {
+        quit ..BadRequest("Send the option number as JSON: {""option"":""1"",""why"":""...""}.")
+    }
+    set why = $select(body.%GetTypeOf("why") = "string": body.why, 1: "")
+    set r = ##class(BasketGuard.Decisions).Decide(uid, body.option_"", why)
+    set %response.Status = r.httpStatus
+    do r.%Remove("httpStatus")
+    write r.%ToJSON()
+    quit $$$OK
+}
+
+/// POST /demo/reset — put the demo back as installed: zones, lots and the as-of date; decisions are forgotten, closed SCO Issues stay as history.
+ClassMethod DemoReset() As %Status
+{
+    set r = ##class(BasketGuard.Decisions).Reset()
+    set:'r.reset %response.Status = "500 Internal Server Error"
+    write r.%ToJSON()
+    quit $$$OK
+}
+
+/// GET /selftest — check everything: runs the checks a judge would make (data, KPIs, lot finder, weather issue, decisions, API) and answers pass or fail for each.
+ClassMethod SelfTest() As %Status
+{
+    write ##class(BasketGuard.SelfTest).Run(%request.GetCgiEnv("HTTP_AUTHORIZATION")).%ToJSON()
     quit $$$OK
 }
 

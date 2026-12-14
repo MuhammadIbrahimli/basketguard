@@ -43,6 +43,25 @@ def spoken(d, now):
     return text if d.year == now.year else "%s, %d" % (text, d.year)
 
 
+PULLED, LOCAL = "BG-Pulled", "BG-LocalSale"   # ProductInventory.status after a decision on expiring stock
+
+
+def usd(x):
+    """Whole dollars, halves rounded up (as the SCO side rounds them)."""
+    x = float(x or 0)
+    return ("-$" if x < 0 else "$") + format(int(abs(x) + 0.5), ",")
+
+
+def unit_costs(q):
+    """What CrunchCo pays per unit, from its own purchase order lines."""
+    out = {}
+    for p, v, n in q("SELECT %EXACT(productId), SUM(value), SUM(quantity) FROM SC_Data.PurchaseOrderLine "
+                     "WHERE quantity > 0 GROUP BY %EXACT(productId)"):
+        if n:
+            out[p] = float(v or 0) / float(n)
+    return out
+
+
 def _names(q, table):
     return {r[0]: r[1] for r in q(f"SELECT uid, name FROM SC_Data.{table}")}
 
@@ -107,15 +126,18 @@ def brief(q, as_of, horizon_days=14, window_days=21):
     # Shippable stock per part (not expired, not inside the ship window)
     stock = defaultdict(float)
     expiring = []
-    for uid, lot, item, qty, exp in q("SELECT uid, lotNumber, productId, quantity, expirationDate FROM SC_Data.ProductInventory WHERE quantity > 0"):
+    cost = unit_costs(q)
+    for uid, lot, item, qty, exp, status in q("SELECT uid, lotNumber, productId, quantity, expirationDate, status FROM SC_Data.ProductInventory WHERE quantity > 0"):
         e = dt(exp)
         days = (e - now).total_seconds() / 86400 if e else None
         if days is None or days >= window_days:
             stock[item] += float(qty)
         else:
+            state = ("pulled" if status == PULLED else "sent to local sales" if status == LOCAL and days > 0
+                     else "expired" if days <= 0 else "expires within %d days" % window_days)
             expiring.append({"lot": lot or uid, "item": item, "itemName": products.get(item, item), "quantity": float(qty),
-                             "expirationDate": day(e), "daysToExpiry": round(days, 1),
-                             "state": "expired" if days <= 0 else "expires within %d days" % window_days})
+                             "expirationDate": day(e), "daysToExpiry": round(days, 1), "state": state,
+                             "value": money(float(qty) * cost.get(item, 0))})
     expiring.sort(key=lambda x: x["daysToExpiry"])
 
     # Inbound supply per part with a likely arrival date
@@ -254,21 +276,23 @@ def brief(q, as_of, horizon_days=14, window_days=21):
                         "text": "%s already past the ship date ($%s). %s has the most waiting (%s)."
                                 % (count(len(late_orders), "store order"), format(money(sum(o["value"] for o in late_orders)), ",.2f"),
                                    top["store"], count(top["orders"], "order"))})
-    soon = [e for e in expiring if e["state"] != "expired"]
+    soon = [e for e in expiring if e["state"].startswith("expires")]
     if soon:
         actions.append({"priority": len(actions) + 1, "kind": "stock",
-                        "text": "%s in %s expire within %d days and cannot go to stores. Move them to local sales or donation now; the first expires %s."
-                                % (count(sum(e["quantity"] for e in soon), "unit"), count(len(soon), "lot"), window_days,
+                        "text": "%s (%s) in %s expire within %d days and cannot go to stores. Move them to local sales or donation now; the first expires %s."
+                                % (count(sum(e["quantity"] for e in soon), "unit"), usd(sum(e["value"] for e in soon)), count(len(soon), "lot"), window_days,
                                    spoken(soon[0]["expirationDate"], now))})
     dead = [e for e in expiring if e["state"] == "expired"]
     if dead:
         actions.append({"priority": len(actions) + 1, "kind": "stock",
-                        "text": "Already expired: %s (%s). Pull from the pick face so nobody packs them."
-                                % (count(len(dead), "lot"), count(sum(e["quantity"] for e in dead), "unit"))})
+                        "text": "Already expired: %s (%s, %s written off). Pull from the pick face so nobody packs them."
+                                % (count(len(dead), "lot"), count(sum(e["quantity"] for e in dead), "unit"), usd(sum(e["value"] for e in dead)))})
 
     return {"asOf": as_of, "horizonDays": horizon_days, "shipWindowDays": window_days,
             "headline": {"openOrdersDue": len(orders), "openValueDue": total_value, "ordersAtRisk": len(at_risk),
                          "valueAtRisk": risk_value, "ordersAlreadyLate": len(late_orders),
-                         "partsShort": len(shortages), "lotsExpiringOrExpired": len(expiring)},
+                         "partsShort": len(shortages), "lotsExpiringOrExpired": len(expiring),
+                         "valueExpired": money(sum(e["value"] for e in expiring if e["daysToExpiry"] <= 0)),
+                         "valueExpiring": money(sum(e["value"] for e in expiring if e["daysToExpiry"] > 0))},
             "actions": actions, "shortages": shortages, "ordersAtRisk": at_risk[:50],
             "lateOrdersByStore": late_by_store, "expiringLots": expiring[:50], "suppliers": card["suppliers"]}

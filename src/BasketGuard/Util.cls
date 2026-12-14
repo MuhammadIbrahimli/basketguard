@@ -10,6 +10,13 @@ Parameter DEFAULTASOF = "2026-12-14 08:00:00";
 /// Minimum days a lot must still have before expiry to be shippable (3 weeks).
 Parameter SHIPWINDOWDAYS = 21;
 
+/// Authorization for SCO's KPI API: the caller's own login, or in the public demo
+/// (no login) the read-only KPI service user set up by Installer.CloudSetup.
+ClassMethod KpiAuth(callerAuth As %String = "") As %String
+{
+    quit $select(callerAuth '= "": callerAuth, 1: $get(^BasketGuard("kpiAuth")))
+}
+
 /// The "as of" moment as an ODBC timestamp.
 ClassMethod AsOf() As %String
 {

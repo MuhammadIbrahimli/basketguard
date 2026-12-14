@@ -126,7 +126,7 @@ check("what-if: dry air means nothing to move", code == 200 and not dry["moves"]
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented (17 operations)", len(ops) == 17 and ("get", "/bi/supplier-shipments") in ops, len(ops))
+check("every UrlMap route is documented (21 operations)", len(ops) == 21 and ("get", "/bi/supplier-shipments") in ops, len(ops))
 check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
 check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
 check("operation ids are unique", len({o["operationId"] for ms in spec["paths"].values() for o in ms.values()}) == len(ops), "")
@@ -156,6 +156,73 @@ code, items = call(A + "/items")
 check("item list for the lot finder", code == 200 and len(items) > 0 and items[0]["name"] != items[0]["name"].upper(), items[:2])
 code, html = call(A + "/")
 check("dashboard page is served", code == 200 and "BasketGuard" in html, code)
+
+# Sam's decisions: each problem is an SCO Issue, SCO's issue analysis fills in the options,
+# a pick carries the option out and closes the issue in SCO.
+import time
+code, d = call(A + "/decisions")
+check("decisions answer", code == 200 and "open" in d, (code, str(d)[:200]))
+kinds = {c["kind"] for c in d.get("open", [])}
+check("damp air, the short part and spoiling stock each have an open SCO issue", kinds == {"zone", "shortage", "expiry"}, kinds)
+check("headline leads with the zone plan and the cost of doing nothing",
+      d["headline"].startswith("Move ") and "Doing nothing" in d["headline"] and d["costOfDoingNothing"] > d["recommendedSaves"] > 0, d.get("headline"))
+for _ in range(40):
+    if not d.get("pending"):
+        break
+    time.sleep(5)
+    code, d = call(A + "/decisions")
+check("SCO's issue analysis fills in the options for every issue", not d.get("pending") and all(c["analysis"]["status"] == "ready" for c in d["open"]),
+      [(c["uid"], c["analysis"]["status"]) for c in d["open"]])
+by = {c["kind"]: c for c in d["open"]}
+code, iss = call("/api/SC/scdata/v1/issues")
+items = iss if isinstance(iss, list) else (iss.get("issues") or iss.get("items") or iss.get("data") or [])
+sco_uids = {i.get("uid") for i in items}
+check("the issues are SCO's own (visible in SCO's Issues API)", all(c["uid"] in sco_uids for c in d["open"]), [c["uid"] for c in d["open"]])
+for c in d["open"]:
+    opts = c["analysis"]["options"]
+    rec = [o for o in opts if o["recommended"]]
+    check(f"{c['kind']}: 2-3 options in dollars, one recommended, cheaper than doing nothing",
+          2 <= len(opts) <= 3 and len(rec) == 1 and rec[0]["costImpact"] < opts[-1]["costImpact"] and all("$" in o["description"] for o in opts), opts)
+zone = by["zone"]
+code, r = call(A + "/decisions/" + zone["uid"], "POST", {})
+check("a decision without an option is refused with 400", code == 400 and "error" in r, (code, r))
+code, r = call(A + "/decisions/" + zone["uid"], "POST", {"option": "9"})
+check("an option SCO did not offer is refused with 400", code == 400 and "error" in r, (code, r))
+code, r = call(A + "/decisions/NO-SUCH-ISSUE", "POST", {"option": "1"})
+check("an unknown issue gives 404", code == 404, (code, r))
+code, before = call(A + "/zones")
+code, fixed_before = call(A + "/zones?outdoorPeak=95")
+code, r = call(A + "/decisions/" + zone["uid"], "POST", {"option": "1", "why": "Mezzanine C has room"})
+check("Sam's pick is carried out and SCO closes the issue", code == 200 and r.get("closedBySco") and r["done"]["units"] > 0, (code, str(r)[:300]))
+code, after = call(A + "/zones")
+check("the zone plan sees the moved stock", after["valueAtRisk"] < before["valueAtRisk"] and not after["moves"],
+      (before["valueAtRisk"], after["valueAtRisk"]))
+code, r = call(A + "/decisions/" + zone["uid"], "POST", {"option": "1"})
+check("the same issue cannot be decided twice", code == 409, (code, r))
+code, iss = call("/api/SC/scdata/v1/issues")
+items = iss if isinstance(iss, list) else (iss.get("issues") or iss.get("items") or iss.get("data") or [])
+closed = next((i for i in items if i.get("uid") == zone["uid"]), {})
+check("SCO keeps who decided and why", closed.get("status") == "closed" and closed.get("resolutionUser") and "Mezzanine C has room" in (closed.get("resolutionNote") or ""),
+      {k: closed.get(k) for k in ("status", "resolutionUser", "resolutionNote")})
+code, p = call(A + "/humidity/poll?source=file", "POST", {})
+check("the same damp spell does not open a second issue after the decision", code == 200 and not p.get("issue") and "already decided" in p.get("action", ""), p)
+exp = by["expiry"]
+code, r = call(A + "/decisions/" + exp["uid"], "POST", {"option": "1", "why": "Outlet store takes them on Tuesday"})
+check("spoiling stock: lots are pulled and sent to local sales", code == 200 and r["done"]["pulledLots"] > 0 and r["done"]["localLots"] > 0, (code, str(r)[:300]))
+code, m = call(A + "/monday")
+states = Counter(e["state"] for e in m["expiringLots"])
+check("the Monday plan shows the lots as pulled and sent to local sales", states["pulled"] > 0 and states["sent to local sales"] > 0, states)
+code, d = call(A + "/decisions")
+check("done today lists both decisions with who and the dollars protected",
+      len(d["done"]) == 2 and all(x["decidedBy"] and x["valueProtected"] > 0 for x in d["done"]) and "zone" not in {c["kind"] for c in d["open"]}, d.get("done"))
+code, t = call(A + "/selftest")
+check("check everything passes", code == 200 and t.get("allPassed"), [c for c in t.get("checks", []) if not c["pass"]] if isinstance(t, dict) else t)
+code, r = call(A + "/demo/reset", "POST", {})
+check("demo reset", code == 200 and r.get("reset"), r)
+code, z = call(A + "/zones?outdoorPeak=95")
+check("reset puts the stock back in the damp zones", z["moves"] and abs(z["valueAtRisk"] - fixed_before["valueAtRisk"]) < 1, (z.get("headline"), fixed_before.get("headline")))
+code, d = call(A + "/decisions")
+check("reset forgets the decisions", code == 200 and not d["done"], d.get("done"))
 
 # Leave the live forecast behind: the humidity checks above used the bundled sample feed,
 # and the dashboard should show today's weather after the tests, not made-up data.

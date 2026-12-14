@@ -1,6 +1,6 @@
 # BasketGuard
 
-**TL;DR:** BasketGuard turns CrunchCo's supply chain data into a Monday-morning plan for Sam, the warehouse manager. One command sets up InterSystems Supply Chain Orchestrator with the contest data. It adds four SCO analytics cubes, five SCO Business KPIs, a next-lot REST API, an hourly humidity feed that opens SCO issues, a zone-by-zone plan that says which stock to move before a damp spell (from our own warehouse-sensor dataset), interactive API docs generated from the code, and a one-page dashboard that starts with **"Do this first"**.
+**TL;DR:** BasketGuard turns CrunchCo's supply chain data into a Monday-morning plan for Sam, the warehouse manager. One command sets up InterSystems Supply Chain Orchestrator with the contest data. It adds four SCO analytics cubes, five SCO Business KPIs, a next-lot REST API, an hourly humidity feed that opens SCO issues, a zone-by-zone plan that says which stock to move before a damp spell (from our own warehouse-sensor dataset), interactive API docs generated from the code, and a one-page dashboard that starts with **"Do this first"**. Each problem there is a real SCO issue with two or three options priced in dollars: Sam picks one, BasketGuard carries it out (moves the stock, pulls the lots, notes the expedite) and closes the issue in SCO with who decided, when and why.
 
 **Needs Supply Chain Orchestrator, not plain IRIS.** BasketGuard reads SCO's own tables (`SC_Data`), adds SCO Business KPIs and opens SCO issues, so it does not run on a plain InterSystems IRIS instance. The supported way to try it is the one-command Docker install below: `scripts/install.sh` pulls the free SCO Community image (`supplychainorchestrator-community:2026.1-1.7.3`) and sets everything up. To see it working, open the dashboard at http://localhost:42773/api/basketguard/ and run `tests/test_api.py`. IPM install also needs an SCO instance, see [Install with IPM](#install-with-ipm).
 
@@ -32,12 +32,22 @@ On Windows use `python`, not `python3`: there `python3` is usually a Microsoft S
 
 Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` / `SYS`) and http://localhost:42773/api/basketguard/docs (interactive API docs). The web port is 42773, below the port range that Windows reserves for Hyper-V and WSL.
 
+## 3-minute tour for judges
+
+1. **Open the dashboard** ([online snapshot](https://muhammadibrahimli.github.io/basketguard/), or http://localhost:42773/api/basketguard/ after the install below). The first line is the day in dollars: *Move 12,441 units to Mezzanine C before the peak: it protects $70,542 of stock. Doing nothing on these 3 problems would cost $460,980; the recommended options save $249,498.*
+2. **"Do this first: decide in SCO."** Each card is an open SCO issue (damp spell, shortage, lots that can no longer ship) that SCO's own issue analysis filled with two or three options. Every option says what it costs and what it saves. Pick one, write why, press **Decide and close the issue**.
+3. **See it done.** BasketGuard carries the option out, closes the issue through SCO's issue API (`resolutionType` *manual*, the option and the reason in `resolutionNote`, the user in `resolutionUser`) and lists it under **Done today**. The zone plan and the Monday plan change at once, and the weather feed does not reopen the same damp spell for 12 hours.
+4. **Press "Check everything"** (or open `/api/basketguard/#check`). Ten checks covering all four tasks run on the server and show pass or fail: data loaded, KPIs answer through SCO, the lot API never returns a lot inside the ship window, the weather feed opened exactly one issue, decisions closed their issues, and more.
+5. **Press "Reset demo"** to put stock, zones and the date back as installed. The interactive API docs are at `/api/basketguard/docs`.
+
+In the online snapshot the buttons that change data are switched off; the live demo and a local install have them all.
+
 ## What Sam sees on Monday morning
 
 As of Monday, December 14, 2026 (the contest snapshot), the dashboard opens with:
 
 1. **The day in one sentence**, in large type: *23 store orders are at risk: Candy Canes (12 ct) is 50 units short.* Under it, the totals: 304 store orders ($26,895) due in the next 14 days, 23 of them ($1,995) at risk.
-2. **Do this first**, the largest block on the page: the first step in large type, the next ones side by side. *Candy Canes (12 ct): 50 units short for 23 store orders worth $1,994.58. Ask Golden Oven Bakery to speed up the open PO due 2026-12-15 (290 units). For extra units, Cocoa Ridge Chocolatiers has the best on-time record.* After that come 127 store orders already past their ship date ($8,008.39), with the store that has the most waiting, and the lots that can no longer ship.
+2. **Do this first: decide in SCO**, the largest block on the page. Above it, what is at stake: the cost of doing nothing and what the recommended options save. Then one card per open SCO issue, each with its options, the dollars left at risk after each option, and a button that carries the choice out and closes the issue. For the damp spell: *Move 12,441 units to Mezzanine C* (protects $70,542), *move only the worst items*, or *leave the stock where it is*. For the short part: *ask Golden Oven Bakery to speed up the open PO due 2026-12-15*, or *buy the missing units from the supplier with the best on-time record*, or *wait for the regular deliveries*. For the lots that can no longer ship: *pull the expired lots and sell the rest locally*, *pull only the expired lots*, or *leave them in the racks*. **Done today** lists what was decided, by whom and why. Under it, the store orders already past their ship date, with the store that has the most waiting.
 3. **Five SCO Business KPIs** in one ruled row: supplier on-time %, % of stock that can no longer ship, late store orders, value of those orders, and peak humidity over the next 48 hours.
 4. **Baskets at risk.** Each short part, the orders and dollars it blocks, and the next delivery. Delivery dates are *likely* dates: the supplier's promise plus that supplier's average delay so far.
 5. **Humidity** for the next 72 hours with the alert line. The SCO issue the feed opened is shown under the chart.
@@ -58,6 +68,7 @@ The page is laid out like a printed shipping sheet: paper, ink, one green for wh
 | 1. Supplier performance KPI | Cube `BGSupplierDelivery` over `SC_Data.SupplyShipment` (on time = arrived on or before the committed day). KPI **BG_SupplierOnTime** (percentage, breaks down by `supplier`). `GET /api/basketguard/suppliers/ontime` adds average days late, shipments in transit past their promise, and open POs per supplier. | Analytics cube, Business KPI (`/api/SC/scbi/v1/kpi`) |
 | 2. Next-expiring lot API | `GET /api/basketguard/lots/next/{item}?location=&asOf=&windowDays=21` returns the in-stock lot that expires next. It skips expired lots and lots expiring within the ship window, and lists each skipped lot with its reason. It returns 404 when there is no stock. | SCO inventory data (`SC_Data.ProductInventory`), IRIS REST (`%CSP.REST`) |
 | 3. Humidity alerts | Business service **BasketGuard.Weather** is added to SCO's production and runs every hour. It pulls the Open-Meteo hourly forecast for the warehouse's coordinates, stores readings in `BasketGuard_Data.HumidityReading` and feeds cube `BGHumidity`. When the 48-hour peak reaches the threshold (80%), it opens one SCO **Issue** (category *Humidity*, severity by peak level, urgency by hours to peak) with the soft-goods stock at risk. It never opens duplicates. KPI **BG_WarehouseHumidity** has watch and warning thresholds. | Data Integration (interoperability production), Business KPI, Issue Management (`SC_Data.Issue`, visible in `/api/SC/scdata/v1/issues`) |
+| Decisions (all tasks) | Each "Do this first" problem becomes an SCO issue whose `processName` is the BPL process **BasketGuard.BP.DecisionAnalysis**. SCO's issue analysis runs it and stores two or three priced options as scenarios. `POST /api/basketguard/decisions/{issue}` carries the chosen option out and closes the issue through SCO's issue API with the option, the reason and the user. Every action shows dollars: value at risk per zone move, value of lots that can no longer ship, cost of doing nothing. | Issue Management and Issue Analysis (`scbiAPI` RunIssueAnalysis / CloseIssue, `SC.Core.BP.IssueContext`), interoperability production (BPL), Embedded Python |
 | 4. Warehouse dashboard | Cubes `BGLotFreshness` and `BGOrderService`. KPIs **BG_UnshippableStock**, **BG_LateStoreOrders** (by store) and **BG_LateOrderValue**. `GET /api/basketguard/monday` returns the plan. The dashboard page is served by the same REST app. | Analytics cubes, Business KPIs, dashboard |
 
 The five KPIs are ordinary SCO Business KPIs, so they also appear in SCO's own KPI list and can be used by SCO's issue and workflow tools.
@@ -80,9 +91,15 @@ It is not tied to BasketGuard: `openapi.json?class=scbiAPI.disp` documents SCO's
 
 Open [Who to call on Monday](bi/) in Power BI Desktop and refresh from the running BasketGuard API. Pick a supplier to see delivery performance and the shipments that need follow-up, starting with the longest delays.
 
+## Live demo on InterSystems Developer Cloud
+
+The [`Dockerfile`](Dockerfile) in the repo root builds one container from the SCO Community image with everything installed ([`cloud/build.sh`](cloud/build.sh)); the SCO image's own web server answers on port 52773, so no web gateway is needed. In that image the dashboard opens without a login, so judges can decide, check and reset. Only the BasketGuard app is open: the KPI calls go to SCO's KPI API as a read-only service user, and SCO's own APIs and the Management Portal keep their login with a new admin password (set it with the `BG_ADMIN_PASSWORD` variable; otherwise it is random). IRIS init method for Developer Cloud: `SC:##class(BasketGuard.Installer).CloudStart()` (fetches today's forecast and opens the issues).
+
+To try the same image locally: `docker build -t basketguard-cloud . && docker run -p 52773:52773 basketguard-cloud`, then open http://localhost:52773/.
+
 ## Online demo
 
-https://muhammadibrahimli.github.io/basketguard/ is the dashboard running on a read-only snapshot of a real install: `scripts/build_static_demo.py` calls every GET endpoint the dashboard uses (28 answers, including the lot finder for all 16 items) and saves them in `docs/`. Nothing is edited by hand. The date and weather buttons need an installed copy.
+https://muhammadibrahimli.github.io/basketguard/ is the dashboard running on a read-only snapshot of a real install: `scripts/build_static_demo.py` calls every GET endpoint the dashboard uses (30 answers, including the decisions, the checks and the lot finder for all 16 items) and saves them in `docs/`. Nothing is edited by hand. The buttons that change data (date, weather, decisions, reset) need the live demo or an installed copy.
 
 ## Install
 
@@ -158,6 +175,9 @@ All routes are under `/api/basketguard` and use IRIS password authentication. An
 | `GET /kpi/{name}` | value of a `BG_` KPI from SCO (`?expandDimension=`) |
 | `GET /revenue` · `GET /items` | revenue by basket · items for the lot finder |
 | `GET /zones` | zone-by-zone humidity plan and moves (`?outdoorPeak=` for what-if) |
+| `GET /decisions` · `POST /decisions/{issue}` | open SCO issues with their priced options, what is at stake, and what was done today · carry out an option and close the issue (`{"option":1,"why":"..."}`) |
+| `GET /selftest` | the ten checks behind "Check everything", with pass or fail |
+| `POST /demo/reset` | put stock, zones, decisions and the date back as installed |
 | `GET /asof` · `PUT /asof` | the as-of date (`{"asOf":"2026-12-14"}`), which rebuilds the cubes |
 | `GET /openapi.json` · `GET /docs` | OpenAPI 3.0.3 for this API (or `?class=` any REST class) · interactive explorer |
 
@@ -168,13 +188,16 @@ The full, always-current list is at `/api/basketguard/docs`.
 - **Dates.** The contest data is a snapshot from Friday, December 11, 2026, so the default as-of date is the following Monday, December 14. "Late" compares whole days: an order due today is not late yet.
 - **Ship window.** A lot is shippable only if it expires more than 21 days after the as-of date. The same rule is used by the lot API, the unshippable-stock KPI, and the plan.
 - **Shortages.** Basket orders are exploded through the bill of materials. Shippable stock is then given to open store orders in ship-date order, and an order is at risk if any part is short. Inbound stock counts at its likely arrival date: the shipment's ETA, or for an open PO, the requested date plus that supplier's average delay.
+- **Dollars.** A unit's value is its average purchase cost (PO line value / quantity). Lots sent to local sales are assumed to recover half their value; the option text says so. "Cost of doing nothing" is the value left at risk if Sam picks the last option on every open issue.
+- **Decisions.** An option is refused if the data changed since SCO analysed the issue (the analysis is rerun), and an issue can be closed only once. Closed issues stay in SCO as the record.
 - **Weather.** Readings are stored in UTC. The dashboard shows warehouse time (America/New_York). If the weather service can't be reached, the feed uses `weather/sample-open-meteo.json`. That file is **made-up sample data** in Open-Meteo's format with a damp spell that peaks at 93%, so the issue flow can be shown offline. It is marked as a sample in the file and on the dashboard.
 
 ## Project layout
 
 ```
-src/BasketGuard/   cubes, REST API, lot logic, weather service, zone plan and OpenAPI generator (Embedded Python), installer
-python/            plan and scorecard logic (Embedded Python)
+src/BasketGuard/   cubes, REST API, lot logic, weather service, zone plan, decisions (SCO issue analysis BPL), self-test, OpenAPI generator (Embedded Python), installer
+python/            plan, scorecard and decision options (Embedded Python)
+cloud/             Developer Cloud build script and web server config (with the root Dockerfile)
 scripts/           install.sh, load_data.py, make_zone_dataset.py, build_static_demo.py, build_fonts.py, dev_sync.sh
 kpi/               SCO Business KPI definitions (JSON)
 dashboard/         dashboard and API explorer (plain HTML, JS and SVG; nothing loaded from outside)
