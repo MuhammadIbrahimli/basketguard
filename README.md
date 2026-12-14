@@ -4,7 +4,7 @@
 
 **Online demo (read-only snapshot):** https://muhammadibrahimli.github.io/basketguard/
 
-[![The BasketGuard dashboard: five KPI tiles, the "Do this first" list and the humidity forecast](docs/dashboard.png)](https://muhammadibrahimli.github.io/basketguard/)
+[![The BasketGuard dashboard: the morning summary, the "Do this first" block, five KPIs, short parts and the humidity forecast](docs/dashboard.png)](https://muhammadibrahimli.github.io/basketguard/)
 
 **Run it** (about 3 minutes on the first run, plus the image download). You need Docker Desktop or Docker with Compose, Git, and Python 3; Node.js only for the two optional browser-free UI tests.
 
@@ -33,7 +33,7 @@ Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` 
 As of Monday, December 14, 2026 (the contest snapshot), the dashboard opens with:
 
 1. **Do this first.** *Candy Canes (12 ct): 50 units short for 23 store orders worth $1,994.58. Ask Golden Oven Bakery to speed up the open PO due 2026-12-15 (290 units). For extra units, Cocoa Ridge Chocolatiers has the best on-time record.* After that come 127 store orders already past their ship date ($8,008.39), with the store that has the most waiting, and the lots that can no longer ship.
-2. **Five KPI tiles** from SCO Business KPIs: supplier on-time %, % of stock that can no longer ship, late store orders, value of those orders, and peak humidity over the next 48 hours.
+2. **Five KPIs** from SCO Business KPIs: supplier on-time %, % of stock that can no longer ship, late store orders, value of those orders, and peak humidity over the next 48 hours.
 3. **Humidity** for the next 72 hours with the alert line. The SCO issue the feed opened is shown under the chart.
 4. **Baskets at risk.** Each short part, the orders and dollars it blocks, and the next delivery. Delivery dates are *likely* dates: the supplier's promise plus that supplier's average delay so far.
 5. **Supplier scorecard** with on-time bars and shipments in transit past their promised date.
@@ -168,7 +168,7 @@ src/BasketGuard/   cubes, REST API, lot logic, weather service, zone plan and Op
 python/            plan and scorecard logic (Embedded Python)
 scripts/           install.sh, load_data.py, make_zone_dataset.py, build_static_demo.py, dev_sync.sh
 kpi/               SCO Business KPI definitions (JSON)
-dashboard/         dashboard and API explorer (plain HTML, JS and SVG; nothing loaded from outside)
+dashboard/         dashboard and API explorer (plain HTML, JS and SVG; bundled fonts; nothing loaded from outside)
 docs/              online demo: the dashboard on a saved snapshot (GitHub Pages)
 weather/           sample weather file (made-up data, see above)
 data/              contest dataset (MIT, InterSystems; see data/LICENSE-dataset)
@@ -200,4 +200,4 @@ This project was built with the help of an AI coding assistant, as the contest r
 
 ## License
 
-MIT. The CrunchCo dataset in `data/` is © InterSystems Corporation under the MIT License.
+MIT. The CrunchCo dataset in `data/` is © InterSystems Corporation under the MIT License. The fonts in [`dashboard/fonts/`](dashboard/fonts/README.md) are under the SIL Open Font License 1.1.
