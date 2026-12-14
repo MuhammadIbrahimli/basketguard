@@ -1,0 +1,91 @@
+table Shipments
+	lineageTag: f4ce2f66-cc52-4d05-852f-636f404043fb
+
+	measure 'On-time %' =
+			VAR OnTimeRows = CALCULATE(COUNTROWS(Shipments), Shipments[DeliveryStatus] = "OnTime")
+			VAR Delivered = CALCULATE(COUNTROWS(Shipments), Shipments[DeliveryStatus] IN { "OnTime", "Late" })
+			RETURN DIVIDE(COALESCE(OnTimeRows, 0), Delivered)
+		formatString: 0%
+		lineageTag: 0ceca1ec-96bd-4f5d-92df-a41921f0483f
+
+	measure Overdue = COALESCE(CALCULATE(COUNTROWS(Shipments), Shipments[DeliveryStatus] = "Overdue"), 0)
+		formatString: #,0
+		lineageTag: 401d24ba-62f5-4b87-a14f-41bf9aa9edfb
+
+	measure 'Shipment count' = COUNTA(Shipments[ShipmentId])
+		formatString: #,0
+		lineageTag: a3742235-22c4-4575-8bae-327dbbb0c1dc
+
+	column Supplier
+		dataType: string
+		lineageTag: 1b7def08-3f50-4b4b-9b38-257ab33652f5
+		summarizeBy: none
+		sourceColumn: Supplier
+
+	column ShipmentId
+		dataType: string
+		lineageTag: 039a3f61-745d-488f-a7ee-fb62df41259f
+		summarizeBy: none
+		sourceColumn: ShipmentId
+
+	column Carrier
+		dataType: string
+		lineageTag: 224d27df-f2fa-4625-9b31-44e2251cafef
+		summarizeBy: none
+		sourceColumn: Carrier
+
+	column DeliveryStatus
+		dataType: string
+		lineageTag: 4b59aa99-bedb-48b8-be4a-24b410e4225d
+		summarizeBy: none
+		sourceColumn: DeliveryStatus
+
+	column DaysLate
+		dataType: int64
+		formatString: 0
+		lineageTag: b427c14d-a9e0-484a-88ea-50ef7024443b
+		summarizeBy: none
+		sourceColumn: DaysLate
+
+	column CommittedArrival
+		dataType: dateTime
+		formatString: yyyy-MM-dd
+		lineageTag: ff07bd6e-a9b8-45b9-a5f4-cd896611b7ec
+		summarizeBy: none
+		sourceColumn: CommittedArrival
+
+	column EstimatedArrival
+		dataType: dateTime
+		formatString: yyyy-MM-dd
+		lineageTag: c8597e53-4880-4cc7-b635-047192334e1c
+		summarizeBy: none
+		sourceColumn: EstimatedArrival
+
+	column ActualArrival
+		dataType: dateTime
+		formatString: yyyy-MM-dd
+		lineageTag: fd6a1340-8763-4d73-9c61-aee05eb271cf
+		summarizeBy: none
+		sourceColumn: ActualArrival
+
+	partition Shipments = m
+		mode: import
+		source =
+				let
+					Rows = Json.Document(Web.Contents("http://localhost:" & WebPort & "/api/basketguard/bi/supplier-shipments")),
+					Data = Table.FromRecords(Rows),
+					Typed = Table.TransformColumnTypes(Data, {
+						{"Supplier", type text},
+						{"ShipmentId", type text},
+						{"Carrier", type text},
+						{"DeliveryStatus", type text},
+						{"DaysLate", Int64.Type},
+						{"CommittedArrival", type datetime},
+						{"EstimatedArrival", type datetime},
+						{"ActualArrival", type datetime}
+					}, "en-US")
+				in
+					Typed
+
+	annotation PBI_ResultType = Table
+

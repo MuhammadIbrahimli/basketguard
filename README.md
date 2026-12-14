@@ -51,6 +51,10 @@ How it helps Sam: the store systems and the handheld scanners that ask "which lo
 
 It is not tied to BasketGuard: `openapi.json?class=scbiAPI.disp` documents SCO's own KPI API (8 paths) and `?class=datamodelAPI.disp` the SCO Data API (81 paths), each pointed at its own web application, and `docs?class=…` opens them in the explorer. The specs pass `openapi-spec-validator`.
 
+## Power BI report
+
+Open [Who to call on Monday](bi/) in Power BI Desktop and refresh from the running BasketGuard API. Pick a supplier to see delivery performance and the shipments that need follow-up, starting with the longest delays.
+
 ## Online demo
 
 https://muhammadibrahimli.github.io/basketguard/ is the dashboard running on a read-only snapshot of a real install: `scripts/build_static_demo.py` calls every GET endpoint the dashboard uses (28 answers, including the lot finder for all 16 items) and saves them in `docs/`. Nothing is edited by hand. The date and weather buttons need an installed copy.
@@ -140,7 +144,7 @@ module.xml         IPM package definition
 | Bonus | Proof | Added |
 |---|---|---|
 | Build Your Own Dataset | [`data/own/`](data/own/README.md): warehouse zones, slotting, humidity limits and 1,344 logger readings, made by [`scripts/make_zone_dataset.py`](scripts/make_zone_dataset.py); used by [`BasketGuard.Zones`](src/BasketGuard/Zones.cls) and the "Move before the damp spell" panel | + |
-| Business Intelligence Visualization | | |
+| Business Intelligence Visualization | [Power BI supplier report](bi/) | + |
 | Embedded Python | [`BasketGuard.Zones`](src/BasketGuard/Zones.cls) (zone fits and move plan), [`BasketGuard.OpenAPI`](src/BasketGuard/OpenAPI.cls) (spec generator), [`Installer.LoadData`](src/BasketGuard/Installer.cls) with [`scripts/load_data.py`](scripts/load_data.py), and [`python/basketguard_logic.py`](python/basketguard_logic.py) for the plan, all run inside IRIS | + |
 | Docker Container Usage | [`docker-compose.yml`](docker-compose.yml) and [`scripts/install.sh`](scripts/install.sh): one command from an empty folder; see [Install](#install) | + |
 | IPM Package Deployment | [`module.xml`](module.xml): `zpm "install basketguard"`, with checks in [Install with IPM](#install-with-ipm) | + |

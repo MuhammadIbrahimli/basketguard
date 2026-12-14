@@ -13,6 +13,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Routes>
   <Route Url="/" Method="GET" Call="Dashboard"/>
   <Route Url="/dashboard" Method="GET" Call="Dashboard"/>
+  <Route Url="/bi/supplier-shipments" Method="GET" Call="SupplierShipments"/>
   <Route Url="/health" Method="GET" Call="Health"/>
   <Route Url="/lots/next/:item" Method="GET" Call="NextLot"/>
   <Route Url="/suppliers/ontime" Method="GET" Call="SupplierOnTime"/>
@@ -28,6 +29,33 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/openapi.json" Method="GET" Call="OpenAPISpec"/>
   <Route Url="/docs" Method="GET" Call="Docs"/>
 </Routes>
+}
+
+/// GET /bi/supplier-shipments - fixed projection for Power BI, excluding contact details.
+ClassMethod SupplierShipments() As %Status
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Supplier, ShipmentId, Carrier, DeliveryStatus, DaysLate, CommittedArrival, EstimatedArrival, ActualArrival FROM BasketGuard_BI.SupplierShipments")
+    set rows = []
+    while rs.%Next() {
+        set row = {}
+        for i=1:1:8 {
+            set key = $piece("Supplier,ShipmentId,Carrier,DeliveryStatus,DaysLate,CommittedArrival,EstimatedArrival,ActualArrival",",",i)
+            set value = rs.%GetData(i)
+            if value="" {
+                do row.%Set(key,"","null")
+            } else {
+                do row.%Set(key,value,$select(key="DaysLate":"number",1:"string"))
+            }
+        }
+        do rows.%Push(row)
+    }
+    if rs.%SQLCODE<0 {
+        set %response.Status = "500 Internal Server Error"
+        write {"error":"Shipment data unavailable"}.%ToJSON()
+        quit $$$OK
+    }
+    do rows.%ToJSON()
+    quit $$$OK
 }
 
 /// GET /health — liveness check: app name and the as-of date the plan uses.

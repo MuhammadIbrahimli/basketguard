@@ -1,8 +1,9 @@
 """End-to-end checks against a running BasketGuard (after scripts/install.sh).
 Usage: python3 tests/test_api.py [base_url]   (stdlib only)"""
+from collections import Counter
 import base64, json, os, sys, urllib.request
 
-BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:52773").rstrip("/")
+BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:" + os.environ.get("BASKETGUARD_PORT", "52773")).rstrip("/")
 AUTH = "Basic " + base64.b64encode(os.environ.get("IRIS_AUTH", "superuser:SYS").encode()).decode()
 failures = []
 
@@ -36,6 +37,21 @@ check("set as-of date", code == 200, code)
 
 code, d = call(A + "/health")
 check("health", code == 200 and d.get("status") == "ok", d)
+
+code, rows = call(A + "/bi/supplier-shipments")
+fields = set("Supplier ShipmentId Carrier DeliveryStatus DaysLate CommittedArrival EstimatedArrival ActualArrival".split())
+valid = code == 200 and isinstance(rows, list) and bool(rows) and all(
+    isinstance(row, dict) and set(row) == fields for row in rows)
+check("BI shipment fields", valid, code)
+if valid:
+    check("one row per shipment", len({r["ShipmentId"] for r in rows}) == len(rows))
+    counts = Counter(r["DeliveryStatus"] for r in rows)
+    check("BI delivery statuses", set(counts) <= {"OnTime", "Late", "Overdue", "InTransit"}, counts)
+    delivered = counts["OnTime"] + counts["Late"]
+    check("BI on-time rounds to 60%", delivered and round(100 * counts["OnTime"] / delivered) == 60, counts)
+    overdue = Counter(r["Supplier"] for r in rows if r["DeliveryStatus"] == "Overdue")
+    check("BI overdue 50", counts["Overdue"] == 50, counts)
+    check("BI highest overdue", overdue["Golden Oven Bakery"] == max(overdue.values(), default=0) == 13, overdue)
 
 # Task 1: supplier on-time KPI
 code, v = kpi("BG_SupplierOnTime")
@@ -89,7 +105,7 @@ check("what-if: dry air means nothing to move", code == 200 and not dry["moves"]
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented (16 operations)", len(ops) == 16, len(ops))
+check("every UrlMap route is documented (17 operations)", len(ops) == 17 and ("get", "/bi/supplier-shipments") in ops, len(ops))
 check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
 check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
 check("operation ids are unique", len({o["operationId"] for ms in spec["paths"].values() for o in ms.values()}) == len(ops), "")

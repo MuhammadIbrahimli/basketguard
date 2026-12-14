@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "BasketGuard-suppliers"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "25022688-5ba2-4525-a55a-8a13fff4a70f"
+  }
+}

@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 USER_PASS="${IRIS_USER:-superuser}:${IRIS_PASSWORD:-SYS}"
-BASE="http://localhost:52773"
+BASE="http://localhost:${BASKETGUARD_PORT:-52773}"
 
 mkdir -p .iris-data && chmod 777 .iris-data
 echo "== Starting containers (first pull can take a few minutes)"
