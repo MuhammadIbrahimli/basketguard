@@ -196,7 +196,7 @@ module.xml         IPM package definition
 | Complete the Survey | Survey submitted | + |
 | First Article on Developer Community | | |
 | Second Article on Developer Community | Spanish translation of the first article: [El lunes de Sam en Supply Chain Orchestrator](https://es.community.intersystems.com/post/el-lunes-de-sam-en-supply-chain-orchestrator-kpi-una-incidencia-por-el-tiempo-y-un-plan-para) | + |
-| Video | [Sam's Monday morning in BasketGuard](https://youtu.be/A6CKxqycvso) (YouTube, under 5 minutes, the working app) | + |
+| Video | [Sam's Monday morning in BasketGuard](https://youtu.be/pyGzmmbJVE4) (YouTube, under 5 minutes, the working app) | + |
 
 ## Use of AI
 
