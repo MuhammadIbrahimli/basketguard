@@ -6,6 +6,8 @@
 
 **Online demo (read-only snapshot):** https://muhammadibrahimli.github.io/basketguard/
 
+**Article:** [Sam's Monday in Supply Chain Orchestrator: KPIs, an issue from the weather, and a plan you can act on](https://community.intersystems.com/node/591573) on the InterSystems Developer Community ([Spanish translation](https://es.community.intersystems.com/post/el-lunes-de-sam-en-supply-chain-orchestrator-kpi-una-incidencia-por-el-tiempo-y-un-plan-para)).
+
 [![The BasketGuard dashboard: the day in one sentence and the "Do this first" block](docs/dashboard.png)](https://muhammadibrahimli.github.io/basketguard/)
 
 **Run it** (about 3 minutes on the first run, plus the image download). You need Docker Desktop or Docker with Compose, Git, and Python 3; Node.js only for the two optional browser-free UI tests.
@@ -198,7 +200,7 @@ module.xml         IPM package definition
 | Implement an InterSystems Community Idea | [DPI-I-767](https://ideas.intersystems.com/ideas/DPI-I-767): `/api/basketguard/docs` and `/openapi.json`, see [Interactive API docs](#interactive-api-docs-community-idea-dpi-i-767) | + |
 | Find a Bug in Supply Chain Orchestrator | [#65](https://github.com/intersystems-community/sco-bug-reports/issues/65) (KPI PUT renames the KPI, 200 on a refused update) and [#66](https://github.com/intersystems-community/sco-bug-reports/issues/66) (KPI with no spec or a missing cube is accepted, then values calls fail with 500) | + |
 | Complete the Survey | Survey submitted | + |
-| First Article on Developer Community | | |
+| First Article on Developer Community | [Sam's Monday in Supply Chain Orchestrator: KPIs, an issue from the weather, and a plan you can act on](https://community.intersystems.com/node/591573) | + |
 | Second Article on Developer Community | Spanish translation of the first article: [El lunes de Sam en Supply Chain Orchestrator](https://es.community.intersystems.com/post/el-lunes-de-sam-en-supply-chain-orchestrator-kpi-una-incidencia-por-el-tiempo-y-un-plan-para) | + |
 | Video | [Sam's Monday morning in BasketGuard](https://youtu.be/pyGzmmbJVE4) (YouTube, under 5 minutes, the working app) | + |
 
