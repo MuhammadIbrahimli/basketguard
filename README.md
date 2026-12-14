@@ -4,7 +4,7 @@
 
 **Online demo (read-only snapshot):** https://muhammadibrahimli.github.io/basketguard/
 
-[![The BasketGuard dashboard: the morning summary, the "Do this first" block, five KPIs, short parts and the humidity forecast](docs/dashboard.png)](https://muhammadibrahimli.github.io/basketguard/)
+[![The BasketGuard dashboard: the day in one sentence and the "Do this first" block](docs/dashboard.png)](https://muhammadibrahimli.github.io/basketguard/)
 
 **Run it** (about 3 minutes on the first run, plus the image download). You need Docker Desktop or Docker with Compose, Git, and Python 3; Node.js only for the two optional browser-free UI tests.
 
