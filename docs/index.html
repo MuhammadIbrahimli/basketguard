@@ -75,7 +75,7 @@
 
   <section class="card span12"><h2>Stock that cannot ship (expired or inside 21 days)</h2><div id="expiring" class="muted">Loading…</div></section>
 </main>
-<script>window.BG_STATIC = {"savedAt": "2026-12-14 00:46 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-14 01:23 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -212,7 +212,7 @@ async function loadZones() {
     h += `<table><tr><th>Zone</th><th style="width:30%">Expected peak inside</th><th class="n">Reacts to outside air</th><th class="n">Fit (R²)</th><th class="n">Stock above its limit</th></tr>` +
       d.zones.map(z => `<tr><td><b>${esc(z.zoneId)}</b><br><span class="muted">${esc(z.name)}</span></td><td><div class="bar"><span style="width:${z.predictedPeakRH}%;background:${zc(z.predictedPeakRH)}"></span></div><span class="muted">${z.predictedPeakRH}%</span></td><td class="n">${Math.round(z.gain * 100)}%</td><td class="n">${z.r2}</td><td class="n">${z.unitsAtRisk ? `${num(z.unitsAtRisk)} units, ${z.productsAtRisk} items` : "none"}</td></tr>`).join("") + "</table>";
     if (d.moves.length) h += `<table style="margin-top:10px"><tr><th>Move</th><th class="n">Units</th><th>From</th><th>To</th><th>Why</th></tr>` +
-      d.moves.map(m => `<tr><td>${esc(m.name)}</td><td class="n">${num(m.unitsToMove)}</td><td>${esc(m.fromZone)} <span class="muted">${m.fromPeakRH}%</span></td><td>${esc(m.toZone)} <span class="muted">${m.toPeakRH}%</span></td><td class="muted">${esc(m.whatGoesWrong)} above ${m.limitRH}%</td></tr>`).join("") + "</table>";
+      d.moves.map(m => `<tr><td>${esc(m.name)}</td><td class="n">${num(m.unitsToMove)}</td><td>${esc(m.fromZoneName || m.fromZone)} <span class="muted">${m.fromPeakRH}%</span></td><td>${esc(m.toZoneName || m.toZone)} <span class="muted">${m.toPeakRH}%</span></td><td class="muted">${esc(m.whatGoesWrong)} above ${m.limitRH}%</td></tr>`).join("") + "</table>";
     if (d.unmoved.length) h += `<p class="err">No dry zone has room for ${num(d.unmoved.reduce((a, u) => a + u.unitsLeft, 0))} more units: close the bay doors and run the dehumidifiers.</p>`;
     h += `<p class="muted">Own dataset: warehouse zones and logger readings (data/own). API: GET ${esc(API)}/zones?outdoorPeak=95</p>`;
     $("zones").innerHTML = h;
