@@ -51,7 +51,7 @@ As of Monday, December 14, 2026 (the contest snapshot), the dashboard opens with
 1. **The day in one sentence**, in large type: *23 store orders are at risk: Candy Canes (12 ct) is 50 units short.* Under it, the totals: 304 store orders ($26,895) due in the next 14 days, 23 of them ($1,995) at risk.
 2. **Do this first: decide in SCO**, the largest block on the page. Above it, what is at stake: the cost of doing nothing and what the recommended options save. Then one card per open SCO issue, each with its options, the dollars left at risk after each option, and a button that carries the choice out and closes the issue. For the damp spell: *Move 12,441 units to Mezzanine C* (protects $70,542), *move only the worst items*, or *leave the stock where it is*. For the short part: *ask Golden Oven Bakery to speed up the open PO due 2026-12-15*, or *buy the missing units from the supplier with the best on-time record*, or *wait for the regular deliveries*. For the lots that can no longer ship: *pull the expired lots and sell the rest locally*, *pull only the expired lots*, or *leave them in the racks*. **Done today** lists what was decided, by whom and why. Under it, the store orders already past their ship date, with the store that has the most waiting.
 3. **Five SCO Business KPIs** in one ruled row: supplier on-time %, % of stock that can no longer ship, late store orders, value of those orders, and peak humidity over the next 48 hours.
-4. **Baskets at risk.** Each short part, the orders and dollars it blocks, and the next delivery. Delivery dates are *likely* dates: the supplier's promise plus that supplier's average delay so far.
+4. **Baskets at risk.** Each short part, the orders and dollars it blocks, and the next delivery. Delivery dates are *likely* dates: the supplier's promise plus that supplier's average delay so far. Under it, **What if more arrive?**: pick the part, how many units and the day they land, and see which store orders can then ship and which still wait. With the 50 Candy Canes the plan says are short arriving today, all 23 waiting orders ($1,995) can ship; with 20, ten of them can.
 5. **Humidity** for the next 72 hours with the alert line. The SCO issue the feed opened is shown under the chart.
 6. **Supplier scorecard** with on-time bars and shipments in transit past their promised date.
 7. **Next lot to pick.** Choose an item and get the lot to pack first, plus the lots that were skipped and why.
@@ -159,12 +159,13 @@ The package compiles the classes, copies the data, KPI and dashboard files to `<
 
 To check that it worked:
 
-1. `zpm "list"` shows `basketguard` (1.0.2 from this repository), and the install log ends with `[SC|basketguard] Activate SUCCESS` after five `KPI BG_...: ok` lines.
+1. `zpm "list"` shows `basketguard` (1.2.0 from this repository), and the install log ends with `[SC|basketguard] Activate SUCCESS` after five `KPI BG_...: ok` lines.
 2. `curl -u superuser:SYS http://localhost:52773/api/basketguard/health` (your SCO's own web port, 52773 in the contest image) answers 200 with `"status":"ok"`.
 3. `curl -u superuser:SYS http://localhost:52773/api/SC/scbi/v1/kpi/values/BG_SupplierOnTime` returns a value (60% on the contest data).
 4. http://localhost:52773/api/basketguard/ opens the dashboard.
+5. `zpm "basketguard test -only"` runs the `%UnitTest` classes in `tests/unit` (the freshness window, lot choice, the zone plan and the priced decisions) and ends with `Methods: 14 total, 14 passed, 0 failed` and `Test SUCCESS`.
 
-We tested this on a fresh `supplychainorchestrator-community:2026.1-1.7.3` container with IPM 0.10.11: `zpm "install basketguard"` from the public registry, and `zpm "load"` of version 1.0.2 from this repository with no extra settings. Then we ran the three test scripts above against it (`BASKETGUARD_PORT=52773`).
+We tested this on a fresh `supplychainorchestrator-community:2026.1-1.7.3` container with IPM 0.10.11: `zpm "install basketguard"` from the public registry, and `zpm "load"` of version 1.2.0 from this repository with no extra settings, then `zpm "basketguard test -only"` (14 of 14 passed). Then we ran the test scripts above against it (`BASKETGUARD_PORT=52773`).
 
 ## API
 
@@ -180,6 +181,7 @@ All routes are under `/api/basketguard` and use IRIS password authentication. An
 | `GET /kpi/{name}` | value of a `BG_` KPI from SCO (`?expandDimension=`) |
 | `GET /revenue` · `GET /items` | revenue by basket · items for the lot finder |
 | `GET /zones` | zone-by-zone humidity plan and moves (`?outdoorPeak=` for what-if) |
+| `GET /shortages/whatif` | what if more of a short part arrives: which store orders can ship, and when (`?part=PART001&units=50&arrives=2026-12-16`) |
 | `GET /decisions` · `POST /decisions/{issue}` | open SCO issues with their priced options, what is at stake, and what was done today · carry out an option and close the issue (`{"option":1,"why":"..."}`) |
 | `GET /selftest` | the ten checks behind "Check everything", with pass or fail |
 | `POST /demo/reset` | put stock, zones, decisions and the date back as installed |
@@ -192,7 +194,7 @@ The full, always-current list is at `/api/basketguard/docs`.
 
 - **Dates.** The contest data is a snapshot from Friday, December 11, 2026, so the default as-of date is the following Monday, December 14. "Late" compares whole days: an order due today is not late yet.
 - **Ship window.** A lot is shippable only if it expires more than 21 days after the as-of date. The same rule is used by the lot API, the unshippable-stock KPI, and the plan.
-- **Shortages.** Basket orders are exploded through the bill of materials. Shippable stock is then given to open store orders in ship-date order, and an order is at risk if any part is short. Inbound stock counts at its likely arrival date: the shipment's ETA, or for an open PO, the requested date plus that supplier's average delay.
+- **Shortages.** Basket orders are exploded through the bill of materials. Shippable stock is then given to open store orders in ship-date order, and an order is at risk if any part is short. Inbound stock counts at its likely arrival date: the shipment's ETA, or for an open PO, the requested date plus that supplier's average delay. The what-if runs the same allocation day by day with the extra delivery added, so every order gets the day it can ship before and after.
 - **Dollars.** A unit's value is its average purchase cost (PO line value / quantity). Lots sent to local sales are assumed to recover half their value; the option text says so. "Cost of doing nothing" is the value left at risk if Sam picks the last option on every open issue.
 - **Decisions.** An option is refused if the data changed since SCO analysed the issue (the analysis is rerun), and an issue can be closed only once. Closed issues stay in SCO as the record.
 - **Weather.** Readings are stored in UTC. The dashboard shows warehouse time (America/New_York). If the weather service can't be reached, the feed uses `weather/sample-open-meteo.json`. That file is **made-up sample data** in Open-Meteo's format with a damp spell that peaks at 93%, so the issue flow can be shown offline. It is marked as a sample in the file and on the dashboard.

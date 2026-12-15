@@ -29,6 +29,13 @@ setTimeout(() => {
     const msg = el("asofText").textContent;
     console.log("bad date  ", msg.slice(0, 120));
     if (!/Date not changed: .*real date/.test(msg) || el("applyAsof").disabled) { console.error("FAIL: refused date not explained"); process.exit(1); }
+    // what if the short part arrives: the panel shows which orders can ship
+    if (el("whatif").hidden) { console.error("FAIL: what-if panel hidden while a part is short"); process.exit(1); }
+    el("wiPart").value = (el("wiPart").innerHTML.match(/value="([^"]+)"/) || [])[1];
+    await el("wiTry").onclick();
+    const wi = el("wiOut").innerHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    console.log("what-if   ", wi.slice(0, 160));
+    if (!/can ship|still wait|nothing changes/.test(wi) || /class="err"/.test(el("wiOut").innerHTML)) { console.error("FAIL: what-if answer missing"); process.exit(1); }
     console.log("DASHBOARD OK");
   })();
 }, 6000);

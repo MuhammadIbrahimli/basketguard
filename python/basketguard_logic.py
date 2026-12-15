@@ -109,9 +109,9 @@ def scorecard(q, as_of):
             "suppliers": out}
 
 
-def brief(q, as_of, horizon_days=14, window_days=21):
-    now = dt(as_of)
-    horizon = now + timedelta(days=horizon_days)
+def _ledger(q, now, horizon, window_days, as_of):
+    """Everything the plan and the what-if need: stock that can ship, what is coming and when,
+    and the open store orders due by the horizon with what is left to ship on them."""
     products = _names(q, "Product")
     customers = _names(q, "Customer")
     card = scorecard(q, as_of)
@@ -196,6 +196,17 @@ def brief(q, as_of, horizon_days=14, window_days=21):
         unit = float(val or 0) / float(qty) if qty else 0
         o["lines"].append((prod, left))
         o["value"] += unit * left
+
+    return {"products": products, "card": card, "supByID": sup_by_id, "bom": bom, "stock": stock,
+            "expiring": expiring, "inbound": inbound, "orders": orders}
+
+
+def brief(q, as_of, horizon_days=14, window_days=21):
+    now = dt(as_of)
+    horizon = now + timedelta(days=horizon_days)
+    L = _ledger(q, now, horizon, window_days, as_of)
+    products, card, sup_by_id, bom = L["products"], L["card"], L["supByID"], L["bom"]
+    stock, expiring, inbound, orders = L["stock"], L["expiring"], L["inbound"], L["orders"]
 
     # Allocate parts to orders in ship-date order; arrivals count once they are likely in
     pool = defaultdict(float, stock)
@@ -296,3 +307,107 @@ def brief(q, as_of, horizon_days=14, window_days=21):
                          "valueExpiring": money(sum(e["value"] for e in expiring if e["daysToExpiry"] > 0))},
             "actions": actions, "shortages": shortages, "ordersAtRisk": at_risk[:50],
             "lateOrdersByStore": late_by_store, "expiringLots": expiring[:50], "suppliers": card["suppliers"]}
+
+
+def ship_dates(L, now, extra=None):
+    """When each open store order can ship, if store orders take stock first come, first served
+    (ship-by date order) and each delivery lands on its likely date. `extra` is a list of
+    (part, date, units) deliveries to add. Returns {order: (ready, parts)}: ready is a datetime,
+    or None when no stock or delivery that we know of covers the order; parts are the parts that
+    keep it from shipping on its date (or that nothing covers)."""
+    batches = defaultdict(list)                       # part -> [[date, units]] in date order
+    for part, units in L["stock"].items():
+        batches[part].append([now, units])
+    for part, lst in L["inbound"].items():
+        for when, units, _ in lst:
+            batches[part].append([max(when, now), units])
+    for part, when, units in extra or []:
+        batches[part].append([max(when, now), float(units)])
+    for lst in batches.values():
+        lst.sort(key=lambda b: b[0])
+    ready = {}
+    for o in sorted(L["orders"].values(), key=lambda o: (o["shipBy"], o["order"])):
+        need = defaultdict(float)
+        for prod, n in o["lines"]:
+            for part, per in L["bom"].get(prod, []):
+                need[part] += per * n
+        # can this order be covered at all? if not, it takes nothing and waits
+        uncovered = {p for p, n in need.items() if sum(b[1] for b in batches.get(p, [])) < n - 1e-9}
+        if uncovered:
+            ready[o["order"]] = (None, uncovered)
+            continue
+        due, when, late = max(o["shipBy"], now).date(), now, set()
+        for part, n in need.items():
+            for b in batches[part]:
+                if n <= 1e-9:
+                    break
+                take = min(b[1], n)
+                if take > 0:
+                    b[1] -= take
+                    n -= take
+                    when = max(when, b[0])
+                    if b[0].date() > due:
+                        late.add(part)
+        ready[o["order"]] = (when, late)
+    return ready
+
+
+def whatif(q, as_of, part, units, arrives, horizon_days=14, window_days=21):
+    """What happens to the store orders waiting on `part` if `units` more arrive on `arrives`."""
+    now = dt(as_of)
+    horizon = now + timedelta(days=horizon_days)
+    L = _ledger(q, now, horizon, window_days, as_of)
+    name = L["products"].get(part, part)
+    arrive = max(dt(arrives), now)
+    before = ship_dates(L, now)
+    after = ship_dates(L, now, [(part, arrive, units)])
+    uses = {prod for prod, items in L["bom"].items() if any(p == part for p, _ in items)}
+    rows = []
+    for o in sorted(L["orders"].values(), key=lambda o: (o["shipBy"], o["order"])):
+        if not any(prod in uses for prod, _ in o["lines"]):
+            continue
+        (b, b_parts), (a, a_parts) = before[o["order"]], after[o["order"]]
+        if part not in b_parts | a_parts:
+            continue        # this part is not what the order waits for
+        rows.append({"order": o["order"], "store": o["store"], "shipBy": day(o["shipBy"]), "value": money(o["value"]),
+                     "before": day(b), "after": day(a), "waitingBefore": bool(b_parts), "waitingAfter": bool(a_parts),
+                     "daysSooner": ((b.date() - a.date()).days if b and a else None),
+                     "stillWaitsFor": sorted(L["products"].get(p, p) for p in a_parts if p != part)})
+
+    def tally(key, date_key):
+        w = [r for r in rows if r[key]]
+        dates = [dt(r[date_key]) for r in w if r[date_key]]
+        return {"ordersWaiting": len(w), "valueWaiting": money(sum(r["value"] for r in w)),
+                "notCovered": sum(1 for r in w if not r[date_key]),
+                "lastShips": day(max(dates)) if dates else None}
+    b, a = tally("waitingBefore", "before"), tally("waitingAfter", "after")
+    freed = [r for r in rows if r["waitingBefore"] and not r["waitingAfter"]]
+    sooner = [r for r in rows if r["waitingAfter"] and r["daysSooner"]]
+    when = spoken(arrive, now)
+    if not rows:
+        text = "No store order due in the next %d days waits on %s." % (horizon_days, name)
+    elif not freed and not sooner:
+        text = "With %s more %s on %s, nothing changes: %s (%s) still wait" % (
+            format(int(round(units)), ","), name, when, count(a["ordersWaiting"], "store order"), usd(a["valueWaiting"]))
+        text += (", and the last ships %s." % spoken(a["lastShips"], now)) if a["lastShips"] and not a["notCovered"] else "."
+    else:
+        text = "With %s more %s on %s, " % (format(int(round(units)), ","), name, when)
+        parts = []
+        if freed:
+            today = all(r["after"] == day(now) for r in freed)
+            parts.append("%s (%s) %s" % (count(len(freed), "store order"), usd(sum(r["value"] for r in freed)),
+                                          "can ship today" if today else "ship by their ship date"))
+        if a["ordersWaiting"]:
+            w = "%s (%s) still wait" % (count(a["ordersWaiting"], "store order"), usd(a["valueWaiting"]))
+            if sooner:
+                w += ", %d of them ship sooner" % len(sooner)
+            if a["lastShips"] and not a["notCovered"]:
+                w += ", and the last ships %s" % spoken(a["lastShips"], now)
+            parts.append(w)
+        text += "; ".join(parts) + "."
+    others = sorted({n for r in rows if r["waitingAfter"] for n in r["stillWaitsFor"]})
+    if others:
+        text += " Some also wait for %s." % ", ".join(others)
+    return {"asOf": as_of, "part": part, "name": name, "delivery": {"units": units, "arrives": day(arrive)},
+            "before": b, "after": a, "ordersFreed": len(freed), "valueFreed": money(sum(r["value"] for r in freed)),
+            "summary": text, "orders": rows[:60]}

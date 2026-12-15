@@ -21,6 +21,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/humidity" Method="GET" Call="Humidity"/>
   <Route Url="/humidity/poll" Method="POST" Call="HumidityPoll"/>
   <Route Url="/zones" Method="GET" Call="ZonePlan"/>
+  <Route Url="/shortages/whatif" Method="GET" Call="ShortageWhatIf"/>
   <Route Url="/kpi/:name" Method="GET" Call="KpiValue"/>
   <Route Url="/revenue" Method="GET" Call="Revenue"/>
   <Route Url="/items" Method="GET" Call="Items"/>
@@ -91,6 +92,22 @@ ClassMethod ZonePlan() As %Status
     set peak = $get(%request.Data("outdoorPeak", 1))
     if (peak '= "") && ('$match(peak, "\d{1,3}(\.\d+)?") || (peak > 100)) { quit ..BadRequest("outdoorPeak is a relative humidity from 0 to 100.") }
     write ##class(BasketGuard.Zones).PlanJSON(peak)
+    quit $$$OK
+}
+
+/// GET /shortages/whatif?part=PART001&units=50&arrives=2026-12-16 — what-if for a short part: if this many more units arrive on this date, which waiting store orders ship on their date, which still wait, and when the last one ships.
+ClassMethod ShortageWhatIf() As %Status
+{
+    set part = $get(%request.Data("part", 1)), units = $get(%request.Data("units", 1)), arrives = $get(%request.Data("arrives", 1))
+    if part = "" { quit ..BadRequest("part is required, for example part=PART001.") }
+    &sql(SELECT uid INTO :found FROM SC_Data.Product WHERE uid = :part)
+    if SQLCODE '= 0 { set %response.Status = "404 Not Found" write {"error": ("No product "_part_".")}.%ToJSON() quit $$$OK }
+    if '$match(units, "\d{1,7}(\.\d+)?") || (units <= 0) { quit ..BadRequest("units is the number of extra units that arrive, more than 0.") }
+    set asOf = ##class(BasketGuard.Util).AsOf()
+    if arrives = "" set arrives = $extract(asOf, 1, 10)
+    if '##class(BasketGuard.Util).IsDate(arrives) { quit ..BadRequest("arrives must be a real date YYYY-MM-DD.") }
+    if $extract(arrives, 1, 10) ] $zdate($zdateh($extract(asOf, 1, 10), 3) + 60, 3) { quit ..BadRequest("arrives must be within 60 days of the as-of date.") }
+    write ##class(BasketGuard.Monday).WhatIfJSON(asOf, part, units, $extract(arrives, 1, 10), ##class(BasketGuard.Monday).#HORIZONDAYS, ##class(BasketGuard.Util).#SHIPWINDOWDAYS)
     quit $$$OK
 }
 

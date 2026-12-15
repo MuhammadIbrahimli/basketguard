@@ -89,6 +89,10 @@
   .lotpick { font:400 20px/1.4 var(--serif); margin:16px 0 4px; } .lotpick b { font-family:var(--mono); font-size:17px; font-weight:500; }
   .muted { color:var(--muted); } .err { color:var(--brick); }
   select { max-width:100%; margin-right:8px; }
+  .whatif { margin-top:22px; padding-top:14px; border-top:1px solid var(--ink); }
+  .whatif h3 { font:500 10.5px var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin:0 0 10px; }
+  .wirow { display:flex; flex-wrap:wrap; gap:8px; align-items:center; } .wirow input[type=number] { width:6em; }
+  .wiresult { font:400 18px/1.45 var(--serif); margin:12px 0 4px; color:var(--ink); }
   .chart { display:block; max-width:760px; }
   .chart text { font:10.5px var(--mono); fill:var(--muted); }
 
@@ -172,7 +176,14 @@
     <section class="ledger" id="tiles"></section>
 
     <div class="grid">
-      <section class="block span7"><h2 class="sec">Baskets at risk from short parts</h2><div id="shortages" class="muted">Loading…</div></section>
+      <section class="block span7"><h2 class="sec">Baskets at risk from short parts</h2><div id="shortages" class="muted">Loading…</div>
+        <div id="whatif" class="whatif" hidden>
+          <h3>What if more arrive?</h3>
+          <div class="wirow"><select id="wiPart" aria-label="Short part"></select>
+            <label><input id="wiUnits" type="number" min="1" step="1" aria-label="Units"> units on</label>
+            <input id="wiDate" type="date" aria-label="Arrives on"><button id="wiTry">Try it</button></div>
+          <div id="wiOut" class="muted">Pick a part, how many units and the day they land: see which store orders can ship.</div>
+        </div></section>
       <section class="block span5"><h2 class="sec">Humidity at the warehouse</h2><div id="humidity" class="muted">Loading…</div></section>
 
       <section class="block span7"><h2 class="sec">Supplier on-time delivery</h2><div id="suppliers" class="muted">Loading…</div></section>
@@ -259,6 +270,16 @@ async function loadMonday() {
       d.shortages.map(s => `<tr><td><b>${esc(s.name)}</b><br><span class="muted">${esc(s.baskets.join(", "))}</span></td><td class="n">${num(Math.round(s.unitsShort))}</td><td class="n">${s.ordersAtRisk}</td><td class="n">${usd(s.valueAtRisk)}</td><td>${fmtDay(s.firstShipBy)}</td><td>${s.inboundSoon[0] ? `${fmtDay(s.inboundSoon[0].likely)}<br><span class="muted">${esc(s.inboundSoon[0].supplier)}, ${num(s.inboundSoon[0].qty)} units</span>` : tag("bad", "none")}</td></tr>`).join("") + "</table>"
       + `<p class="muted">Arrival dates are likely dates: the supplier's promised date plus their average delay so far.</p>`
       : "<p>Every store order due in the next two weeks can be packed from stock and deliveries on the way.</p>";
+    $("whatif").hidden = !d.shortages.length;
+    if (d.shortages.length) {
+      const keep = $("wiPart").value;
+      $("wiPart").innerHTML = d.shortages.map(s => `<option value="${esc(s.part)}" data-units="${Math.ceil(s.unitsShort)}">${esc(s.name)}</option>`).join("");
+      if (d.shortages.some(s => s.part === keep)) $("wiPart").value = keep;
+      const s = d.shortages.find(x => x.part === $("wiPart").value) || d.shortages[0];
+      $("wiUnits").value = Math.ceil(s.unitsShort);
+      $("wiDate").value = $("wiDate").min = d.asOf.slice(0, 10);
+      if (STATIC) { ["wiPart", "wiUnits", "wiDate", "wiTry"].forEach(id => $(id).disabled = true); $("wiOut").textContent = "Try it in the live demo or an installed copy."; }
+    }
     const exp = d.expiringLots;
     $("expiring").innerHTML = exp.length ? `<table><tr><th>Item</th><th>Lot</th><th class="n">Units</th><th class="n">Value</th><th>Expires</th><th>State</th></tr>` +
       exp.slice(0, 12).map(e => `<tr><td>${esc(e.itemName)}</td><td class="id">${esc(e.lot.slice(0, 8))}…</td><td class="n">${num(e.quantity)}</td><td class="n">${usd(e.value)}</td><td>${fmtDay(e.expirationDate)}</td><td>${tag(e.state === "expired" ? "bad" : e.state.startsWith("expires") ? "warn" : "plain", e.state)}</td></tr>`).join("") + `</table>` +
@@ -328,6 +349,20 @@ async function findLot() {
   } catch (e) { $("lot").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
+async function whatIf() {
+  const part = $("wiPart").value, units = $("wiUnits").value, arrives = $("wiDate").value;
+  if (!part) return;
+  $("wiOut").innerHTML = "Working it out…";
+  try {
+    const path = `/shortages/whatif?part=${encodeURIComponent(part)}&units=${encodeURIComponent(units)}&arrives=${encodeURIComponent(arrives)}`;
+    const d = await get(path);
+    const b = d.before, a = d.after;
+    $("wiOut").innerHTML = `<p class="wiresult">${esc(d.summary)}</p>` +
+      `<p>Store orders waiting on this part: <b>${num(b.ordersWaiting)}</b> (${usd(b.valueWaiting)}) now, <b>${num(a.ordersWaiting)}</b> (${usd(a.valueWaiting)}) with this delivery.</p>` +
+      `<p class="muted">API: GET ${esc(API)}${esc(path)}</p>`;
+  } catch (e) { $("wiOut").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+
 async function loadZones() {
   try {
     const d = await get("/zones");
@@ -395,6 +430,8 @@ async function selfTest() {
 }
 async function loadAll() { await Promise.all([loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones()]); }
 $("findLot").onclick = findLot;
+$("wiTry").onclick = whatIf;
+$("wiPart").onchange = () => { const o = document.querySelector("#wiPart option:checked"); if (o) $("wiUnits").value = o.dataset.units; };
 // Run a button action: block double clicks, and say what went wrong instead of hanging.
 async function run(buttonId, action, showError) {
   const b = $(buttonId);

@@ -126,7 +126,7 @@ check("what-if: dry air means nothing to move", code == 200 and not dry["moves"]
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented (21 operations)", len(ops) == 21 and ("get", "/bi/supplier-shipments") in ops, len(ops))
+check("every UrlMap route is documented (22 operations)", len(ops) == 22 and ("get", "/bi/supplier-shipments") in ops and ("get", "/shortages/whatif") in ops, len(ops))
 check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
 check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
 check("operation ids are unique", len({o["operationId"] for ms in spec["paths"].values() for o in ms.values()}) == len(ops), "")
@@ -156,6 +156,25 @@ code, items = call(A + "/items")
 check("item list for the lot finder", code == 200 and len(items) > 0 and items[0]["name"] != items[0]["name"].upper(), items[:2])
 code, html = call(A + "/")
 check("dashboard page is served", code == 200 and "BasketGuard" in html, code)
+
+# What if a delivery of a short part comes in: which store orders can ship?
+short = m["shortages"][0]
+code, w = call(A + f"/shortages/whatif?part={short['part']}&units={short['unitsShort']:g}")
+check("what-if starts from the same orders the plan shows as waiting",
+      code == 200 and w["before"]["ordersWaiting"] == short["ordersAtRisk"] and abs(w["before"]["valueWaiting"] - short["valueAtRisk"]) < 0.01,
+      (code, w.get("before"), short["ordersAtRisk"], short["valueAtRisk"]))
+check("the units the plan says are short, arriving today, free every waiting order",
+      w["after"]["ordersWaiting"] == 0 and w["ordersFreed"] == short["ordersAtRisk"] and "can ship today" in w["summary"], w.get("summary"))
+code, half = call(A + f"/shortages/whatif?part={short['part']}&units={max(1, int(short['unitsShort'] // 2))}")
+check("half the units free some orders, not all",
+      code == 200 and 0 < half["ordersFreed"] < short["ordersAtRisk"] and half["after"]["ordersWaiting"] + half["ordersFreed"] == short["ordersAtRisk"],
+      half.get("summary"))
+code, late_del = call(A + f"/shortages/whatif?part={short['part']}&units=1000&arrives=2027-01-20")
+check("a delivery after the open orders already land changes nothing", code == 200 and late_del["ordersFreed"] == 0, late_del.get("summary"))
+for q, want in (("", 400), ("part=NO-SUCH-PART&units=5", 404), (f"part={short['part']}&units=-1", 400), (f"part={short['part']}&units=abc", 400),
+                (f"part={short['part']}&units=5&arrives=2026-02-30", 400), (f"part={short['part']}&units=5&arrives=2027-06-01", 400)):
+    code, r = call(A + "/shortages/whatif?" + q)
+    check(f"what-if ?{q or '(nothing)'} gives {want}", code == want and "error" in r, (code, r))
 
 # Sam's decisions: each problem is an SCO Issue, SCO's issue analysis fills in the options,
 # a pick carries the option out and closes the issue in SCO.
