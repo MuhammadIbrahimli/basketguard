@@ -1,0 +1,39 @@
+# Every push: install BasketGuard from scratch on a clean machine with the one-command
+# installer, then run the end-to-end API tests and both UI smoke tests.
+name: Clean install and tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  install-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install from scratch (scripts/install.sh)
+        run: ./scripts/install.sh
+
+      - name: Unit tests inside IRIS (%UnitTest)
+        run: ./scripts/unit_tests.sh
+
+      - name: End-to-end API tests
+        run: python3 tests/test_api.py
+
+      - name: Dashboard smoke test
+        run: node tests/dashboard_smoke.js
+
+      - name: API docs smoke test
+        run: node tests/docs_smoke.js
+
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose logs --tail=200

@@ -1,5 +1,7 @@
 # BasketGuard
 
+[![Clean install and tests](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml/badge.svg)](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml) Every push is installed from scratch on a clean GitHub runner with `scripts/install.sh`, then checked by the unit tests inside IRIS, the end-to-end API tests and both UI smoke tests.
+
 **TL;DR:** BasketGuard turns CrunchCo's supply chain data into a Monday-morning plan for Sam, the warehouse manager. One command sets up InterSystems Supply Chain Orchestrator with the contest data. It adds four SCO analytics cubes, five SCO Business KPIs, a next-lot REST API, an hourly humidity feed that opens SCO issues, a zone-by-zone plan that says which stock to move before a damp spell (from our own warehouse-sensor dataset), interactive API docs generated from the code, and a one-page dashboard that starts with **"Do this first"**. Each problem there is a real SCO issue with two or three options priced in dollars: Sam picks one, BasketGuard carries it out (moves the stock, pulls the lots, notes the expedite) and closes the issue in SCO with who decided, when and why.
 
 **Needs Supply Chain Orchestrator, not plain IRIS.** BasketGuard reads SCO's own tables (`SC_Data`), adds SCO Business KPIs and opens SCO issues, so it does not run on a plain InterSystems IRIS instance. The supported way to try it is the one-command Docker install below: `scripts/install.sh` pulls the free SCO Community image (`supplychainorchestrator-community:2026.1-1.7.3`) and sets everything up. To see it working, open the dashboard at http://localhost:42773/api/basketguard/ and run `tests/test_api.py`. IPM install also needs an SCO instance, see [Install with IPM](#install-with-ipm).
@@ -111,6 +113,7 @@ You need Docker with Compose, Git (Git Bash on Windows) and Python 3. Node.js is
 ```bash
 git clone https://github.com/MuhammadIbrahimli/basketguard && cd basketguard
 ./scripts/install.sh
+./scripts/unit_tests.sh        # %UnitTest classes in tests/unit, run inside IRIS
 python3 tests/test_api.py      # 64 end-to-end checks, standard library only (Windows: python)
 node tests/dashboard_smoke.js  # optional: runs the dashboard script against the live API
 node tests/docs_smoke.js       # optional: the API explorer lists every route and "Try it" works
@@ -209,6 +212,8 @@ weather/           sample weather file (made-up data, see above)
 data/              contest dataset (MIT, InterSystems; see data/LICENSE-dataset)
 data/own/          our own warehouse-zone dataset (synthetic, see data/own/README.md)
 tests/             end-to-end API tests and smoke tests for the dashboard and the API explorer
+tests/unit/        %UnitTest classes: date and ship-window rules, the next-lot rule on every item, the zone plan, priced options
+.github/workflows/ clean install and all tests on every push
 module.xml         IPM package definition
 ```
 
