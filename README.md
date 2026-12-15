@@ -6,7 +6,7 @@
 
 **Live demo (no login, every button works):** https://basketguard.developer.iris-cloud.app/ on InterSystems Developer Cloud. Read-only snapshot: https://muhammadibrahimli.github.io/basketguard/
 
-**Article:** [Sam's Monday in Supply Chain Orchestrator: KPIs, an issue from the weather, and a plan you can act on](https://community.intersystems.com/node/591573) on the InterSystems Developer Community ([Spanish translation](https://es.community.intersystems.com/post/el-lunes-de-sam-en-supply-chain-orchestrator-kpi-una-incidencia-por-el-tiempo-y-un-plan-para)).
+**Articles** on the InterSystems Developer Community: [Sam's Monday in Supply Chain Orchestrator: KPIs, an issue from the weather, and a plan you can act on](https://community.intersystems.com/node/591573) ([Spanish translation](https://es.community.intersystems.com/post/el-lunes-de-sam-en-supply-chain-orchestrator-kpi-una-incidencia-por-el-tiempo-y-un-plan-para)) and [From a to-do list to a closed issue: letting Sam decide inside Supply Chain Orchestrator](https://community.intersystems.com/post/do-list-closed-issue-letting-sam-decide-inside-supply-chain-orchestrator).
 
 [![The BasketGuard dashboard: the day in one sentence and the "Do this first" block](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/dashboard.png)](https://muhammadibrahimli.github.io/basketguard/)
 
@@ -226,7 +226,7 @@ module.xml         IPM package definition
 | Find a Bug in Supply Chain Orchestrator | [#65](https://github.com/intersystems-community/sco-bug-reports/issues/65) (KPI PUT renames the KPI, 200 on a refused update) and [#66](https://github.com/intersystems-community/sco-bug-reports/issues/66) (KPI with no spec or a missing cube is accepted, then values calls fail with 500) | + |
 | Complete the Survey | Survey submitted | + |
 | First Article on Developer Community | [Sam's Monday in Supply Chain Orchestrator: KPIs, an issue from the weather, and a plan you can act on](https://community.intersystems.com/node/591573) | + |
-| Second Article on Developer Community | Spanish translation of the first article: [El lunes de Sam en Supply Chain Orchestrator](https://es.community.intersystems.com/post/el-lunes-de-sam-en-supply-chain-orchestrator-kpi-una-incidencia-por-el-tiempo-y-un-plan-para) | + |
+| Second Article on Developer Community | Spanish translation of the first article: [El lunes de Sam en Supply Chain Orchestrator](https://es.community.intersystems.com/post/el-lunes-de-sam-en-supply-chain-orchestrator-kpi-una-incidencia-por-el-tiempo-y-un-plan-para). A follow-up article on SCO issue analysis is also published: [From a to-do list to a closed issue](https://community.intersystems.com/post/do-list-closed-issue-letting-sam-decide-inside-supply-chain-orchestrator) | + |
 | Video | [Sam's Monday morning in BasketGuard](https://youtu.be/pyGzmmbJVE4) (YouTube, under 5 minutes, the working app) | + |
 
 ## Use of AI
