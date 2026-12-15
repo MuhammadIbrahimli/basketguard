@@ -219,7 +219,8 @@ async function get(path, opts) {
     if (!r.ok) throw new Error(path + ": not in the snapshot");
     return r.json();
   }
-  const r = await fetch(API + path, Object.assign({credentials:"same-origin"}, opts || {}));
+  // cache: "no-store": the plan changes as SCO works (issue analysis, decisions), so never show a saved copy
+  const r = await fetch(API + path, Object.assign({credentials:"same-origin", cache:"no-store"}, opts || {}));
   if (!r.ok && r.status !== 404) {
     const why = await r.json().then(b => b.error || b.summary).catch(() => "");
     throw new Error(why || path + ": HTTP " + r.status);

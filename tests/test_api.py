@@ -237,7 +237,7 @@ check("done today lists both decisions with who and the dollars protected",
 code, t = call(A + "/selftest")
 check("check everything passes", code == 200 and t.get("allPassed"), [c for c in t.get("checks", []) if not c["pass"]] if isinstance(t, dict) else t)
 code, r = call(A + "/demo/reset", "POST", {})
-check("demo reset", code == 200 and r.get("reset"), r)
+check("demo reset", code == 200 and isinstance(r, dict) and r.get("reset"), (code, str(r)[:300]))
 code, z = call(A + "/zones?outdoorPeak=95")
 check("reset puts the stock back in the damp zones", z["moves"] and abs(z["valueAtRisk"] - fixed_before["valueAtRisk"]) < 1, (z.get("headline"), fixed_before.get("headline")))
 code, d = call(A + "/decisions")
