@@ -215,6 +215,9 @@ def pick(issue, option, why):
         for _ in range(18):
             time.sleep(2)
             _, state = call(A + "/decisions")
+            current = next((x for x in state.get("open", []) if x["uid"] == issue["uid"]), {})
+            if current.get("workflow", {}).get("status") == "error":
+                return code, current["workflow"]
             receipt = next((x for x in state.get("done", []) if x["issue"] == issue["uid"]), None)
             if receipt:
                 return code, receipt

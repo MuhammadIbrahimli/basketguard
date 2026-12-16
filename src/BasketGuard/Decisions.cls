@@ -396,7 +396,9 @@ ClassMethod RecordDecision(uid, c, a, opt, nothing, why, user, path) As %Dynamic
             }
         }
         set optionNumber = opt.number
-        set a.actionTaken = $extract("Option "_optionNumber_": "_opt.name, 1, 128), a.resolution = $extract("Chosen by "_user, 1, 50)
+        set a.actionTaken = $extract("Option "_optionNumber_": "_opt.name, 1, 128)
+        // SCO restricts this field to enum values; the actor and reason belong on the Issue and receipt.
+        set a.resolution = $select(path = "workflow": "workflowAction", 1: "automaticAction")
         $$$ThrowOnError(a.%Save())
         set why = $extract($zstrip(why, "<>W"), 1, 400)
         set note = "Option "_optionNumber_": "_opt.name_". "_$select(why '= "": "Why: "_why_". ", 1: "")_done.summary
