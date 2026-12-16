@@ -102,6 +102,12 @@ class Journal:
                         raise ValueError("This order now has other lines; it cannot be undone.")
                 self.run(f"DELETE FROM {table} WHERE ID = ?", rowid)
             elif entry["op"] == "update" and set(old) == set(new) and set(old) <= set(EDIT[table]):
+                if table == "SC_Data.SupplyShipment" and self.values(table, rowid, ("actualTimeOfArrival",))["actualTimeOfArrival"]:
+                    raise ValueError("This shipment has arrived; its planning date cannot be undone.")
+                if table == "SC_Data.PurchaseOrderLine":
+                    if not self.q("SELECT p.ID FROM SC_Data.PurchaseOrder p JOIN SC_Data.PurchaseOrderLine l ON l.purchaseOrderId=p.uid "
+                                  "WHERE l.ID=? AND p.orderStatus IN ('Open','PartialShip')", rowid):
+                        raise ValueError("This purchase order is no longer open; its planning date cannot be undone.")
                 if self.values(table, rowid, new) != new:
                     raise ValueError(f"Another change exists on {table}/{rowid}. Undo did not overwrite it.")
                 self._write(table, rowid, old)

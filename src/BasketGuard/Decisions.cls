@@ -184,8 +184,17 @@ ClassMethod State() As %DynamicObject
         while it.%GetNext(, .c) {
             set issue = ..OpenIssueFor(c)
             if '$isobject(issue) continue
-            set seen = seen_$listbuild(issue.uid)
             set a = ..LatestAnalysis(issue)
+            if (issue.source = "BasketGuard") && ((issue.status = "workflow") || (issue.status = "workflow action error")) && $isobject(a) && (a.supportingData '= c.fingerprint) && '$data(^BasketGuard("workflowSubmit", issue.uid)) {
+                set retired = ..Sco("CloseIssue", issue.uid, {"comment": "The input data changed. A new issue will be analysed."})
+                if retired.Status = "Success" {
+                    do ..Stamp(issue.uid, "noLongerValid", "The old options are no longer current. BasketGuard requested new SCO analysis.", "BasketGuard")
+                    set issue = ..OpenIssueFor(c)
+                    if '$isobject(issue) continue
+                    set a = ..LatestAnalysis(issue)
+                }
+            }
+            set seen = seen_$listbuild(issue.uid)
             if '$isobject(a) || ((a.status = "completed" || (a.status = "failed")) && (a.supportingData '= c.fingerprint)) {
                 do ..Sco("RunIssueAnalysis", issue.uid)
                 set a = ..LatestAnalysis(issue)
@@ -201,11 +210,12 @@ ClassMethod State() As %DynamicObject
             do open.%Push(row)
         }
         // Issues BasketGuard opened earlier whose problem is gone (a delivery came, a date changed).
-        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.Issue WHERE status = 'open' AND issueCategory IN ('BG-Shortage','BG-Expiry')")
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.Issue WHERE source = 'BasketGuard' AND status IN ('open','workflow') AND issueCategory IN ('BG-Shortage','BG-Expiry')")
         while rs.%Next() {
             continue:$listfind(seen, rs.uid)
-            do ..Sco("CloseIssue", rs.uid)
-            do ..Stamp(rs.uid, "noLongerValid", "The data changed and BasketGuard finds nothing left to decide.", "BasketGuard")
+            continue:$data(^BasketGuard("workflowSubmit", rs.uid))
+            set retired = ..Sco("CloseIssue", rs.uid, {"comment": "The data changed; no decision remains."})
+            if retired.Status = "Success" do ..Stamp(rs.uid, "noLongerValid", "The data changed and BasketGuard finds nothing left to decide.", "BasketGuard")
         }
     } catch ex {
         lock -^BasketGuard("decisions")
