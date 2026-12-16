@@ -230,11 +230,12 @@ ClassMethod OpenIssueFor(c As %DynamicObject) As SC.Data.Issue
     } else {
         if ..DecidedRecently(c.kind, obj) '= "" quit ""
         set issue = ##class(SC.Data.Issue).%New()
-        set issue.uid = "BG-"_$case(c.kind, "zone": "HUM", "shortage": "SHT", : "EXP")_"-"_$translate($zdatetime($ztimestamp, 8, 1), ": ", "")
+        set issue.uid = "BG-"_$case(c.kind, "zone": "HUM", "shortage": "SHT", : "EXP")_"-"_$translate($zdatetime($ztimestamp, 8, 1), ": ", "")_"-"_$increment(^BasketGuard("issueSequence"))
         set issue.issueCategory = cat, issue.impactedObjectType = c.objectType, issue.impactedObjectId = obj
         set issue.triggerType = "externalEvent", issue.triggerObjectId = "BasketGuard.Decisions", issue.source = "BasketGuard", issue.status = "open"
         set issue.severity = $select(c.atStake >= 10000: 1, 1: 2), issue.urgency = $select(c.kind = "expiry": 2, 1: 1)
     }
+    if issue.status '= "open" quit issue
     if issue.processName '= ..#PROCESS set issue.processName = ..#PROCESS
     // A humidity issue keeps the weather monitor's text; the others follow the case.
     if (c.kind '= "zone") && (issue.triggerObjectId '= "BasketGuard.Undo") {
@@ -315,6 +316,7 @@ ClassMethod DecideLocked(uid As %String, optionNumber As %String, why As %String
         quit ..RecordDecision(uid, c, a, opt, nothing, why, user, "workflow")
     }
     if issue.status = "workflow" {
+        if a.workflowId = "" quit {"httpStatus": 409, "error": "The planner task is still being linked to this SCO issue."}
         if $data(^BasketGuard("workflowSubmit", uid)) quit {"httpStatus": 409, "error": "SCO is already handling this choice."}
         set why = $extract($zstrip(why, "<>W"), 1, 400)
         set ^BasketGuard("workflowSubmit", uid) = $listbuild(a.%Id(), optionNumber, user, why)
@@ -324,11 +326,12 @@ ClassMethod DecideLocked(uid As %String, optionNumber As %String, why As %String
     quit ..RecordDecision(uid, c, a, opt, nothing, why, user, "fallback")
 }
 
-ClassMethod FinalizeWorkflow(uid As %String, aid As %Integer, choice As %String, actor As %String) As %Status
+ClassMethod FinalizeWorkflow(uid As %String, aid As %Integer, choice As %String, actor As %String, reason As %String = "") As %Status
 {
     // The REST implementation dispatches the task response before finishing its issue update.
     // Never run the effect before that submission can be identified, and never call submit twice.
-    set submitted = $get(^BasketGuard("workflowSubmit", uid)), why = "", sc = $$$OK, issueState = ""
+    if $get(^BasketGuard("workflowUnavailable", aid)) quit $$$ERROR($$$GeneralError, "That Inbox task never linked to the SCO issue and cannot change stock.")
+    set submitted = $get(^BasketGuard("workflowSubmit", uid)), why = reason, sc = $$$OK, issueState = ""
     if submitted '= "" {
         if ($listget(submitted, 1) '= aid) || ($listget(submitted, 2) '= choice) {
             quit $$$ERROR($$$GeneralError, "The workflow answer did not match the submitted SCO analysis.")

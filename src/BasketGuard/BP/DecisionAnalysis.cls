@@ -10,6 +10,7 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 <context>
 <property name='choice' type='%String'/>
 <property name='actor' type='%String'/>
+<property name='reason' type='%String'/>
 </context>
 <sequence>
 <code name='Options' xpos='200' ypos='250'>
@@ -18,24 +19,26 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 </code>
 <if name='Ready for a planner' condition='(context.analysis.scenarios.Count() &gt; 0) &amp;&amp; (+$get(^BasketGuard("workflowEnabled")) = 1)' xpos='200' ypos='350'>
 <true>
-<code name='Save the workflow analysis' xpos='300' ypos='450'>
-<![CDATA[ $$$ThrowOnError(context.saveWorkflowAnalysisToIssue()) ]]>
-</code>
 <call name='PlannerInbox' target='BasketGuard Planner' async='1' xpos='300' ypos='550'>
 <request type='EnsLib.Workflow.TaskRequest'>
-<assign property='callrequest.%Subject' value='"BasketGuard decision: "_request.issueId' action='set'/>
+<assign property='callrequest.%Subject' value='##class(BasketGuard.Workflow).Subject(request.issueId, request.issueAnalysisId)' action='set'/>
 <assign property='callrequest.%Message' value='##class(BasketGuard.Workflow).Instructions(context.analysis)' action='set'/>
 <assign property='callrequest.%Actions' value='##class(BasketGuard.Workflow).Actions(context.analysis)' action='set'/>
 <assign property='callrequest.%Priority' value='1' action='set'/>
+<assign property='callrequest.%FormFields' value='"Reason"' action='set'/>
 </request>
 <response type='EnsLib.Workflow.TaskResponse'>
 <assign property='context.choice' value='callresponse.%Action' action='set'/>
 <assign property='context.actor' value='callresponse.%UserName' action='set'/>
+<assign property='context.reason' value='callresponse.%FormValues.GetAt("Reason")' action='set'/>
 </response>
 </call>
-<sync name='Wait for the planner' calls='PlannerInbox' type='all' xpos='300' ypos='650'/>
+<code name='Link the Inbox task to this SCO analysis' xpos='300' ypos='600'>
+<![CDATA[ $$$ThrowOnError(##class(BasketGuard.Workflow).LinkTask(context, request.issueId, request.issueAnalysisId)) ]]>
+</code>
+<sync name='Wait for the planner'  calls='PlannerInbox' type='all' xpos='300' ypos='650'/>
 <code name='Record the choice' xpos='300' ypos='750'>
-<![CDATA[ $$$ThrowOnError(##class(BasketGuard.Decisions).FinalizeWorkflow(request.issueId, request.issueAnalysisId, context.choice, context.actor)) ]]>
+<![CDATA[ $$$ThrowOnError(##class(BasketGuard.Decisions).FinalizeWorkflow(request.issueId, request.issueAnalysisId, context.choice, context.actor, context.reason)) ]]>
 </code>
 </true>
 </if>

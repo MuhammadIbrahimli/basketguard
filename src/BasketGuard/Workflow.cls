@@ -23,6 +23,31 @@ ClassMethod SetupRole() As %Status
     quit $$$OK
 }
 
+ClassMethod Subject(uid As %String, aid As %Integer) As %String
+{
+    quit "BasketGuard "_uid_" / analysis "_aid
+}
+
+/// SCO's complete workflow endpoint needs the actual Inbox task ID on this analysis.
+/// Match the unique subject, not the newest task from an unrelated issue.
+ClassMethod LinkTask(context As SC.Core.BP.IssueContext, uid As %String, aid As %Integer) As %Status
+{
+    set subject = ..Subject(uid, aid), id = ""
+    for step = 1:1:40 {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 ID FROM EnsLib_Workflow.TaskResponse WHERE %Subject = ? ORDER BY ID DESC", subject)
+        if rs.%Next() set id = rs.ID quit
+        hang .25
+    }
+    if id = "" {
+        // No task was found, so there is no workflow ID that can be safely submitted.
+        // A delayed Inbox response is rejected by FinalizeWorkflow's matching check.
+        set ^BasketGuard("workflowUnavailable", aid) = 1
+        quit context.saveAnalysisToIssue()
+    }
+    set context.analysis.workflowId = id
+    quit context.saveWorkflowAnalysisToIssue()
+}
+
 ClassMethod Actions(a As SC.Core.Data.Internal.IssueAnalysis) As %String
 {
     set actions = ""
@@ -44,7 +69,7 @@ ClassMethod Instructions(a As SC.Core.Data.Internal.IssueAnalysis) As %String
 
 ClassMethod Status(issue As SC.Data.Issue, a) As %DynamicObject
 {
-    if issue.status = "workflow" && $isobject(a) && (a.status = "workflow") {
+    if issue.status = "workflow" && $isobject(a) && (a.status = "workflow") && (a.workflowId '= "") {
         if $data(^BasketGuard("workflowSubmit", issue.uid)) quit {"status": "pending", "message": "SCO is completing this decision."}
         quit {"status": "waiting", "message": "Waiting for BasketGuard Planner in SCO workflow"}
     }
