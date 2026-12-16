@@ -411,14 +411,10 @@ ClassMethod RecordDecision(uid, c, a, opt, nothing, why, user, path) As %Dynamic
                 do ##class(SC.Core.Util.IssueUtil).WorkflowActionStatus(uid, 1)
             } elseif nowStatus '= "closed" {
                 // The Inbox finished the task, so do not submit it a second time.
-                set r = ..Sco("CloseIssue", uid, {"comment": (note)})
-                &sql(SELECT status INTO :nowStatus FROM SC_Data.Issue WHERE uid = :uid)
-                if (r.Status '= "Success") && (nowStatus '= "closed") {
-                    $$ThrowOnError($$ERROR($$GeneralError, "SCO did not close the Inbox decision: "_r.Message))
-                }
+                do ..Sco("CloseIssue", uid, {"comment": (note)})
             }
             &sql(SELECT status INTO :nowStatus FROM SC_Data.Issue WHERE uid = :uid)
-            if nowStatus '= "closed" { $$ThrowOnError($$ERROR($$GeneralError, "SCO did not confirm closure.")) }
+            if nowStatus '= "closed" { $$$ThrowOnError($$$ERROR($$$GeneralError, "SCO did not confirm closure.")) }
         }
         $$$ThrowOnError(..Stamp(uid, "manual", note, user))
         set d = ##class(BasketGuard.Data.Decision).%New()
