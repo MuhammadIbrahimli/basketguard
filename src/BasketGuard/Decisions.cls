@@ -406,15 +406,23 @@ ClassMethod RecordDecision(uid, c, a, opt, nothing, why, user, path) As %Dynamic
         set why = $extract($zstrip(why, "<>W"), 1, 400)
         set note = "Option "_optionNumber_": "_opt.name_". "_$select(why '= "": "Why: "_why_". ", 1: "")_done.summary
         if path = "workflow" {
-            &sql(SELECT status INTO :nowStatus FROM SC_Data.Issue WHERE uid = :uid)
+            set nowStatus = "", nativeId = ""
+            &sql(SELECT ID, status INTO :nativeId, :nowStatus FROM SC_Data.Issue WHERE uid = :uid)
+            set beforeStatus = nowStatus
+            if (nowStatus = "workflow") || (nowStatus = "open") {
+                // The Inbox already delivered the authenticated TaskResponse, so do not
+                // resubmit it. Start the native workflow action transition inside this
+                // transaction, then let SCO's WorkflowActionStatus complete it.
+                set native = ##class(SC.Data.Issue).%OpenId(nativeId)
+                set native.status = "workflow action triggered"
+                $$$ThrowOnError(native.%Save())
+                set nowStatus = native.status
+            }
             if nowStatus = "workflow action triggered" {
-                do ##class(SC.Core.Util.IssueUtil).WorkflowActionStatus(uid, 1)
-            } elseif nowStatus '= "closed" {
-                // The Inbox finished the task, so do not submit it a second time.
-                do ..Sco("CloseIssue", uid, {"comment": (note)})
+                $$$ThrowOnError(##class(SC.Core.Util.IssueUtil).WorkflowActionStatus(uid, $$$OK))
             }
             &sql(SELECT status INTO :nowStatus FROM SC_Data.Issue WHERE uid = :uid)
-            if nowStatus '= "closed" { $$$ThrowOnError($$$ERROR($$$GeneralError, "SCO did not confirm closure.")) }
+            if nowStatus '= "closed" { $$$ThrowOnError($$$ERROR($$$GeneralError, "SCO closure was not confirmed ("_beforeStatus_" -> "_nowStatus_").")) }
         }
         $$$ThrowOnError(..Stamp(uid, "manual", note, user))
         set d = ##class(BasketGuard.Data.Decision).%New()
