@@ -56,6 +56,14 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
     loc = "LOC-WARE-001"
     q = lambda sql, *a: [list(r) for r in iris.sql.exec(sql, *a)]
 
+    import sys
+    path = iris.gref("^BasketGuard")["home"] + "/python"
+    if path not in sys.path:
+        sys.path.insert(0, path)
+    from basketguard_humidity_accuracy import fit, from_sql, move_confidence, predict
+    accuracy = from_sql(q, loc)
+    audited = {z["zoneId"]: z for z in accuracy["zones"]}
+
     # 1. learn each zone's response to outside air
     zones = {}
     for zid, name, dock, dehum, cap in q("SELECT %EXACT(zoneId), name, nearDockDoors, dehumidifier, freeCapacityUnits FROM BasketGuard_Data.Zone WHERE locationId = ? ORDER BY zoneId", loc):
@@ -63,17 +71,11 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
         n = len(pts)
         if n < 24:
             continue
-        mx = sum(p[0] for p in pts) / n
-        my = sum(p[1] for p in pts) / n
-        sxx = sum((p[0] - mx) ** 2 for p in pts)
-        sxy = sum((p[0] - mx) * (p[1] - my) for p in pts)
-        gain = sxy / sxx if sxx else 0.0
-        base = my - gain * mx
-        ss_res = sum((p[1] - (base + gain * p[0])) ** 2 for p in pts)
-        ss_tot = sum((p[1] - my) ** 2 for p in pts)
+        base, gain, r2 = fit(pts)
         zones[zid] = {"zoneId": zid, "name": name, "shortName": str(name).split(",")[0].strip(), "nearDockDoors": bool(dock), "dehumidifier": bool(dehum),
-                      "freeCapacityUnits": int(cap or 0), "readings": n, "base": round(base, 2), "gain": round(gain, 3),
-                      "r2": round(1 - ss_res / ss_tot, 3) if ss_tot else None, "productsAtRisk": 0, "unitsAtRisk": 0}
+                      "freeCapacityUnits": int(cap or 0), "readings": n, "base": base, "gain": gain, "r2": r2,
+                      "confidence": audited.get(zid, {}).get("confidence", "unverified"),
+                      "productsAtRisk": 0, "unitsAtRisk": 0}
 
     # 2. the outdoor peak for the next 48 hours (weather feed, stored in UTC)
     mon = iris.cls("BasketGuard.Weather.Monitor")
@@ -87,7 +89,7 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
             forecast.update(peakOutdoorRH=float(r[0][0]), at=str(r[0][1]), source=r[0][2])
     peak = forecast["peakOutdoorRH"]
     for z in zones.values():
-        z["predictedPeakRH"] = None if peak is None else round(min(99.0, z["base"] + z["gain"] * peak), 1)
+        z["predictedPeakRH"] = None if peak is None else predict(z["base"], z["gain"], peak)
 
     # 3. stock per zone, and which of it will sit above its family's limit
     limits = {f: (float(m), why) for f, m, why in q("SELECT %EXACT(family), maxIndoorRH, whatGoesWrong FROM BasketGuard_Data.HumidityLimit")}
@@ -142,8 +144,10 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
             n = min(left, room[z["zoneId"]])
             room[z["zoneId"]] -= n
             left -= n
-            moves.append(dict(item, toZone=z["zoneId"], toZoneName=z["shortName"], toPeakRH=z["predictedPeakRH"], unitsToMove=n,
-                              value=round(n * item["unitCost"], 2)))
+            move = dict(item, toZone=z["zoneId"], toZoneName=z["shortName"], toPeakRH=z["predictedPeakRH"], unitsToMove=n,
+                        value=round(n * item["unitCost"], 2))
+            move["confidence"], move["confidenceNote"] = move_confidence(move, audited)
+            moves.append(move)
         if left > 0:
             unmoved.append(dict(item, unitsLeft=left, value=round(left * item["unitCost"], 2)))
 
@@ -162,11 +166,30 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
     left_out = int(round(sum(unshippable.get(pid, 0.0) * float(share) for pid, zid, share in q("SELECT %EXACT(productId), %EXACT(zoneId), shareOfStock FROM BasketGuard_Data.ZoneSlot") if zid in zones)))
     out = {"location": loc, "asOf": asof, "forecast": forecast, "headline": headline, "shipWindowDays": window,
            "unshippableUnitsLeftOut": left_out,
+           "accuracy": {"summary": accuracy["summary"], "zones": [
+               {"zoneId": z["zoneId"], "maeRH": z["maeRH"], "worstMissRH": z["worstMissRH"], "confidence": z["confidence"]} for z in accuracy["zones"]]},
            "zones": sorted(zones.values(), key=lambda z: -(z["predictedPeakRH"] or 0)),
            "moves": moves, "unmoved": unmoved, "unitsToMove": moved_units,
            "valueAtRisk": value_at_risk, "valueMoved": value_moved, "valueNotMoved": round(value_at_risk - value_moved, 2), "currency": "USD",
            "dataset": "BasketGuard own dataset (data/own), synthetic logger readings, see data/own/README.md"}
     return json.dumps(out)
+}
+
+/// Hold out the last 48 hours per zone and compare predictions with logger readings.
+ClassMethod AccuracyJSON() As %String [ Language = python ]
+{
+    import sys, json, iris
+    path = iris.gref("^BasketGuard")["home"] + "/python"
+    if path not in sys.path:
+        sys.path.insert(0, path)
+    from basketguard_humidity_accuracy import from_sql
+    q = lambda sql, *args: [tuple(r) for r in iris.sql.exec(sql, *args)]
+    return json.dumps(from_sql(q, "LOC-WARE-001"))
+}
+
+ClassMethod Accuracy() As %DynamicObject
+{
+    quit {}.%FromJSON(..AccuracyJSON())
 }
 
 ClassMethod Plan(outdoorPeak As %String = "") As %DynamicObject

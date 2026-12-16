@@ -193,7 +193,7 @@
         <div id="lot" class="muted" style="margin-top:8px">Pick an item to see which lot to pack first.</div>
       </section>
 
-      <section class="block span12"><h2 class="sec">Move before the damp spell (zone by zone)</h2><div id="zones" class="muted">Loading…</div></section>
+      <section class="block span12"><h2 class="sec">Move before the damp spell (zone by zone)</h2><div id="zones" class="muted">Loading…</div><div id="zone-accuracy" class="muted" aria-live="polite"></div></section>
       <section class="block span7"><h2 class="sec">Stock that cannot ship (expired or inside 21 days)</h2><div id="expiring" class="muted">Loading…</div></section>
       <section class="block span5"><h2 class="sec">Revenue by basket</h2><div id="revenue" class="muted">Loading…</div></section>
     </div>
@@ -365,6 +365,26 @@ async function whatIf() {
   } catch (e) { $("wiOut").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
+async function loadZoneAccuracy() {
+  const box = $("zone-accuracy");
+  try {
+    const d = await get("/zones/accuracy");
+    if (!Array.isArray(d.zones) || !d.summary) throw new Error("No accuracy data");
+    const limitChecks = z => (Array.isArray(z.limits) ? z.limits : []).map(l =>
+      `<div>&gt; ${esc(l.limitRH)}% RH: ${num(l.hits)} hits, ${num(l.misses)} misses, ${num(l.falseAlarms)} false alarms,
+        ${num(l.correctBelow)} correctly below</div>`).join("") || "No applicable limits";
+    const rows = d.zones.map(z => `<tr><td>${esc(z.name)}${z.confidence === "low" ? " " + tag("warn", "Low confidence") : ""}</td>
+       <td>${z.maeRH == null ? "Not enough readings" : esc(z.maeRH) + " pp"}</td>
+       <td>${z.worstMissRH == null ? "n/a" : esc(z.worstMissRH) + " pp"}</td>
+       <td>${num(z.testSamples)}</td><td>${limitChecks(z)}</td></tr>`).join("");
+    box.innerHTML = `<p><b>${esc(d.summary)}</b></p><details><summary>Accuracy by zone</summary>
+      <p>Held-out last ${esc(d.windowHours)} hours per zone. Errors are humidity percentage points (pp). This is a test on synthetic loggers, not a guarantee.</p>
+      <table><tr><th>Zone</th><th>Average error</th><th>Worst miss</th><th>Readings tested</th><th>Limit checks</th></tr>${rows}</table></details>`;
+  } catch (_) {
+    box.textContent = STATIC ? "Accuracy data was not included in this saved snapshot." : "The logger accuracy report is unavailable.";
+  }
+}
+
 async function loadZones() {
   try {
     const d = await get("/zones");
@@ -372,14 +392,15 @@ async function loadZones() {
     if (f.peakOutdoorRH == null) { $("zones").innerHTML = `<p>${esc(d.headline)}</p>`; return; }
     const zc = v => v >= 75 ? "var(--brick)" : v >= 65 ? "var(--ink)" : "var(--pine)";
     let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Outside peak ${f.peakOutdoorRH}% (${esc(sourceName(f.source))}). Each zone's line is learned from two weeks of its own logger readings.</span></p>`;
-    h += `<table><tr><th>Zone</th><th style="width:30%">Expected peak inside</th><th class="n">Reacts to outside air</th><th class="n">Fit (R²)</th><th class="n">Stock above its limit</th></tr>` +
+    h += `<table><tr><th>Zone</th><th style="width:30%">Expected peak inside</th><th class="n">Reacts to outside air</th><th class="n">Training fit (R²)</th><th class="n">Stock above its limit</th></tr>` +
       d.zones.map(z => `<tr><td><b>${esc(z.zoneId)}</b><br><span class="muted">${esc(z.name)}</span></td><td><div class="bar"><span style="width:${z.predictedPeakRH}%;background:${zc(z.predictedPeakRH)}"></span></div><span class="muted">${z.predictedPeakRH}%</span></td><td class="n">${Math.round(z.gain * 100)}%</td><td class="n">${z.r2}</td><td class="n">${z.unitsAtRisk ? `${num(z.unitsAtRisk)} units, ${z.productsAtRisk} items` : "none"}</td></tr>`).join("") + "</table>";
     if (d.moves.length) h += `<table style="margin-top:28px"><tr><th>Move</th><th class="n">Units</th><th class="n">Value</th><th>From</th><th>To</th><th>Why</th></tr>` +
-      d.moves.map(m => `<tr><td>${esc(m.name)}</td><td class="n">${num(m.unitsToMove)}</td><td class="n">${usd(m.value)}</td><td>${esc(m.fromZoneName || m.fromZone)} <span class="muted">${m.fromPeakRH}%</span></td><td>${esc(m.toZoneName || m.toZone)} <span class="muted">${m.toPeakRH}%</span></td><td class="muted">${esc(m.whatGoesWrong)} above ${m.limitRH}%</td></tr>`).join("") + "</table>";
+      d.moves.map(m => `<tr><td>${esc(m.name)}</td><td class="n">${num(m.unitsToMove)}</td><td class="n">${usd(m.value)}</td><td>${esc(m.fromZoneName || m.fromZone)} <span class="muted">${m.fromPeakRH}%</span></td><td>${esc(m.toZoneName || m.toZone)} <span class="muted">${m.toPeakRH}%</span></td><td class="muted">${esc(m.whatGoesWrong)} above ${m.limitRH}%${m.confidenceNote ? `<br>${tag("warn", m.confidence === "low" ? "Low confidence" : "Not checked")} ${esc(m.confidenceNote)}` : ""}</td></tr>`).join("") + "</table>";
     if (d.unmoved.length) h += `<p class="err">No dry zone has room for ${num(d.unmoved.reduce((a, u) => a + u.unitsLeft, 0))} more units: close the bay doors and run the dehumidifiers.</p>`;
     h += `<p class="muted">Own dataset: warehouse zones and logger readings (data/own). API: GET ${esc(API)}/zones?outdoorPeak=95</p>`;
     $("zones").innerHTML = h;
   } catch (e) { $("zones").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  finally { await loadZoneAccuracy(); }
 }
 
 let LEDE = "", pollTimer = null;
