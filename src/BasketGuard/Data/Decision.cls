@@ -31,6 +31,19 @@ Property valueProtected As %Numeric(SCALE = 2);
 /// What BasketGuard did (JSON).
 Property done As %String(MAXLEN = 4000);
 
+/// Exact SQL before/after values. Empty for decisions made before 1.3.
+Property journal As %Stream.GlobalCharacter;
+
+Property path As %String(MAXLEN = 16);
+
+Property undoneAt As %TimeStamp;
+
+Property undoneBy As %String(MAXLEN = 64);
+
+Property undoReason As %String(MAXLEN = 512);
+
+Property reopenedIssue As %String(MAXLEN = 256);
+
 Index IssueIdx On issueUid;
 
 Index KindIdx On (kind, objectId, decidedAt);

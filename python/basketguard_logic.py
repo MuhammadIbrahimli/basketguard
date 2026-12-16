@@ -153,19 +153,22 @@ def _ledger(q, now, horizon, window_days, as_of):
         slip = sup_by_id.get(sup, {}).get("expectedSlipDays", 0)
         e = dt(eta) or dt(committed) or now
         likely = max(e, now + timedelta(days=slip if e < now else 0))
-        inbound[item].append((likely, float(qty), {"type": "in transit", "supplierId": sup, "shipment": sid,
+        inbound[item].append((likely, float(qty), {"type": "in transit", "supplierId": sup, "shipment": sid, "purchaseOrderLine": poline,
                                                    "eta": day(e), "likely": day(likely)}))
-    for po, sup, req, line, item, qty in q(
-            "SELECT p.uid, p.supplierId, p.requestedDeliveryDate, l.uid, l.productId, l.quantity "
+    for po, sup, req, line, item, qty, line_req in q(
+            "SELECT p.uid, p.supplierId, p.requestedDeliveryDate, l.uid, l.productId, l.quantity, l.requestedDeliveryDate "
             "FROM SC_Data.PurchaseOrderLine l JOIN SC_Data.PurchaseOrder p ON p.uid = l.purchaseOrderId "
             "WHERE %EXACT(p.orderStatus) IN ('Open','PartialShip')"):
         left = float(qty) - shipped_po_line.get(line, 0)
         if left <= 0:
             continue
         slip = sup_by_id.get(sup, {}).get("expectedSlipDays", 0)
-        promised = dt(req) or horizon
-        likely = max(promised + timedelta(days=round(slip)), now)
-        inbound[item].append((likely, left, {"type": "open PO", "supplierId": sup, "purchaseOrder": po,
+        # A line date is a specific planning override. An unsent BasketGuard
+        # order also carries a planning date, not a supplier promise.
+        promised = dt(line_req) or dt(req) or horizon
+        exact_plan = bool(line_req) or po.startswith("BG-PO-")
+        likely = max(promised + timedelta(days=0 if exact_plan else round(slip)), now)
+        inbound[item].append((likely, left, {"type": "open PO", "supplierId": sup, "purchaseOrder": po, "purchaseOrderLine": line,
                                              "promised": day(promised), "likely": day(likely)}))
     for v in inbound.values():
         v.sort(key=lambda x: x[0])
@@ -198,7 +201,7 @@ def _ledger(q, now, horizon, window_days, as_of):
         o["value"] += unit * left
 
     return {"products": products, "card": card, "supByID": sup_by_id, "bom": bom, "stock": stock,
-            "expiring": expiring, "inbound": inbound, "orders": orders}
+            "expiring": expiring, "inbound": inbound, "orders": orders, "partSuppliers": part_suppliers}
 
 
 def brief(q, as_of, horizon_days=14, window_days=21):
@@ -243,16 +246,17 @@ def brief(q, as_of, horizon_days=14, window_days=21):
                 pool[p] -= n
             fillable.append(rec)
 
-    best = next((x for x in sorted(card["suppliers"], key=lambda x: -(x["onTimePct"] or 0))), None)
+    ranked = sorted(card["suppliers"], key=lambda x: (-(x["onTimePct"] or 0), x["supplierId"]))
     shortages = []
     for p, s in shortage.items():
+        best = next((x for x in ranked if x["supplierId"] in L["partSuppliers"].get(p, set())), None)
         coming = [{"likely": day(x[0]), "qty": x[1], "supplier": sup_by_id.get(x[2]["supplierId"], {}).get("supplier", x[2]["supplierId"]),
                    "supplierOnTimePct": sup_by_id.get(x[2]["supplierId"], {}).get("onTimePct"), **x[2]}
                   for x in inbound.get(p, []) if x[0] <= horizon][:5]
         shortages.append({"part": p, "name": products.get(p, p), "unitsShort": round(s["units"], 1), "ordersAtRisk": s["orders"],
                           "valueAtRisk": money(s["value"]), "firstShipBy": s["firstShipBy"], "baskets": sorted(s["baskets"]),
                           "shippableStock": round(stock.get(p, 0), 1), "inboundSoon": coming,
-                          "bestSupplier": ({"supplier": best["supplier"], "onTimePct": best["onTimePct"]} if best else None)})
+                          "bestSupplier": ({"supplier": best["supplier"], "supplierId": best["supplierId"], "onTimePct": best["onTimePct"]} if best else None)})
     shortages.sort(key=lambda s: -s["valueAtRisk"])
 
     late_orders = [o for o in orders.values() if o["late"]]
@@ -409,5 +413,7 @@ def whatif(q, as_of, part, units, arrives, horizon_days=14, window_days=21):
     if others:
         text += " Some also wait for %s." % ", ".join(others)
     return {"asOf": as_of, "part": part, "name": name, "delivery": {"units": units, "arrives": day(arrive)},
+            "baselineInbound": [{"arrives": day(when), "units": units, **src}
+                                for when, units, src in L["inbound"].get(part, []) if when <= horizon][:30],
             "before": b, "after": a, "ordersFreed": len(freed), "valueFreed": money(sum(r["value"] for r in freed)),
             "summary": text, "orders": rows[:60]}

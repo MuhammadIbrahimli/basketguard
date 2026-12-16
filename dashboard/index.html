@@ -171,6 +171,7 @@
       <div class="cases" id="cases"><p class="muted">Loading…</p></div>
       <ul class="also" id="actions"></ul>
       <div class="done" id="done" hidden></div>
+      <p id="undoStatus" role="status" aria-live="polite"></p>
     </section>
 
     <section class="ledger" id="tiles"></section>
@@ -384,6 +385,36 @@ async function loadZones() {
 let LEDE = "", pollTimer = null;
 const KINDS = {zone: ["bad", "Damp air"], shortage: ["bad", "Short part"], expiry: ["warn", "Spoiling stock"]};
 const hours = h => h == null || h === "" ? "" : h < 1 ? "under 1 h" : Math.round(h) + " h";
+function workflowNote(w) {
+  if (!w || !w.message) return "";
+  return `<p class="muted">${esc(w.message)}</p>`;
+}
+function decisionRecord(x) {
+  const title = x.path === "workflow" ? "Completed in SCO by " : x.path === "fallback" ? "Direct SCO fallback by " : "Decided by ";
+  const when = x.decidedAt ? x.decidedAt.slice(11, 16) + " UTC" : "";
+  const changes = Array.isArray(x.changes) ? x.changes : [];
+  const detail = changes.length ? '<details><summary>Changed fields (' + changes.length + ')</summary><ul>' +
+    changes.map(v => `<li>${esc(v.table)} · ${esc(v.id)} · ${esc(v.field)}: ${esc(v.old ?? "empty")} → ${esc(v.new ?? "empty")}</li>`).join("") + '</ul></details>' : "";
+  const undo = x.undoneAt ? `<p class="muted">Undone by ${esc(x.undoneBy ?? "")} at ${esc(x.undoneAt)} UTC. New SCO issue: ${esc(x.reopenedIssue ?? "")}.</p>` :
+    (!STATIC && x.canUndo ? `<button type="button" class="undoBtn" data-uid="${esc(x.issue)}">Undo</button>` : "");
+  return `<li>${tag("good", (KINDS[x.kind] || ["", x.kind])[1])} <b>${esc(x.optionName)}</b>: ${esc(x.summary || "")}
+    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.</span>${detail}${undo}</li>`;
+}
+async function undoDecision(b) {
+  const msg = $("undoStatus");
+  if (!window.confirm("Undo this decision and open a new SCO issue?")) return;
+  b.disabled = true;
+  msg.className = "muted"; msg.textContent = "Reversing the decision…";
+  try {
+    const r = await get("/decisions/" + encodeURIComponent(b.dataset.uid) + "/undo", {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"
+    });
+    if (!r?.undone) throw new Error(r?.error || "Undo was not confirmed.");
+    await loadAll(); findLot();
+    msg.textContent = "Decision reversed. New SCO issue: " + r.reopenedIssue;
+  } catch (e) { msg.className = "err"; msg.textContent = e.message; b.disabled = false; }
+}
+const submittedDecisions = new Set();
 async function loadDecisions() {
   try {
     const d = await get("/decisions");
@@ -393,20 +424,30 @@ async function loadDecisions() {
     $("cases").innerHTML = d.open.length ? d.open.map(c => {
       const k = KINDS[c.kind] || ["plain", c.kind], a = c.analysis;
       const head = `${tag(k[0], k[1])} ${tag("plain", "SCO issue " + c.uid)}<h3>${esc(c.title)}</h3>`;
-      if (a.status !== "ready") return `<div class="case">${head}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
+      if (a.status !== "ready") return `<div class="case">${head}${workflowNote(c.workflow)}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
       const opts = a.options.map(o => `<label class="opt${o.recommended ? " rec" : ""}"><input type="radio" name="opt-${esc(c.uid)}" value="${esc(o.number)}"${o.recommended ? " checked" : ""}>` +
         `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="Dollars still at risk after this option">${usd(o.costImpact)} left</span><span class="t" title="Work time">${hours(o.timeImpact)}</span><span class="ds">${esc(o.description)}</span></label>`).join("");
-      return `<div class="case">${head}<p class="why">${esc(a.rootCause)}</p><div class="opts">${opts}</div>
+      return `<div class="case">${head}${workflowNote(c.workflow)}<p class="why">${esc(a.rootCause)}</p><div class="opts">${opts}</div>
         <div class="decide"><input type="text" maxlength="400" placeholder="Why this option (saved on the SCO issue)" id="why-${esc(c.uid)}" aria-label="Why">
-        <button data-uid="${esc(c.uid)}" class="decideBtn">Decide and close the issue</button></div><p class="muted" id="msg-${esc(c.uid)}"></p></div>`;
+        <button data-uid="${esc(c.uid)}" class="decideBtn"${["pending", "error"].includes(c.workflow?.status) ? " disabled" : ""}>Decide and close the issue</button></div><p class="muted" id="msg-${esc(c.uid)}"></p></div>`;
     }).join("") : `<p class="lead">${esc(d.headline)}</p>`;
     document.querySelectorAll(".decideBtn").forEach(b => b.onclick = () => decide(b));
     if (STATIC) document.querySelectorAll(".decideBtn, .decide input, .opt input").forEach(x => x.disabled = true);
     $("done").hidden = !d.done.length;
-    $("done").innerHTML = `<h2 class="sec" style="border:0;padding:0">Done today</h2><ul class="also">` + d.done.map(x =>
-      `<li>${tag("good", (KINDS[x.kind] || ["", x.kind])[1])} <b>${esc(x.optionName)}</b>: ${esc(x.summary || "")} <span class="muted">${esc(x.decidedBy)}, ${esc(x.decidedAt.slice(11, 16))} UTC${x.why ? ", “" + esc(x.why) + "”" : ""}; protects ${usd(x.valueProtected)}; SCO issue ${esc(x.issue)} closed.</span></li>`).join("") + "</ul>";
+    $("done").innerHTML = `<h2 class="sec" style="border:0;padding:0">Done today</h2><ul class="also">` + d.done.map(decisionRecord).join("") + "</ul>";
+    document.querySelectorAll(".undoBtn").forEach(b => b.onclick = () => undoDecision(b));
+    let refresh = false;
+    for (const rec of d.done) {
+      if (submittedDecisions.delete(rec.issue)) refresh = true;
+    }
+    if (refresh && !STATIC) {
+      await Promise.all([loadTiles(), loadMonday(), loadHumidity(), loadRevenue(), loadZones()]);
+      findLot();
+    }
     clearTimeout(pollTimer);
-    if (d.pending && !STATIC) pollTimer = setTimeout(loadDecisions, 5000);
+    for (const c of d.open) if (c.workflow?.status === "error") submittedDecisions.delete(c.uid);
+    const awaiting = d.open.some(c => submittedDecisions.has(c.uid));
+    if ((d.pending || awaiting) && !STATIC) pollTimer = setTimeout(loadDecisions, 5000);
   } catch (e) { $("cases").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 async function decide(b) {
@@ -417,6 +458,7 @@ async function decide(b) {
   try {
     const r = await get("/decisions/" + encodeURIComponent(uid), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({option: pick.value, why: $("why-" + uid).value})});
     if (r.error) throw new Error(r.error);
+    if (r.pending) submittedDecisions.add(uid);
     await loadAll(); findLot();
   } catch (e) { msg.className = "err"; msg.textContent = e.message; b.disabled = false; }
 }

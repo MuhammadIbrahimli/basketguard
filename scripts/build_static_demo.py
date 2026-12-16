@@ -28,6 +28,9 @@ def get(path):
 
 
 def save(path, data):
+    if path == "/decisions":
+        for record in data.get("done", []):
+            record["canUndo"] = False
     name = re.sub(r"[^A-Za-z0-9]+", "_", path.lstrip("/")) + ".json"
     with open(os.path.join(OUT, "data", name), "w", encoding="utf-8") as f:
         json.dump(data, f, separators=(",", ":"))

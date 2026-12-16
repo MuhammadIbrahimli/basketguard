@@ -126,7 +126,7 @@ check("what-if: dry air means nothing to move", code == 200 and not dry["moves"]
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented (22 operations)", len(ops) == 22 and ("get", "/bi/supplier-shipments") in ops and ("get", "/shortages/whatif") in ops, len(ops))
+check("every UrlMap route is documented, including undo", len(ops) == 23 and ("post", "/decisions/{uid}/undo") in ops and ("get", "/bi/supplier-shipments") in ops and ("get", "/shortages/whatif") in ops, len(ops))
 check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
 check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
 check("operation ids are unique", len({o["operationId"] for ms in spec["paths"].values() for o in ms.values()}) == len(ops), "")
@@ -209,10 +209,39 @@ code, r = call(A + "/decisions/" + zone["uid"], "POST", {"option": "9"})
 check("an option SCO did not offer is refused with 400", code == 400 and "error" in r, (code, r))
 code, r = call(A + "/decisions/NO-SUCH-ISSUE", "POST", {"option": "1"})
 check("an unknown issue gives 404", code == 404, (code, r))
+def pick(issue, option, why):
+    code, result = call(A + "/decisions/" + issue["uid"], "POST", {"option": option, "why": why})
+    if code == 202:
+        for _ in range(18):
+            time.sleep(2)
+            _, state = call(A + "/decisions")
+            current = next((x for x in state.get("open", []) if x["uid"] == issue["uid"]), {})
+            if current.get("workflow", {}).get("status") == "error":
+                return code, current["workflow"]
+            receipt = next((x for x in state.get("done", []) if x["issue"] == issue["uid"]), None)
+            if receipt:
+                return code, receipt
+        return code, result
+    return code, result
+
+def undo(issue):
+    return call(A + "/decisions/" + issue["uid"] + "/undo", "POST", {"why": "Verify exact restoration"})
+
+def find_ready(uid):
+    result = {}
+    for _ in range(45):
+        _, st = call(A + "/decisions")
+        result = next((x for x in st["open"] if x["uid"] == uid), {})
+        if result.get("analysis", {}).get("status") == "ready" and result.get("workflow", {}).get("status") == "waiting":
+            return result
+        time.sleep(3)
+    return result
+
 code, before = call(A + "/zones")
 code, fixed_before = call(A + "/zones?outdoorPeak=95")
-code, r = call(A + "/decisions/" + zone["uid"], "POST", {"option": "1", "why": "Mezzanine C has room"})
-check("Sam's pick is carried out and SCO closes the issue", code == 200 and r.get("closedBySco") and r["done"]["units"] > 0, (code, str(r)[:300]))
+check("the zone issue is waiting in native SCO Workflow", zone["workflow"]["status"] == "waiting", zone["workflow"])
+code, r = pick(zone, "1", "Mezzanine C has room")
+check("Sam's pick completes native SCO Workflow and records stock changes", code == 202 and r.get("path") == "workflow" and len(r.get("changes", [])) > 0, (code, str(r)[:350]))
 code, after = call(A + "/zones")
 check("the zone plan sees the moved stock", after["valueAtRisk"] < before["valueAtRisk"] and not after["moves"],
       (before["valueAtRisk"], after["valueAtRisk"]))
@@ -226,14 +255,104 @@ check("SCO keeps who decided and why", closed.get("status") == "closed" and clos
 code, p = call(A + "/humidity/poll?source=file", "POST", {})
 check("the same damp spell does not open a second issue after the decision", code == 200 and not p.get("issue") and "already decided" in p.get("action", ""), p)
 exp = by["expiry"]
-code, r = call(A + "/decisions/" + exp["uid"], "POST", {"option": "1", "why": "Outlet store takes them on Tuesday"})
-check("spoiling stock: lots are pulled and sent to local sales", code == 200 and r["done"]["pulledLots"] > 0 and r["done"]["localLots"] > 0, (code, str(r)[:300]))
+code, r = pick(exp, "1", "Outlet store takes them on Tuesday")
+check("spoiling stock: the workflow logs changed lot statuses", code == 202 and any(x["field"] == "status" for x in r.get("changes", [])), (code, str(r)[:300]))
 code, m = call(A + "/monday")
 states = Counter(e["state"] for e in m["expiringLots"])
 check("the Monday plan shows the lots as pulled and sent to local sales", states["pulled"] > 0 and states["sent to local sales"] > 0, states)
 code, d = call(A + "/decisions")
 check("done today lists both decisions with who and the dollars protected",
       len(d["done"]) == 2 and all(x["decidedBy"] and x["valueProtected"] > 0 for x in d["done"]) and "zone" not in {c["kind"] for c in d["open"]}, d.get("done"))
+code, restored = undo(zone)
+check("undo restores zone allocations and opens a linked new issue", code == 200 and restored.get("undone") and restored.get("reopenedIssue") != zone["uid"], restored)
+code, z = call(A + "/zones?outdoorPeak=95")
+check("undo restores the exact dry-zone plan", z["moves"] == fixed_before["moves"] and z["zones"] == fixed_before["zones"])
+if restored.get("reopenedIssue"):
+    rz = find_ready(restored["reopenedIssue"])
+    check("the replacement issue gets fresh SCO options", rz.get("workflow", {}).get("status") == "waiting", rz.get("analysis"))
+    code, r = pick(rz, "1", "Second decision after undo")
+    check("the newly analysed issue can be decided", code == 202 and r.get("path") == "workflow", (code, str(r)[:300]))
+code, r = undo(zone)
+check("a second undo cannot undo the replacement issue", code == 409, (code, r))
+code, r = undo(exp)
+code2, m = call(A + "/monday")
+restored_states = Counter(e["state"] for e in m["expiringLots"])
+check("undo restores previous lot states", code == 200 and code2 == 200 and not restored_states["pulled"] and not restored_states["sent to local sales"], restored_states)
+if os.environ.get("CI") == "true" and r.get("reopenedIssue"):
+    import subprocess
+    inbox = find_ready(r["reopenedIssue"])
+    uid = inbox.get("uid", "")
+    check("the restored expiry issue opens a native Inbox task", bool(re.fullmatch(r"[A-Za-z0-9-]+", uid)), inbox)
+    if re.fullmatch(r"[A-Za-z0-9-]+", uid):
+        option = inbox["analysis"]["options"][-1]["number"]
+        check("SCO supplied a numeric option for Inbox", str(option).isdigit(), option)
+        if str(option).isdigit():
+            setup = [
+                f'set uid="{uid}"',
+                'set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT ID FROM SC_Data.Issue WHERE uid=?",uid)',
+                'set actor="_SYSTEM",sc=0 if rs.%Next() set i=##class(SC.Data.Issue).%OpenId(rs.ID),a=##class(BasketGuard.Decisions).LatestAnalysis(i),task=##class(EnsLib.Workflow.TaskResponse).%OpenId(a.workflowId) if $isobject(task) set sc=1',
+                'set item="" if sc set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT TOP 1 ID FROM EnsLib_Workflow.Worklist WHERE Task=? AND UserName=?",task.%Id(),actor) if rs.%Next() set item=rs.ID',
+                'write !,"INBOX ITEM:",item,! if item="" set sc=0',
+                'if sc set sc=##class(EnsLib.Workflow.Engine).%TakeOwnershipForTask(item,actor,.msg)',
+                'write !,"INBOX CLAIM:",sc,!',
+                'if sc do task.%Reload() do task.%FormValues.SetAt("Leave these lots in place for this fixture","Reason") set sc=task.%Save()',
+                f'if sc set sc=##class(EnsLib.Workflow.Engine).%ProcessAction("{option}",item,actor,.msg)',
+                'write !,"INBOX COMPLETE:",sc,! if $data(msg) write "INBOX MESSAGE:",msg,!',
+                'halt',
+            ]
+            shell = subprocess.run(["docker", "compose", "exec", "-T", "sco", "iris", "session", "IRIS", "-U", "SC"],
+                                   input="\n".join(setup) + "\n", text=True, capture_output=True, timeout=30)
+            check("Inbox completes the actual native task", shell.returncode == 0 and "INBOX COMPLETE:1" in shell.stdout, shell.stdout[-800:])
+            receipt = {}
+            for _ in range(15):
+                _, current = call(A + "/decisions")
+                receipt = next((x for x in current.get("done", []) if x["issue"] == uid), {})
+                if receipt:
+                    break
+                time.sleep(2)
+            check("native Inbox records the planner and reason", receipt.get("path") == "workflow" and receipt.get("decidedBy", "").lower() == "_system" and
+                  "Leave these lots" in receipt.get("why", ""), receipt)
+shortage = by["shortage"]
+expedite = next((o for o in shortage["analysis"]["options"] if o["name"].startswith("Plan a faster")), {})
+check("SCO offers to bring an existing receipt forward", bool(expedite), shortage["analysis"])
+query = A + f"/shortages/whatif?part={short['part']}&units=20"
+if expedite:
+    _, before_supply = call(query)
+    code, rec = pick(shortage, expedite["number"], "Bring this receipt forward for holiday orders")
+    changes = rec.get("changes", [])
+    check("expedite writes exactly one native forecast date, no purchase",
+          code == 202 and len(changes) == 1 and changes[0]["field"] in ("estimatedTimeOfArrival", "requestedDeliveryDate"), (code, changes))
+    _, after_supply = call(query)
+    def key(row):
+        return row.get("shipment"), row.get("purchaseOrder"), row.get("purchaseOrderLine")
+    previous = {key(row): row for row in before_supply.get("baselineInbound", [])}
+    improved = [row for row in after_supply.get("baselineInbound", []) if key(row) in previous and
+                row["units"] == previous[key(row)]["units"] and row["arrives"] < previous[key(row)]["arrives"]]
+    check("the same receipt and quantity now arrive earlier in what-if", len(improved) == 1, improved)
+    status, restored = undo(shortage)
+    _, restored_supply = call(query)
+    check("undo restores the exact earlier forecast date", status == 200 and restored.get("undone") and restored_supply.get("baselineInbound") == before_supply.get("baselineInbound"), (status, restored))
+    if restored.get("reopenedIssue"):
+        shortage = find_ready(restored["reopenedIssue"])
+buy = next((o for o in shortage.get("analysis", {}).get("options", []) if o["name"].startswith("Buy ")), {})
+check("SCO offers an unsent purchase for the short part", bool(buy), shortage.get("analysis"))
+if buy:
+    code, rec = pick(shortage, buy["number"], "Test the internal purchase plan")
+    changes = rec.get("changes", [])
+    ids = [x["new"] for x in changes if x["table"] == "SC_Data.PurchaseOrder" and x["field"] == "uid"]
+    check("buy writes SCO order header and line through the workflow", code == 202 and len(ids) == 1 and any(x["table"] == "SC_Data.PurchaseOrderLine" and x["field"] == "quantity" and float(x["new"]) > 0 for x in changes), (code, changes))
+    if ids:
+        status, po = call("/api/SC/scdata/v1/purchaseorders/" + ids[0])
+        check("SCO itself reads the new open, unsent PO", status == 200 and po.get("orderStatus") == "Open", (status, po))
+        _, supply = call(query)
+        added = [row for row in supply.get("baselineInbound", []) if row.get("purchaseOrder") == ids[0]]
+        check("the new order contributes exactly its line quantity and date to what-if",
+              len(added) == 1 and added[0]["units"] == short["unitsShort"] and added[0]["arrives"] == po.get("requestedDeliveryDate", "")[:10], added)
+        status, back = undo(shortage)
+        missing, _ = call("/api/SC/scdata/v1/purchaseorders/" + ids[0])
+        _, supply = call(query)
+        check("undo removes the generated order and its inbound supply", status == 200 and back.get("undone") and
+              missing == 404 and not any(row.get("purchaseOrder") == ids[0] for row in supply.get("baselineInbound", [])), (status, missing, back))
 code, t = call(A + "/selftest")
 check("check everything passes", code == 200 and t.get("allPassed"), [c for c in t.get("checks", []) if not c["pass"]] if isinstance(t, dict) else t)
 code, r = call(A + "/demo/reset", "POST", {})

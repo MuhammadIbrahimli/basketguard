@@ -37,6 +37,7 @@ set sc=##class(BasketGuard.Installer).Setup("/opt/basketguard") write !,"SETUP:"
 halt
 OS
 ) | tee /tmp/basketguard-install.log
+grep -q "COMPILE:1" /tmp/basketguard-install.log || { echo "BasketGuard compilation failed."; exit 1; }
 grep -q "SETUP:1" /tmp/basketguard-install.log || { echo "Setup failed, see the output above."; exit 1; }
 
 echo -n "== Waiting for the web gateway"

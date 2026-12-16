@@ -131,7 +131,7 @@ ClassMethod Evaluate(source As %String = "") As %DynamicObject
 
 ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObject [ Private ]
 {
-    &sql(SELECT TOP 1 uid INTO :openUid FROM SC_Data.Issue WHERE issueCategory = :cat AND impactedObjectId = :loc AND status = 'open')
+    &sql(SELECT TOP 1 uid INTO :openUid FROM SC_Data.Issue WHERE issueCategory = :cat AND impactedObjectId = :loc AND status IN ('open','workflow','workflow action triggered','workflow action error'))
     set hasOpen = (SQLCODE = 0)
     set issue = ""
     if hasOpen {
@@ -161,7 +161,12 @@ ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObj
         set issue.status = "open"
     }
     // A new forecast refreshes the open issue, so its text always matches the latest peak.
-    set issue.triggerObjectId = $select(source '= "": source, 1: "weather")
+    set reopened = ""
+    if issue.triggerObjectId = "BasketGuard.Undo" {
+        try { set reopened = {}.%FromJSON(issue.issueData).reopenedFrom } catch { }
+    } else {
+        set issue.triggerObjectId = $select(source '= "": source, 1: "weather")
+    }
     // SCO's issue analysis runs BasketGuard's decision process, which offers Sam the options.
     set issue.processName = ##class(BasketGuard.Decisions).#PROCESS
     set issue.description = $extract("Humidity "_(+rh)_"% forecast at the warehouse, "_$extract(at, 6, 16)_" UTC. Protect cookies.", 1, 128)
@@ -170,6 +175,7 @@ ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObj
     set issue.urgency = $select(hours < 12: 1, hours < 24: 2, 1: 3)
     set data = {"peakHumidity": (+rh), "peakAt": (at), "threshold": (thr), "softGoodsUnits": (..SoftGoodsUnits()),
         "advice": "Move cookies and gingerbread away from dock doors, close bay doors, run dehumidifiers."}
+    if reopened '= "" do data.%Set("reopenedFrom", reopened)
     set note = ##class(BasketGuard.Zones).IssueNote()
     set:note'="" data.zonePlan = note
     set issue.issueData = $extract(data.%ToJSON(), 1, 512)
@@ -196,7 +202,7 @@ ClassMethod Status() As %DynamicObject
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT readingTime, relativeHumidity, temperatureC, source FROM BasketGuard_Data.HumidityReading WHERE locationId = ? AND readingTime BETWEEN ? AND ? ORDER BY readingTime", loc, now, until)
     while rs.%Next() { do out.hours.%Push({"time": (rs.readingTime), "rh": (+rs.relativeHumidity), "tempC": (rs.temperatureC), "source": (rs.source)}) }
     set cat = ..#ISSUECATEGORY
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, description, severity, urgency, recordCreatedTime FROM SC_Data.Issue WHERE issueCategory = ? AND status = 'open' ORDER BY recordCreatedTime DESC", cat)
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, description, severity, urgency, recordCreatedTime FROM SC_Data.Issue WHERE issueCategory = ? AND status IN ('open','workflow','workflow action triggered','workflow action error') ORDER BY recordCreatedTime DESC", cat)
     while rs.%Next() { do out.openIssues.%Push({"uid": (rs.uid), "description": (rs.description), "severity": (rs.severity), "urgency": (rs.urgency), "created": (rs.recordCreatedTime)}) }
     quit out
 }

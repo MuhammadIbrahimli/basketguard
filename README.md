@@ -2,7 +2,7 @@
 
 [![Clean install and tests](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml/badge.svg)](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml) Every push is installed from scratch on a clean GitHub runner with `scripts/install.sh`, then checked by the unit tests inside IRIS, the end-to-end API tests and both UI smoke tests.
 
-**TL;DR:** BasketGuard turns CrunchCo's supply chain data into a Monday-morning plan for Sam, the warehouse manager. One command sets up InterSystems Supply Chain Orchestrator with the contest data. It adds four SCO analytics cubes, five SCO Business KPIs, a next-lot REST API, an hourly humidity feed that opens SCO issues, a zone-by-zone plan that says which stock to move before a damp spell (from our own warehouse-sensor dataset), interactive API docs generated from the code, and a one-page dashboard that starts with **"Do this first"**. Each problem there is a real SCO issue with two or three options priced in dollars: Sam picks one, BasketGuard carries it out (moves the stock, pulls the lots, notes the expedite) and closes the issue in SCO with who decided, when and why.
+**TL;DR:** BasketGuard turns CrunchCo's supply chain data into a Monday-morning plan for Sam, the warehouse manager. One command sets up InterSystems Supply Chain Orchestrator with the contest data. It adds four SCO analytics cubes, five SCO Business KPIs, a next-lot REST API, an hourly humidity feed that opens SCO issues, a zone-by-zone plan that says which stock to move before a damp spell (from our own warehouse-sensor dataset), interactive API docs generated from the code, and a one-page dashboard that starts with **"Do this first"**. Each problem there is a real SCO issue with two or three options priced in dollars: Sam picks one, BasketGuard carries it out (moves the stock, pulls the lots, updates an arrival or creates an unsent purchase order) and closes the issue in SCO with who decided, when and why.
 
 **Needs Supply Chain Orchestrator, not plain IRIS.** BasketGuard reads SCO's own tables (`SC_Data`), adds SCO Business KPIs and opens SCO issues, so it does not run on a plain InterSystems IRIS instance. The supported way to try it is the one-command Docker install below: `scripts/install.sh` pulls the free SCO Community image (`supplychainorchestrator-community:2026.1-1.7.3`) and sets everything up. To see it working, open the dashboard at http://localhost:42773/api/basketguard/ and run `tests/test_api.py`. IPM install also needs an SCO instance, see [Install with IPM](#install-with-ipm).
 
@@ -36,13 +36,21 @@ Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` 
 
 ## 3-minute tour for judges
 
-1. **Open the dashboard**: the [live demo](https://basketguard.developer.iris-cloud.app/) (no login), the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/), or http://localhost:42773/api/basketguard/ after the install below. The first line is the day in dollars: *Move 12,441 units to Mezzanine C before the peak: it protects $70,542 of stock. Doing nothing on these 3 problems would cost $460,980; the recommended options save $249,498.*
-2. **"Do this first: decide in SCO."** Each card is an open SCO issue (damp spell, shortage, lots that can no longer ship) that SCO's own issue analysis filled with two or three options. Every option says what it costs and what it saves. Pick one, write why, press **Decide and close the issue**.
-3. **See it done.** BasketGuard carries the option out, closes the issue through SCO's issue API (`resolutionType` *manual*, the option and the reason in `resolutionNote`, the user in `resolutionUser`) and lists it under **Done today**. The zone plan and the Monday plan change at once, and the weather feed does not reopen the same damp spell for 12 hours.
-4. **Press "Check everything"** (or open [https://basketguard.developer.iris-cloud.app/api/basketguard/#check](https://basketguard.developer.iris-cloud.app/api/basketguard/#check)). Ten checks covering all four tasks run on the server and show pass or fail: data loaded, KPIs answer through SCO, the lot API never returns a lot inside the ship window, the weather feed opened exactly one issue, decisions closed their issues, and more.
-5. **Press "Reset demo"** to put stock, zones and the date back as installed. The interactive API docs are at `/api/basketguard/docs`.
+1. **Open the dashboard**: the [live demo](https://basketguard.developer.iris-cloud.app/) (no login), the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/), or http://localhost:42773/api/basketguard/ after the install below. The first line is the day in dollars. The saved snapshot, for example, says: *Move 12,441 units to Mezzanine C before the peak: it protects $70,542 of stock. Doing nothing on these 3 problems would cost $460,980; the recommended options save $249,498.*
+2. **Pick the short part.** Under **Do this first**, look for **Waiting for BasketGuard Planner in SCO workflow**. Pick a priced option, write why, and press **Decide and close the issue**. On a local install, the same task is visible in the SC namespace Workflow Inbox.
+3. **See what changed.** Open **Changed fields** under **Done today**. SCO records who made the choice. A purchase stays in SCO; nothing goes to a supplier. The Monday plan and the shortage what-if both read the updated inbound data.
+4. **Press Undo.** The original values come back. SCO opens a new issue linked to the old one and analyses it again. Wait for the new card and decide again.
+5. **Press Check everything**, then **Reset demo**. Reset also restores supplier orders changed by the demo. The interactive API docs are at `/api/basketguard/docs`.
 
 In the read-only snapshot the buttons that change data are switched off; the live demo and a local install have them all. The live demo is shared, so press **Reset demo** if someone decided before you.
+
+## What's new in 1.3.0
+
+- Choose a priced option on the dashboard or in the SCO Workflow Inbox.
+- See the planner, the reason and the exact fields that changed.
+- Undo a recent decision and get a new SCO issue linked to the original.
+- Update an inbound arrival or create an unsent purchase order for the missing part.
+- Reset the demo to restore its original data, including supplier orders.
 
 ## What Sam sees on Monday morning
 
@@ -70,7 +78,8 @@ The page is laid out like a printed shipping sheet: paper, ink, one green for wh
 | 1. Supplier performance KPI | Cube `BGSupplierDelivery` over `SC_Data.SupplyShipment` (on time = arrived on or before the committed day). KPI **BG_SupplierOnTime** (percentage, breaks down by `supplier`). `GET /api/basketguard/suppliers/ontime` adds average days late, shipments in transit past their promise, and open POs per supplier. | Analytics cube, Business KPI (`/api/SC/scbi/v1/kpi`) |
 | 2. Next-expiring lot API | `GET /api/basketguard/lots/next/{item}?location=&asOf=&windowDays=21` returns the in-stock lot that expires next. It skips expired lots and lots expiring within the ship window, and lists each skipped lot with its reason. It returns 404 when there is no stock. | SCO inventory data (`SC_Data.ProductInventory`), IRIS REST (`%CSP.REST`) |
 | 3. Humidity alerts | Business service **BasketGuard.Weather** is added to SCO's production and runs every hour. It pulls the Open-Meteo hourly forecast for the warehouse's coordinates, stores readings in `BasketGuard_Data.HumidityReading` and feeds cube `BGHumidity`. When the 48-hour peak reaches the threshold (80%), it opens one SCO **Issue** (category *Humidity*, severity by peak level, urgency by hours to peak) with the soft-goods stock at risk. It never opens duplicates. KPI **BG_WarehouseHumidity** has watch and warning thresholds. | Data Integration (interoperability production), Business KPI, Issue Management (`SC_Data.Issue`, visible in `/api/SC/scdata/v1/issues`) |
-| Decisions (all tasks) | Each "Do this first" problem becomes an SCO issue whose `processName` is the BPL process **BasketGuard.BP.DecisionAnalysis**. SCO's issue analysis runs it and stores two or three priced options as scenarios. `POST /api/basketguard/decisions/{issue}` carries the chosen option out and closes the issue through SCO's issue API with the option, the reason and the user. Every action shows dollars: value at risk per zone move, value of lots that can no longer ship, cost of doing nothing. | Issue Management and Issue Analysis (`scbiAPI` RunIssueAnalysis / CloseIssue, `SC.Core.BP.IssueContext`), interoperability production (BPL), Embedded Python |
+| Decisions and undo | The BPL saves priced scenarios, then sends a task to **BasketGuard Planner**. A dashboard answer uses `completeissueworkflow`; the native Inbox also feeds the same decision process. The card identifies the direct SCO fallback when workflow is unavailable. Undo restores the saved fields and reruns analysis on a replacement issue linked to the original. | Issue Management, Workflow Inbox, Interoperability BPL |
+| Shortage decisions | Expedite updates the existing inbound planning date. Buy creates an open purchase order and one line for the part. Nothing is sent to any supplier. Changed fields are visible in the decision. | Native SCO purchase orders and inbound shipments, Embedded Python |
 | 4. Warehouse dashboard | Cubes `BGLotFreshness` and `BGOrderService`. KPIs **BG_UnshippableStock**, **BG_LateStoreOrders** (by store) and **BG_LateOrderValue**. `GET /api/basketguard/monday` returns the plan. The dashboard page is served by the same REST app. | Analytics cubes, Business KPIs, dashboard |
 
 The five KPIs are ordinary SCO Business KPIs, so they also appear in SCO's own KPI list and can be used by SCO's issue and workflow tools.
@@ -159,7 +168,7 @@ The package compiles the classes, copies the data, KPI and dashboard files to `<
 
 To check that it worked:
 
-1. `zpm "list"` shows `basketguard` (1.2.0 from this repository), and the install log ends with `[SC|basketguard] Activate SUCCESS` after five `KPI BG_...: ok` lines.
+1. `zpm "list"` shows `basketguard` (1.3.0 from this repository), and the install log ends with `[SC|basketguard] Activate SUCCESS` after five `KPI BG_...: ok` lines.
 2. `curl -u superuser:SYS http://localhost:52773/api/basketguard/health` (your SCO's own web port, 52773 in the contest image) answers 200 with `"status":"ok"`.
 3. `curl -u superuser:SYS http://localhost:52773/api/SC/scbi/v1/kpi/values/BG_SupplierOnTime` returns a value (60% on the contest data).
 4. http://localhost:52773/api/basketguard/ opens the dashboard.
@@ -182,7 +191,9 @@ All routes are under `/api/basketguard` and use IRIS password authentication. An
 | `GET /revenue` · `GET /items` | revenue by basket · items for the lot finder |
 | `GET /zones` | zone-by-zone humidity plan and moves (`?outdoorPeak=` for what-if) |
 | `GET /shortages/whatif` | what if more of a short part arrives: which store orders can ship, and when (`?part=PART001&units=50&arrives=2026-12-16`) |
-| `GET /decisions` · `POST /decisions/{issue}` | open SCO issues with their priced options, what is at stake, and what was done today · carry out an option and close the issue (`{"option":1,"why":"..."}`) |
+| `GET /decisions` | open SCO issues, priced options, workflow status, and decisions made in the last 24 hours |
+| `POST /decisions/{issue}` | select an SCO option (`{"option":1,"why":"..."}`); an asynchronous workflow submission returns 202 |
+| `POST /decisions/{issue}/undo` | restore saved values, record who undid the decision, and open a linked SCO issue; optional `{"why":"..."}` |
 | `GET /selftest` | the ten checks behind "Check everything", with pass or fail |
 | `POST /demo/reset` | put stock, zones, decisions and the date back as installed |
 | `GET /asof` · `PUT /asof` | the as-of date (`{"asOf":"2026-12-14"}`), which rebuilds the cubes |

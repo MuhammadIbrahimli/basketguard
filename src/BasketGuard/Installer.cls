@@ -145,22 +145,46 @@ ClassMethod AddWeatherService(interval As %Integer = 3600, source As %String = "
 /// IssueAnalysisRequest to the production item named in an issue's processName.
 ClassMethod AddDecisionProcess() As %Status
 {
-    set name = ##class(BasketGuard.Decisions).#PROCESS
+    set name = ##class(BasketGuard.Decisions).#PROCESS, role = ##class(BasketGuard.Workflow).#ROLE
     set prod = ##class(Ens.Config.Production).%OpenId(..#PRODUCTION)
     if '$isobject(prod) quit $$$ERROR($$$GeneralError, "Production "_..#PRODUCTION_" not found")
-    set found = 0
-    for i = 1:1:prod.Items.Count() { set:prod.Items.GetAt(i).Name=name found = 1 }
+    kill ^BasketGuard("workflowEnabled")
+    set workflow = 0
+    try {
+        set sc = ##class(BasketGuard.Workflow).SetupRole()
+        set workflow = $$$ISOK(sc)
+        if 'workflow write "BasketGuard will use direct SCO decisions: ", $system.Status.GetErrorText(sc), !
+    } catch ex {
+        write "BasketGuard will use direct SCO decisions: ", $system.Status.GetErrorText(ex.AsStatus()), !
+    }
+    set (found, opFound, changed) = 0
+    for i = 1:1:prod.Items.Count() {
+        set:prod.Items.GetAt(i).Name=name found = 1
+        set:prod.Items.GetAt(i).Name=role opFound = 1
+    }
     if 'found {
         set item = ##class(Ens.Config.Item).%New()
         set item.Name = name, item.ClassName = name, item.PoolSize = 1, item.Enabled = 1
         set item.Comment = "BasketGuard: writes Sam's options into SCO's issue analysis"
         do prod.Items.Insert(item)
+        set changed = 1
+    }
+    if workflow && 'opFound {
+        set item = ##class(Ens.Config.Item).%New()
+        set item.Name = role, item.ClassName = "EnsLib.Workflow.Operation", item.PoolSize = 1, item.Enabled = 1
+        set item.Comment = "BasketGuard planner's native Workflow Inbox"
+        do prod.Items.Insert(item)
+        set changed = 1
+    }
+    if changed {
         set sc = prod.%Save()
         quit:$$$ISERR(sc) sc
         set sc = prod.SaveToClass()
         quit:$$$ISERR(sc) sc
     }
-    quit ##class(Ens.Director).UpdateProduction(10, 1)
+    set sc = ##class(Ens.Director).UpdateProduction(10, 1)
+    if $$$ISOK(sc) && workflow set ^BasketGuard("workflowEnabled") = 1
+    quit sc
 }
 
 /// Developer Cloud (and any public demo): run while the image is built, after Setup.

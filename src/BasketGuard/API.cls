@@ -28,6 +28,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/asof" Method="GET" Call="GetAsOf"/>
   <Route Url="/asof" Method="PUT" Call="SetAsOf"/>
   <Route Url="/decisions" Method="GET" Call="DecisionsState"/>
+  <Route Url="/decisions/:uid/undo" Method="POST" Call="UndoDecision"/>
   <Route Url="/decisions/:uid" Method="POST" Call="Decide"/>
   <Route Url="/demo/reset" Method="POST" Call="DemoReset"/>
   <Route Url="/selftest" Method="GET" Call="SelfTest"/>
@@ -221,6 +222,22 @@ ClassMethod Decide(uid As %String) As %Status
     }
     set why = $select(body.%GetTypeOf("why") = "string": body.why, 1: "")
     set r = ##class(BasketGuard.Decisions).Decide(uid, body.option_"", why)
+    set %response.Status = r.httpStatus
+    do r.%Remove("httpStatus")
+    write r.%ToJSON()
+    quit $$$OK
+}
+
+/// POST /decisions/{uid}/undo — restore saved values and open a new SCO issue linked to this one.
+ClassMethod UndoDecision(uid As %String) As %Status
+{
+    set why = ""
+    if $isobject(%request.Content) && (%request.Content.Size > 0) {
+        try { set body = {}.%FromJSON(%request.Content) } catch { set body = "" }
+        if '$isobject(body) || 'body.%IsA("%Library.DynamicObject") quit ..BadRequest("Send optional reason as a JSON object.")
+        if body.%GetTypeOf("why") = "string" set why = body.why
+    }
+    set r = ##class(BasketGuard.Decisions).Undo(uid, why)
     set %response.Status = r.httpStatus
     do r.%Remove("httpStatus")
     write r.%ToJSON()
