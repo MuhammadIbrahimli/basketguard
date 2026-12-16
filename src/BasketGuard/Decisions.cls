@@ -301,7 +301,10 @@ ClassMethod DecideLocked(uid As %String, optionNumber As %String, why As %String
     &sql(SELECT ID INTO :id FROM SC_Data.Issue WHERE uid = :uid)
     if SQLCODE '= 0 quit {"httpStatus": 404, "error": ("No SCO issue "_uid_".")}
     set issue = ##class(SC.Data.Issue).%OpenId(id)
-    if (issue.status '= "open") && (issue.status '= "workflow") && '(workflow && (issue.status = "workflow action triggered")) {
+    // The native Inbox may finish closing the issue before it delivers the response.
+    // Only its trusted callback may finish the effect, and never for a retired analysis.
+    set nativeCompleted = workflow && ((issue.status = "workflow action triggered") || ((issue.status = "closed") && (issue.resolutionType '= "noLongerValid")))
+    if (issue.status '= "open") && (issue.status '= "workflow") && 'nativeCompleted {
         quit {"httpStatus": 409, "error": ("Issue "_uid_" is already "_issue.status_".")}
     }
     &sql(SELECT TOP 1 ID INTO :decisionId FROM BasketGuard_Data.Decision WHERE issueUid = :uid)
@@ -406,14 +409,16 @@ ClassMethod RecordDecision(uid, c, a, opt, nothing, why, user, path) As %Dynamic
             &sql(SELECT status INTO :nowStatus FROM SC_Data.Issue WHERE uid = :uid)
             if nowStatus = "workflow action triggered" {
                 do ##class(SC.Core.Util.IssueUtil).WorkflowActionStatus(uid, 1)
-            } else {
-                // An answer already entered in the Inbox has no REST submit to repeat.
-                // Finish the native task, then close through the SCO API without resubmitting it.
+            } elseif nowStatus '= "closed" {
+                // The Inbox finished the task, so do not submit it a second time.
                 set r = ..Sco("CloseIssue", uid, {"comment": (note)})
-                if r.Status '= "Success" { $$$ThrowOnError($$$ERROR($$$GeneralError, "SCO did not close the Inbox decision: "_r.Message)) }
+                &sql(SELECT status INTO :nowStatus FROM SC_Data.Issue WHERE uid = :uid)
+                if (r.Status '= "Success") && (nowStatus '= "closed") {
+                    $$ThrowOnError($$ERROR($$GeneralError, "SCO did not close the Inbox decision: "_r.Message))
+                }
             }
             &sql(SELECT status INTO :nowStatus FROM SC_Data.Issue WHERE uid = :uid)
-            if nowStatus '= "closed" { $$$ThrowOnError($$$ERROR($$$GeneralError, "SCO did not confirm closure.")) }
+            if nowStatus '= "closed" { $$ThrowOnError($$ERROR($$GeneralError, "SCO did not confirm closure.")) }
         }
         $$$ThrowOnError(..Stamp(uid, "manual", note, user))
         set d = ##class(BasketGuard.Data.Decision).%New()
