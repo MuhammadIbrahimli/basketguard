@@ -4,11 +4,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 docker compose exec -T sco iris session IRIS -U SC <<'OS' | tee /tmp/basketguard-unit.log
-write "SCO contract probe (schema only)", !
-set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT TABLE_NAME,COLUMN_NAME,DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='SC_Data' AND TABLE_NAME IN ('Issue','PurchaseOrder','PurchaseOrderLine','SupplyShipment','SupplyShipmentLine') ORDER BY TABLE_NAME,ORDINAL_POSITION")
-while rs.%Next() { write rs.TABLE_NAME,".",rs.COLUMN_NAME," ",rs.DATA_TYPE,! }
-set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT Parent,Name,FormalSpec,ReturnType FROM %Dictionary.CompiledMethod WHERE (Parent = 'scbiAPI.impl' OR Parent LIKE 'SC.Core.%' OR Parent LIKE 'EnsLib.Workflow.%') AND (Name %MATCHES '*Workflow*' OR Name %MATCHES '*[iI]ssue*' OR Name %MATCHES '*[tT]ask*') ORDER BY Parent,Name")
-while rs.%Next() { write rs.Parent,".",rs.Name,"(",rs.FormalSpec,") as ",rs.ReturnType,! }
+write "SCO SQL contract; selected schema only", !
+set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT TABLE_SCHEMA,TABLE_NAME,COLUMN_NAME,DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE UPPER(TABLE_SCHEMA)='SC_DATA' AND UPPER(TABLE_NAME) IN ('ISSUE','PURCHASEORDER','PURCHASEORDERLINE','SUPPLYSHIPMENT','SUPPLYSHIPMENTLINE') ORDER BY TABLE_NAME,ORDINAL_POSITION")
+write "Info schema SQLCODE: ",rs.%SQLCODE,!
+while rs.%Next() { write rs.TABLE_SCHEMA,".",rs.TABLE_NAME,".",rs.COLUMN_NAME," ",rs.DATA_TYPE,! }
+set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT TOP 1 ID,uid,supplierId,orderStatus,orderPlacedDate,shipToLocationId,orderValue,orderCurrency,requestedShipDate,requestedDeliveryDate FROM SC_Data.PurchaseOrder")
+write "PO SQLCODE: ",rs.%SQLCODE," has fixture: ",rs.%Next(),!
+set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT TOP 1 ID,uid,purchaseOrderId,lineNumber,productId,quantity,unitOfMeasure,status,value,valueCurrency FROM SC_Data.PurchaseOrderLine")
+write "PO line SQLCODE: ",rs.%SQLCODE," has fixture: ",rs.%Next(),!
+set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT TOP 1 ID,uid,supplierId,estimatedTimeOfArrival,actualTimeOfArrival FROM SC_Data.SupplyShipment")
+write "Shipment SQLCODE: ",rs.%SQLCODE," has fixture: ",rs.%Next(),!
+set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT Parent,Name,Type FROM %Dictionary.CompiledProperty WHERE Parent IN ('SC.Data.PurchaseOrder','SC.Data.PurchaseOrderLine','SC.Data.SupplyShipment','SC.Data.SupplyShipmentLine','SC.Core.Data.Internal.IssueAnalysis','EnsLib.Workflow.TaskResponse') ORDER BY Parent,Name")
+while rs.%Next() { write rs.Parent,".",rs.Name," ",rs.Type,! }
 set ^UnitTestRoot = "/opt/basketguard/tests/unit"
 do ##class(%UnitTest.Manager).RunTest("", "/loadudl/recursive")
 set id = $order(^UnitTest.Result(""), -1)
