@@ -399,11 +399,12 @@ ClassMethod RecordDecision(uid, c, a, opt, nothing, why, user, path) As %Dynamic
         set d.journal = ##class(%Stream.GlobalCharacter).%New()
         $$$ThrowOnError(d.journal.Write(json))
         $$$ThrowOnError(d.%Save())
-        tcommit
+        set fields = ..FieldChanges(json)
         set out = {"httpStatus": 200, "issue": (uid), "closedBySco": true, "path": (path),
                    "option": (optionNumber), "optionName": (opt.name), "decidedBy": (d.decidedBy),
                    "decidedAt": (d.decidedAt), "why": (d.why), "costAfter": (+opt.costImpact),
-                   "valueProtected": (+d.valueProtected), "done": (done), "changes": (..FieldChanges(json))}
+                   "valueProtected": (+d.valueProtected), "done": (done), "changes": (fields)}
+        tcommit
     } catch ex {
         while $tlevel > transaction { trollback 1 }
         throw ex
@@ -477,7 +478,7 @@ ClassMethod UndoLocked(uid, why, user) As %DynamicObject [ Private ]
     &sql(SELECT TOP 1 ID INTO :id FROM BasketGuard_Data.Decision WHERE issueUid = :uid ORDER BY ID DESC)
     if SQLCODE '= 0 quit {"httpStatus": 404, "error": "No decision for that issue."}
     set d = ##class(BasketGuard.Data.Decision).%OpenId(id), json = ..ReadJournal(d)
-    if (d.undoneAt '= "") || (json = "") || (d.decidedAt < ..UTCAgo(86400)) {
+    if (d.undoneAt '= "") || (json = "") || (..UTCAgo(86400) ] d.decidedAt) {
         quit {"httpStatus": 409, "error": "Only a decision made in the last 24 hours with saved before-values can be undone once."}
     }
     &sql(SELECT ID INTO :iid FROM SC_Data.Issue WHERE uid = :uid)

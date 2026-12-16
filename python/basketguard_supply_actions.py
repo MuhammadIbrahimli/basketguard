@@ -17,7 +17,7 @@ def apply(q, journal, action, part, as_of):
         return {"summary": "Waiting for the regular deliveries."}
     supplier = action.get("supplierId")
     arrives, now = dt(action.get("arrives")), dt(as_of)
-    if not supplier or not part or not arrives or not now or arrives.date() <= now.date():
+    if not supplier or not part or not arrives or not now or arrives.date() < now.date() or (kind == "buy" and arrives.date() == now.date()):
         raise ValueError("The planning choice is missing a supplier, part or future arrival date.")
     target = arrives.strftime("%Y-%m-%d %H:%M:%S")
     if kind == "expedite":
@@ -30,22 +30,26 @@ def apply(q, journal, action, part, as_of):
             table, field = "SC_Data.SupplyShipment", "estimatedTimeOfArrival"
         elif action.get("purchaseOrder") and action.get("line"):
             uid = action["purchaseOrder"]
-            rows = q("SELECT DISTINCT p.ID FROM SC_Data.PurchaseOrder p "
+            rows = q("SELECT DISTINCT l.ID FROM SC_Data.PurchaseOrder p "
                      "JOIN SC_Data.PurchaseOrderLine l ON l.purchaseOrderId = p.uid "
                      "WHERE p.uid = ? AND l.uid = ? AND p.supplierId = ? AND l.productId = ? "
                      "AND %EXACT(p.orderStatus) IN ('Open','PartialShip') "
                      "AND l.quantity > COALESCE((SELECT SUM(s.quantityShipped) FROM SC_Data.SupplyShipmentLine s "
                      "WHERE s.purchaseOrderLineId = l.uid),0)",
                      uid, action["line"], supplier, part)
-            table, field = "SC_Data.PurchaseOrder", "requestedDeliveryDate"
+            table, field = "SC_Data.PurchaseOrderLine", "requestedDeliveryDate"
         else:
             raise ValueError("The original SCO receipt is no longer available.")
         if len(rows) != 1:
             raise ValueError("The selected receipt is no longer open for that supplier and part.")
         rowid = str(rows[0][0])
-        old = dt(journal.values(table, rowid, (field,))[field])
-        if old and old.date() <= arrives.date():
-            raise ValueError("The new date would not bring the recorded receipt forward.")
+        previous = dt(action.get("previousLikely"))
+        if not previous or previous.date() <= arrives.date():
+            raise ValueError("The new date would not bring the forecast receipt forward.")
+        # An overdue receipt can have a stale ETA before today but a forecast after it.
+        # The named date replaces the stale estimate, not the actual arrival.
+        if arrives.date() == now.date():
+            target = now.strftime("%Y-%m-%d %H:%M:%S")
         journal.update(table, rowid, {field: target})
         return {"summary": f"Updated SCO receipt {uid} to {day(arrives)}. Supplier not contacted.",
                 "arrival": day(arrives), "supplierOrder": uid}

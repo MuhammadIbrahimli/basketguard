@@ -276,8 +276,24 @@ code2, m = call(A + "/monday")
 restored_states = Counter(e["state"] for e in m["expiringLots"])
 check("undo restores previous lot states", code == 200 and code2 == 200 and not restored_states["pulled"] and not restored_states["sent to local sales"], restored_states)
 shortage = by["shortage"]
-buy = next((o for o in shortage["analysis"]["options"] if o["name"].startswith("Buy ")), {})
-check("SCO offers an unsent purchase for the short part", bool(buy), shortage["analysis"])
+expedite = next((o for o in shortage["analysis"]["options"] if o["name"].startswith("Plan a faster")), {})
+check("SCO offers to bring an existing receipt forward", bool(expedite), shortage["analysis"])
+if expedite:
+    query = A + f"/shortages/whatif?part={short['part']}&units=20"
+    _, before_supply = call(query)
+    code, rec = pick(shortage, expedite["number"], "Bring this receipt forward for holiday orders")
+    changes = rec.get("changes", [])
+    check("expedite writes exactly one native forecast date, no purchase",
+          code == 202 and len(changes) == 1 and changes[0]["field"] in ("estimatedTimeOfArrival", "requestedDeliveryDate"), (code, changes))
+    _, after_supply = call(query)
+    check("what-if uses the new native baseline receipt", before_supply.get("baselineInbound") != after_supply.get("baselineInbound") and bool(after_supply.get("baselineInbound")), after_supply.get("baselineInbound"))
+    status, restored = undo(shortage)
+    _, restored_supply = call(query)
+    check("undo restores the exact earlier forecast date", status == 200 and restored.get("undone") and restored_supply.get("baselineInbound") == before_supply.get("baselineInbound"), (status, restored))
+    if restored.get("reopenedIssue"):
+        shortage = find_ready(restored["reopenedIssue"])
+buy = next((o for o in shortage.get("analysis", {}).get("options", []) if o["name"].startswith("Buy ")), {})
+check("SCO offers an unsent purchase for the short part", bool(buy), shortage.get("analysis"))
 if buy:
     code, rec = pick(shortage, buy["number"], "Test the internal purchase plan")
     changes = rec.get("changes", [])

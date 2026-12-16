@@ -156,7 +156,7 @@ def _ledger(q, now, horizon, window_days, as_of):
         inbound[item].append((likely, float(qty), {"type": "in transit", "supplierId": sup, "shipment": sid, "purchaseOrderLine": poline,
                                                    "eta": day(e), "likely": day(likely)}))
     for po, sup, req, line, item, qty in q(
-            "SELECT p.uid, p.supplierId, p.requestedDeliveryDate, l.uid, l.productId, l.quantity "
+            "SELECT p.uid, p.supplierId, COALESCE(l.requestedDeliveryDate,p.requestedDeliveryDate), l.uid, l.productId, l.quantity "
             "FROM SC_Data.PurchaseOrderLine l JOIN SC_Data.PurchaseOrder p ON p.uid = l.purchaseOrderId "
             "WHERE %EXACT(p.orderStatus) IN ('Open','PartialShip')"):
         left = float(qty) - shipped_po_line.get(line, 0)
@@ -410,5 +410,7 @@ def whatif(q, as_of, part, units, arrives, horizon_days=14, window_days=21):
     if others:
         text += " Some also wait for %s." % ", ".join(others)
     return {"asOf": as_of, "part": part, "name": name, "delivery": {"units": units, "arrives": day(arrive)},
+            "baselineInbound": [{"arrives": day(when), "units": units, **src}
+                                for when, units, src in L["inbound"].get(part, []) if when <= horizon][:30],
             "before": b, "after": a, "ordersFreed": len(freed), "valueFreed": money(sum(r["value"] for r in freed)),
             "summary": text, "orders": rows[:60]}

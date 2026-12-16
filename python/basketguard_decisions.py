@@ -91,20 +91,22 @@ def shortage_case(brief, costs, lead_days):
     best = s.get("bestSupplier")
     cost_extra = short * costs.get(s["part"], 0)
     opts = []
-    if inbound and dt(inbound["likely"]) > now + timedelta(days=1):
-        covers = inbound["qty"] >= short
-        days = max(0, (dt(inbound["likely"]) - now).days)
-        what = "shipment already on the way" if inbound["type"] == "in transit" else "open purchase order"
-        arrives = day(now + timedelta(days=1))
-        opts.append(option(1, "Plan a faster arrival from %s" % inbound["supplier"],
+    expedited = next((r for r in s["inboundSoon"] if dt(r["likely"]).date() > now.date()), None)
+    if expedited:
+        e = expedited
+        covers = e["qty"] >= short
+        hours = max(0, (dt(e["likely"]) - now).total_seconds() / 3600)
+        what = "shipment already on the way" if e["type"] == "in transit" else "open purchase order"
+        arrives = day(now)
+        opts.append(option(1, "Plan a faster arrival from %s" % e["supplier"],
                            "%s's %s units are expected %s. Move the planning date to %s on the %s. "
-                           "This updates SCO only. Ask the supplier to confirm separately."
-                           % (inbound["supplier"], format(int(inbound["qty"]), ","), spoken(inbound["likely"], now),
+                           "Models $0 extra cost. This updates SCO only; ask the supplier to confirm separately."
+                           % (e["supplier"], format(int(e["qty"]), ","), spoken(e["likely"], now),
                               spoken(arrives, now), what),
-                           0 if covers else value, days, {"type": "expedite", "supplier": inbound["supplier"],
-                           "supplierId": inbound["supplierId"], "shipment": inbound.get("shipment"),
-                           "purchaseOrder": inbound.get("purchaseOrder"), "line": inbound.get("purchaseOrderLine"),
-                           "arrives": arrives}, recommended=covers))
+                           0 if covers else value, hours, {"type": "expedite", "supplier": e["supplier"],
+                           "supplierId": e["supplierId"], "shipment": e.get("shipment"),
+                           "purchaseOrder": e.get("purchaseOrder"), "line": e.get("purchaseOrderLine"),
+                           "arrives": arrives, "previousLikely": e["likely"]}, recommended=covers))
     if best:
         opts.append(option(len(opts) + 1, "Buy %s extra from %s" % (count(short, "unit"), best["supplier"]),
                            "%s has the best on-time record (%s%%). %s at what CrunchCo usually pays; the usual lead time is %s."

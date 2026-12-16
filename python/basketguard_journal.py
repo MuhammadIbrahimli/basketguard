@@ -18,7 +18,7 @@ EDIT = {
     "BasketGuard_Data.ZoneSlot": ("shareOfStock",),
     "BasketGuard_Data.Zone": ("freeCapacityUnits",),
     "SC_Data.ProductInventory": ("status",),
-    "SC_Data.PurchaseOrder": ("requestedDeliveryDate",),
+    "SC_Data.PurchaseOrderLine": ("requestedDeliveryDate",),
     "SC_Data.SupplyShipment": ("estimatedTimeOfArrival",),
 }
 CREATE = {
@@ -83,8 +83,10 @@ class Journal:
         return rowid
 
     def _write(self, table, rowid, fields):
-        assigns = ",".join(col + " = ?" for col in fields)
-        self.run(f"UPDATE {table} SET {assigns} WHERE ID = ?", *fields.values(), rowid)
+        # Embedded Python binds None as an empty string, not SQL NULL.
+        assigns = ",".join(col + (" = NULL" if value is None else " = ?") for col, value in fields.items())
+        args = [value for value in fields.values() if value is not None]
+        self.run(f"UPDATE {table} SET {assigns} WHERE ID = ?", *args, rowid)
 
     def undo(self, entries):
         for entry in reversed(entries):
