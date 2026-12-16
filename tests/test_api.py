@@ -290,10 +290,14 @@ if os.environ.get("CI") == "true" and r.get("reopenedIssue"):
             setup = [
                 f'set uid="{uid}"',
                 'set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT ID FROM SC_Data.Issue WHERE uid=?",uid)',
-                'set sc=0 if rs.%Next() set i=##class(SC.Data.Issue).%OpenId(rs.ID),a=##class(BasketGuard.Decisions).LatestAnalysis(i),task=##class(EnsLib.Workflow.TaskResponse).%OpenId(a.workflowId) if $isobject(task) set sc=1',
-                'if sc do task.%FormValues.SetAt("Leave these lots in place for this fixture","Reason")',
-                f'if sc set sc=task.CompleteTask("{option}")',
-                'write !,"INBOX COMPLETE:",sc,!',
+                'set actor="_SYSTEM",sc=0 if rs.%Next() set i=##class(SC.Data.Issue).%OpenId(rs.ID),a=##class(BasketGuard.Decisions).LatestAnalysis(i),task=##class(EnsLib.Workflow.TaskResponse).%OpenId(a.workflowId) if $isobject(task) set sc=1',
+                'set item="" if sc set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT TOP 1 ID FROM EnsLib_Workflow.Worklist WHERE Task=? AND UserName=?",task.%Id(),actor) if rs.%Next() set item=rs.ID',
+                'write !,"INBOX ITEM:",item,! if item="" set sc=0',
+                'if sc set sc=##class(EnsLib.Workflow.Engine).%TakeOwnershipForTask(item,actor,.msg)',
+                'write !,"INBOX CLAIM:",sc,!',
+                'if sc do task.%Reload() do task.%FormValues.SetAt("Leave these lots in place for this fixture","Reason") set sc=task.%Save()',
+                f'if sc set sc=##class(EnsLib.Workflow.Engine).%ProcessAction("{option}",item,actor,.msg)',
+                'write !,"INBOX COMPLETE:",sc,! if $data(msg) write "INBOX MESSAGE:",msg,!',
                 'halt',
             ]
             shell = subprocess.run(["docker", "compose", "exec", "-T", "sco", "iris", "session", "IRIS", "-U", "SC"],
@@ -306,7 +310,7 @@ if os.environ.get("CI") == "true" and r.get("reopenedIssue"):
                 if receipt:
                     break
                 time.sleep(2)
-            check("native Inbox records the planner and reason", receipt.get("path") == "workflow" and receipt.get("decidedBy") and
+            check("native Inbox records the planner and reason", receipt.get("path") == "workflow" and receipt.get("decidedBy", "").lower() == "_system" and
                   "Leave these lots" in receipt.get("why", ""), receipt)
 shortage = by["shortage"]
 expedite = next((o for o in shortage["analysis"]["options"] if o["name"].startswith("Plan a faster")), {})
