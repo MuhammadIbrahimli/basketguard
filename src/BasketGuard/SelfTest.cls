@@ -166,10 +166,15 @@ ClassMethod Decisions(Output detail As %String, arg = "") As %Boolean
 ClassMethod Closed(Output detail As %String, arg = "") As %Boolean
 {
     set n = 0, bad = ""
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT d.issueUid, i.status, i.resolutionUser, i.resolutionType, i.resolutionNote FROM BasketGuard_Data.Decision d LEFT JOIN SC_Data.Issue i ON i.uid = d.issueUid")
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT d.issueUid, d.path, d.decidedBy, d.why, i.status, i.resolutionUser, i.resolutionType, i.resolutionNote FROM BasketGuard_Data.Decision d LEFT JOIN SC_Data.Issue i ON i.uid = d.issueUid")
     while rs.%Next() {
-        set n = n + 1
-        set:(rs.status'="closed")||(rs.resolutionUser="")||(rs.resolutionType'="manual")||($extract(rs.resolutionNote, 1, 7)'="Option ") bad = bad_$listbuild(rs.issueUid)
+        set n = n + 1, audit = ""
+        if rs.status '= "closed" set audit = audit_" status="_rs.status
+        if (rs.resolutionUser = "") || (rs.resolutionUser '= rs.decidedBy) set audit = audit_" planner="_rs.resolutionUser
+        if (rs.resolutionType '= "manual") && ((rs.path '= "workflow") || (rs.resolutionType '= "bpl")) set audit = audit_" type="_rs.resolutionType
+        if rs.resolutionNote = "" set audit = audit_" note missing"
+        if (rs.why '= "") && (rs.resolutionNote '[ rs.why) set audit = audit_" reason missing from SCO"
+        if audit '= "" set bad = bad_$listbuild(rs.issueUid_" ("_$zstrip(audit, "<W")_")")
     }
     set detail = $select(bad '= "": "Not closed properly: "_$listtostring(bad, ", "), n = 0: "No decisions yet", 1: n_" decisions, all closed in SCO with who and why")
     quit bad = ""
