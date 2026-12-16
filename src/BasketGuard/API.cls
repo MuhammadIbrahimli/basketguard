@@ -20,6 +20,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/monday" Method="GET" Call="Monday"/>
   <Route Url="/humidity" Method="GET" Call="Humidity"/>
   <Route Url="/humidity/poll" Method="POST" Call="HumidityPoll"/>
+  <Route Url="/zones/accuracy" Method="GET" Call="ZoneAccuracy"/>
   <Route Url="/zones" Method="GET" Call="ZonePlan"/>
   <Route Url="/shortages/whatif" Method="GET" Call="ShortageWhatIf"/>
   <Route Url="/kpi/:name" Method="GET" Call="KpiValue"/>
@@ -84,6 +85,13 @@ ClassMethod NextLot(item As %String) As %Status
         set %response.Status = "404 Not Found", r.message = "No stock of "_item_" in the warehouse."
     }
     write r.%ToJSON()
+    quit $$$OK
+}
+
+/// GET /zones/accuracy — synthetic loggers held out for 48 hours: error and per-limit outcomes.
+ClassMethod ZoneAccuracy() As %Status
+{
+    write ##class(BasketGuard.Zones).AccuracyJSON()
     quit $$$OK
 }
 

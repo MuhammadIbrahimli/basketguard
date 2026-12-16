@@ -46,7 +46,38 @@ def write_page(saved):
         f.write(html)
 
 
+def accuracy_from_bundled_loggers():
+    import csv
+    sys.path.insert(0, os.path.join(ROOT, "python"))
+    from basketguard_humidity_accuracy import backtest
+
+    def read(path):
+        with open(os.path.join(ROOT, "data", path), newline="", encoding="utf-8-sig") as f:
+            return list(csv.DictReader(f))
+
+    location = "LOC-WARE-001"
+    zones = sorted((r["ZoneId"], r["Name"]) for r in read("own/zones.csv") if r["LocationId"] == location)
+    zone_ids = {z[0] for z in zones}
+    readings = [(r["ZoneId"], r["ReadingTime"], r["OutdoorRH"], r["IndoorRH"])
+                for r in read("own/zoneReadings.csv") if r["ZoneId"] in zone_ids]
+    limits = {r["Family"]: r["MaxIndoorRH"] for r in read("own/humidityLimits.csv")}
+    stocked = {r["ProductId"] for r in read("productInventory.csv")
+               if r["LocationId"] == location and float(r["Quantity"] or 0) > 0}
+    products = {r["ID"]: r["Family"] for r in read("products.csv")}
+    thresholds = []
+    for row in read("own/zoneSlotting.csv"):
+        part, zone = row["ProductId"], row["ZoneId"]
+        family = products.get(part)
+        if zone in zone_ids and part in stocked and family in limits and float(row["ShareOfStock"]) > 0:
+            thresholds.append((zone, limits[family], family))
+    return backtest(zones, readings, thresholds)
+
+
 def main():
+    if "--accuracy-only" in sys.argv:
+        save("/zones/accuracy", accuracy_from_bundled_loggers())
+        print("saved bundled synthetic logger backtest; other snapshot data unchanged")
+        return
     if "--page-only" in sys.argv:
         with open(os.path.join(OUT, "index.html"), encoding="utf-8") as f:
             saved = re.search(r'window\.BG_STATIC = \{"savedAt": "([^"]*)"\}', f.read()).group(1)
@@ -55,7 +86,7 @@ def main():
         return
     shutil.rmtree(os.path.join(OUT, "data"), ignore_errors=True)
     os.makedirs(os.path.join(OUT, "data"))
-    paths = ["/asof", "/items", "/monday", "/humidity", "/revenue", "/zones", "/decisions", "/selftest"] + ["/kpi/" + k for k in KPIS] + ["/kpi/BG_SupplierOnTime?expandDimension=supplier"]
+    paths = ["/asof", "/items", "/monday", "/humidity", "/revenue", "/zones", "/zones/accuracy", "/decisions", "/selftest"] + ["/kpi/" + k for k in KPIS] + ["/kpi/BG_SupplierOnTime?expandDimension=supplier"]
     for p in paths:
         save(p, get(p))
     items = get("/items")

@@ -51,6 +51,7 @@ In the read-only snapshot the buttons that change data are switched off; the liv
 - Undo a recent decision and get a new SCO issue linked to the original.
 - Update an inbound arrival or create an unsent purchase order for the missing part.
 - Reset the demo to restore its original data, including supplier orders.
+- Check zone forecast errors and limit warnings on the last 48 hours of synthetic logger readings.
 
 ## What Sam sees on Monday morning
 
@@ -89,6 +90,8 @@ The five KPIs are ordinary SCO Business KPIs, so they also appear in SCO's own K
 The contest data has one humidity number for the whole warehouse, but the dock bays get damp long before a dehumidified mezzanine does. BasketGuard ships its own dataset in [`data/own/`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/data/own/README.md): four storage zones, where each part is slotted, the humidity limit of each product family, and two weeks of hourly indoor readings from a logger in each zone next to a rooftop logger outside (1,344 rows, synthetic, made by `scripts/make_zone_dataset.py` from a fixed seed).
 
 `BasketGuard.Zones` (Embedded Python) fits a least-squares line per zone, *indoor = base + gain × outdoor*, so it learns that Dock A follows 73% of every change outside air while Mezzanine C follows 20% (R² 0.76–0.92). It applies each line to the forecast peak, joins SCO's `ProductInventory` and `Product` tables, and lists the stock that can still ship and will sit above its limit, with a move to the driest zone that has room. Expired and soon-expiring lots are left out, because the plan already sends them to local sales or donation. The humidity Issue in SCO carries the move as `zonePlan`, and `GET /zones?outdoorPeak=95` answers "what if it gets worse".
+
+The accuracy check fits each zone using only readings before its final 48 hours, then scores those held-out readings. It reports average and worst errors in RH percentage points and hits, misses, false alarms and correctly below-limit readings. BasketGuard flags lower confidence when average error reaches 5 points, the worst miss reaches 10 points, or a move's dry destination is too close to the limit. These synthetic loggers test the method, not a real site or a confidence interval.
 
 ## Interactive API docs (Community Idea DPI-I-767)
 
@@ -190,6 +193,7 @@ All routes are under `/api/basketguard` and use IRIS password authentication. An
 | `GET /kpi/{name}` | value of a `BG_` KPI from SCO (`?expandDimension=`) |
 | `GET /revenue` · `GET /items` | revenue by basket · items for the lot finder |
 | `GET /zones` | zone-by-zone humidity plan and moves (`?outdoorPeak=` for what-if) |
+| `GET /zones/accuracy` | held-out logger errors and above/below-limit checks per zone |
 | `GET /shortages/whatif` | what if more of a short part arrives: which store orders can ship, and when (`?part=PART001&units=50&arrives=2026-12-16`) |
 | `GET /decisions` | open SCO issues, priced options, workflow status, and decisions made in the last 24 hours |
 | `POST /decisions/{issue}` | select an SCO option (`{"option":1,"why":"..."}`); an asynchronous workflow submission returns 202 |

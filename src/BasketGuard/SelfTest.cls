@@ -15,6 +15,7 @@ ClassMethod Run(auth As %String = "") As %DynamicObject
     do ..Add(out, "Task 3", "A damp forecast has an open SCO Issue, or Sam has just decided on it", "HumidityIssue")
     do ..Add(out, "Task 4", "The Monday plan builds, and its late-order count matches the SCO KPI", "Monday", auth)
     do ..Add(out, "Zones", "Every zone move goes to a zone that stays dry enough and has room", "Zones")
+    do ..Add(out, "Zones", "Held-out logger readings measure forecast errors and limit checks", "ZoneAccuracy")
     do ..Add(out, "Decisions", "Each problem to decide is an open SCO Issue that SCO's issue analysis fills with options", "Decisions")
     do ..Add(out, "Decisions", "Every decision Sam made closed its SCO Issue, with who decided and why", "Closed")
     do ..Add(out, "Decisions", "Undo records link the closed original to a replacement SCO issue", "UndoLinks")
@@ -161,6 +162,24 @@ ClassMethod Decisions(Output detail As %String, arg = "") As %Boolean
     }
     set detail = $select(bad '= "": "Problem with "_$listtostring(bad, ", "), 1: s.open.%Size()_" open, "_ready_" with SCO's options ready, "_s.pending_" being analysed by SCO")
     quit bad = ""
+}
+
+ClassMethod ZoneAccuracy(Output detail As %String, arg = "") As %Boolean
+{
+    set report = ##class(BasketGuard.Zones).Accuracy(), zoneCount = 0, checks = 0, correct = 0, samples = 0, ok = 1
+    set zi = report.zones.%GetIterator()
+    while zi.%GetNext(, .z) {
+        set zoneCount = zoneCount + 1, samples = samples + z.testSamples
+        if (z.trainSamples < 24) || (z.testSamples < 1) || (z.worstMissRH < z.maeRH) set ok = 0
+        set li = z.limits.%GetIterator()
+        while li.%GetNext(, .lim) {
+            set checks = checks + lim.checks, correct = correct + lim.correct
+            if (lim.hits + lim.misses + lim.falseAlarms + lim.correctBelow) '= z.testSamples set ok = 0
+            if (lim.hits + lim.correctBelow) '= lim.correct set ok = 0
+        }
+    }
+    set detail = zoneCount_" zones, "_samples_" held-out logger readings, "_correct_" of "_checks_" limit checks correct"
+    quit ok && (zoneCount > 0) && (checks > 0) && (samples = report.testSamples) && (checks = report.limitChecks) && (correct = report.correctLimitChecks)
 }
 
 ClassMethod Closed(Output detail As %String, arg = "") As %Boolean

@@ -126,7 +126,7 @@ check("what-if: dry air means nothing to move", code == 200 and not dry["moves"]
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented, including undo", len(ops) == 23 and ("post", "/decisions/{uid}/undo") in ops and ("get", "/bi/supplier-shipments") in ops and ("get", "/shortages/whatif") in ops, len(ops))
+check("every UrlMap route is documented, including undo", len(ops) == 24 and ("get", "/zones/accuracy") in ops and ("post", "/decisions/{uid}/undo") in ops and ("get", "/bi/supplier-shipments") in ops and ("get", "/shortages/whatif") in ops, len(ops))
 check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
 check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
 check("operation ids are unique", len({o["operationId"] for ms in spec["paths"].values() for o in ms.values()}) == len(ops), "")
@@ -176,6 +176,20 @@ for q, want in (("", 400), ("part=NO-SUCH-PART&units=5", 404), (f"part={short['p
     code, r = call(A + "/shortages/whatif?" + q)
     check(f"what-if ?{q or '(nothing)'} gives {want}", code == want and "error" in r, (code, r))
 
+code, accuracy = call(A + "/zones/accuracy")
+zones = accuracy.get("zones", []) if isinstance(accuracy, dict) else []
+check("zone accuracy reports four held-out synthetic logger series and average RH error",
+      code == 200 and len(zones) == 4 and accuracy.get("windowHours") == 48 and
+      accuracy.get("testSamples") == 192 and 0 < accuracy.get("maeRH", 0) < 10 and
+      all(z["trainSamples"] == 288 and z["testSamples"] == 48 and 0 <= z["maeRH"] <= z["worstMissRH"] for z in zones),
+      accuracy.get("summary") if isinstance(accuracy, dict) else accuracy)
+checks = [l for z in zones for l in z["limits"]]
+check("zone limit hits, misses, false alarms and correct-below counts add up",
+      bool(checks) and sum(l["checks"] for l in checks) == accuracy["limitChecks"] and
+      sum(l["correct"] for l in checks) == accuracy["correctLimitChecks"] and
+      all(l["hits"] + l["misses"] + l["falseAlarms"] + l["correctBelow"] == l["checks"] == 48 and
+          l["hits"] + l["correctBelow"] == l["correct"] for l in checks), len(checks))
+
 # Sam's decisions: each problem is an SCO Issue, SCO's issue analysis fills in the options,
 # a pick carries the option out and closes the issue in SCO.
 import time
@@ -203,6 +217,7 @@ for c in d["open"]:
     check(f"{c['kind']}: 2-3 options in dollars, one recommended, cheaper than doing nothing",
           2 <= len(opts) <= 3 and len(rec) == 1 and rec[0]["costImpact"] < opts[-1]["costImpact"] and all("$" in o["description"] for o in opts), opts)
 zone = by["zone"]
+check("the zone SCO analysis reports held-out logger error", "last 48h" in zone["analysis"].get("impact", "") and "MAE" in zone["analysis"].get("impact", ""), zone["analysis"].get("impact"))
 code, r = call(A + "/decisions/" + zone["uid"], "POST", {})
 check("a decision without an option is refused with 400", code == 400 and "error" in r, (code, r))
 code, r = call(A + "/decisions/" + zone["uid"], "POST", {"option": "9"})

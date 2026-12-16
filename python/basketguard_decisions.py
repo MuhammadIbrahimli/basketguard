@@ -68,13 +68,16 @@ def zone_case(plan):
                        % (peak, usd(total), _names(moves + plan["unmoved"], "fromZoneName"),
                           "; ".join(sorted({m["whatGoesWrong"].lower() for m in moves + plan["unmoved"]}))[:300]),
                        total, 0, {"moves": "none"}))
+    rated = [f"{z['zoneId']} {z['maeRH']:.1f} pp MAE" + (" (low confidence)" if z["confidence"] == "low" else "")
+             for z in plan.get("accuracy", {}).get("zones", []) if z.get("maeRH") is not None]
+    held_out = " Synthetic logger test (last 48h): " + "; ".join(rated) + "." if rated else " No held-out logger result."
     return {"kind": "zone", "category": "Humidity", "objectType": "Location", "objectId": plan["location"],
             "title": "Damp air at %.0f%% outside: %s of stock above its limit" % (peak, usd(total)),
             "atStake": money(total),
             "root": "Outside humidity peaks at %.0f%% (%s). Each zone follows outside air by its own learned line, so %s go above the limit for the items stored there."
                     % (peak, {"open-meteo": "Open-Meteo forecast", "sample-file": "bundled sample forecast"}.get(plan["forecast"].get("source"), "forecast"), _names(moves + plan["unmoved"], "fromZoneName")),
             "impact": "%s across %s would go %s." % (usd(total), count(len(moves) + len(plan["unmoved"]), "stock slot"),
-                                                     "soft, sticky or bloomed"),
+                                                     "soft, sticky or bloomed") + held_out,
             "recommendation": "Move %s to %s before the peak." % (count(units(moves), "unit"), _names(moves, "toZoneName")),
             "fingerprint": fingerprint(["zone", peak, [(m["productId"], m["fromZone"], m["toZone"], m["unitsToMove"]) for m in moves]]),
             "options": opts}
