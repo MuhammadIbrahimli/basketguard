@@ -155,16 +155,19 @@ def _ledger(q, now, horizon, window_days, as_of):
         likely = max(e, now + timedelta(days=slip if e < now else 0))
         inbound[item].append((likely, float(qty), {"type": "in transit", "supplierId": sup, "shipment": sid, "purchaseOrderLine": poline,
                                                    "eta": day(e), "likely": day(likely)}))
-    for po, sup, req, line, item, qty in q(
-            "SELECT p.uid, p.supplierId, COALESCE(l.requestedDeliveryDate,p.requestedDeliveryDate), l.uid, l.productId, l.quantity "
+    for po, sup, req, line, item, qty, line_req in q(
+            "SELECT p.uid, p.supplierId, p.requestedDeliveryDate, l.uid, l.productId, l.quantity, l.requestedDeliveryDate "
             "FROM SC_Data.PurchaseOrderLine l JOIN SC_Data.PurchaseOrder p ON p.uid = l.purchaseOrderId "
             "WHERE %EXACT(p.orderStatus) IN ('Open','PartialShip')"):
         left = float(qty) - shipped_po_line.get(line, 0)
         if left <= 0:
             continue
         slip = sup_by_id.get(sup, {}).get("expectedSlipDays", 0)
-        promised = dt(req) or horizon
-        likely = max(promised + timedelta(days=round(slip)), now)
+        # A line date is a specific planning override. An unsent BasketGuard
+        # order also carries a planning date, not a supplier promise.
+        promised = dt(line_req) or dt(req) or horizon
+        exact_plan = bool(line_req) or po.startswith("BG-PO-")
+        likely = max(promised + timedelta(days=0 if exact_plan else round(slip)), now)
         inbound[item].append((likely, left, {"type": "open PO", "supplierId": sup, "purchaseOrder": po, "purchaseOrderLine": line,
                                              "promised": day(promised), "likely": day(likely)}))
     for v in inbound.values():

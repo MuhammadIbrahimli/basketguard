@@ -161,7 +161,12 @@ ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObj
         set issue.status = "open"
     }
     // A new forecast refreshes the open issue, so its text always matches the latest peak.
-    set issue.triggerObjectId = $select(source '= "": source, 1: "weather")
+    set reopened = ""
+    if issue.triggerObjectId = "BasketGuard.Undo" {
+        try { set reopened = {}.%FromJSON(issue.issueData).reopenedFrom } catch { }
+    } else {
+        set issue.triggerObjectId = $select(source '= "": source, 1: "weather")
+    }
     // SCO's issue analysis runs BasketGuard's decision process, which offers Sam the options.
     set issue.processName = ##class(BasketGuard.Decisions).#PROCESS
     set issue.description = $extract("Humidity "_(+rh)_"% forecast at the warehouse, "_$extract(at, 6, 16)_" UTC. Protect cookies.", 1, 128)
@@ -170,6 +175,7 @@ ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObj
     set issue.urgency = $select(hours < 12: 1, hours < 24: 2, 1: 3)
     set data = {"peakHumidity": (+rh), "peakAt": (at), "threshold": (thr), "softGoodsUnits": (..SoftGoodsUnits()),
         "advice": "Move cookies and gingerbread away from dock doors, close bay doors, run dehumidifiers."}
+    if reopened '= "" do data.%Set("reopenedFrom", reopened)
     set note = ##class(BasketGuard.Zones).IssueNote()
     set:note'="" data.zonePlan = note
     set issue.issueData = $extract(data.%ToJSON(), 1, 512)

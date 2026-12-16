@@ -36,10 +36,14 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 <code name='Link the Inbox task to this SCO analysis' xpos='300' ypos='600'>
 <![CDATA[ $$$ThrowOnError(##class(BasketGuard.Workflow).LinkTask(context, request.issueId, request.issueAnalysisId)) ]]>
 </code>
-<sync name='Wait for the planner'  calls='PlannerInbox' type='all' xpos='300' ypos='650'/>
+<if name='Task linked' condition='$length(context.analysis.workflowId) &gt; 0' xpos='300' ypos='625'>
+<true>
+<sync name='Wait for the planner' calls='PlannerInbox' type='all' xpos='300' ypos='650'/>
 <code name='Record the choice' xpos='300' ypos='750'>
 <![CDATA[ $$$ThrowOnError(##class(BasketGuard.Decisions).FinalizeWorkflow(request.issueId, request.issueAnalysisId, context.choice, context.actor, context.reason)) ]]>
 </code>
+</true>
+</if>
 </true>
 </if>
 </sequence>

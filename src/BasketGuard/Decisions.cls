@@ -339,7 +339,7 @@ ClassMethod FinalizeWorkflow(uid As %String, aid As %Integer, choice As %String,
         set actor = $listget(submitted, 3), why = $listget(submitted, 4)
         for i = 1:1:30 {
             &sql(SELECT status INTO :issueState FROM SC_Data.Issue WHERE uid = :uid)
-            quit:issueState = "workflow action triggered"
+            if issueState = "workflow action triggered" quit
             hang .2
         }
         if issueState '= "workflow action triggered" quit $$$ERROR($$$GeneralError, "SCO did not confirm the submitted workflow transition.")

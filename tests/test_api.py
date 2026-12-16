@@ -212,7 +212,7 @@ check("an unknown issue gives 404", code == 404, (code, r))
 def pick(issue, option, why):
     code, result = call(A + "/decisions/" + issue["uid"], "POST", {"option": option, "why": why})
     if code == 202:
-        for _ in range(40):
+        for _ in range(18):
             time.sleep(2)
             _, state = call(A + "/decisions")
             receipt = next((x for x in state.get("done", []) if x["issue"] == issue["uid"]), None)
@@ -229,7 +229,7 @@ def find_ready(uid):
     for _ in range(45):
         _, st = call(A + "/decisions")
         result = next((x for x in st["open"] if x["uid"] == uid), {})
-        if result.get("analysis", {}).get("status") == "ready":
+        if result.get("analysis", {}).get("status") == "ready" and result.get("workflow", {}).get("status") == "waiting":
             return result
         time.sleep(3)
     return result
@@ -275,18 +275,53 @@ code, r = undo(exp)
 code2, m = call(A + "/monday")
 restored_states = Counter(e["state"] for e in m["expiringLots"])
 check("undo restores previous lot states", code == 200 and code2 == 200 and not restored_states["pulled"] and not restored_states["sent to local sales"], restored_states)
+if os.environ.get("CI") == "true" and r.get("reopenedIssue"):
+    import subprocess
+    inbox = find_ready(r["reopenedIssue"])
+    uid = inbox.get("uid", "")
+    check("the restored expiry issue opens a native Inbox task", bool(re.fullmatch(r"[A-Za-z0-9-]+", uid)), inbox)
+    if re.fullmatch(r"[A-Za-z0-9-]+", uid):
+        option = inbox["analysis"]["options"][-1]["number"]
+        check("SCO supplied a numeric option for Inbox", str(option).isdigit(), option)
+        if str(option).isdigit():
+            setup = [
+                f'set uid="{uid}"',
+                'set rs=##class(%SQL.Statement).%ExecDirect(,"SELECT ID FROM SC_Data.Issue WHERE uid=?",uid)',
+                'set sc=0 if rs.%Next() set i=##class(SC.Data.Issue).%OpenId(rs.ID),a=##class(BasketGuard.Decisions).LatestAnalysis(i),task=##class(EnsLib.Workflow.TaskResponse).%OpenId(a.workflowId) if $isobject(task) set sc=1',
+                'if sc do task.%FormValues.SetAt("Leave these lots in place for this fixture","Reason")',
+                f'if sc set sc=task.CompleteTask("{option}")',
+                'write !,"INBOX COMPLETE:",sc,!',
+                'halt',
+            ]
+            shell = subprocess.run(["docker", "compose", "exec", "-T", "sco", "iris", "session", "IRIS", "-U", "SC"],
+                                   input="\n".join(setup) + "\n", text=True, capture_output=True, timeout=30)
+            check("Inbox completes the actual native task", shell.returncode == 0 and "INBOX COMPLETE:1" in shell.stdout, shell.stdout[-800:])
+            receipt = {}
+            for _ in range(15):
+                _, current = call(A + "/decisions")
+                receipt = next((x for x in current.get("done", []) if x["issue"] == uid), {})
+                if receipt:
+                    break
+                time.sleep(2)
+            check("native Inbox records the planner and reason", receipt.get("path") == "workflow" and receipt.get("decidedBy") and
+                  "Leave these lots" in receipt.get("why", ""), receipt)
 shortage = by["shortage"]
 expedite = next((o for o in shortage["analysis"]["options"] if o["name"].startswith("Plan a faster")), {})
 check("SCO offers to bring an existing receipt forward", bool(expedite), shortage["analysis"])
+query = A + f"/shortages/whatif?part={short['part']}&units=20"
 if expedite:
-    query = A + f"/shortages/whatif?part={short['part']}&units=20"
     _, before_supply = call(query)
     code, rec = pick(shortage, expedite["number"], "Bring this receipt forward for holiday orders")
     changes = rec.get("changes", [])
     check("expedite writes exactly one native forecast date, no purchase",
           code == 202 and len(changes) == 1 and changes[0]["field"] in ("estimatedTimeOfArrival", "requestedDeliveryDate"), (code, changes))
     _, after_supply = call(query)
-    check("what-if uses the new native baseline receipt", before_supply.get("baselineInbound") != after_supply.get("baselineInbound") and bool(after_supply.get("baselineInbound")), after_supply.get("baselineInbound"))
+    def key(row):
+        return row.get("shipment"), row.get("purchaseOrder"), row.get("purchaseOrderLine")
+    previous = {key(row): row for row in before_supply.get("baselineInbound", [])}
+    improved = [row for row in after_supply.get("baselineInbound", []) if key(row) in previous and
+                row["units"] == previous[key(row)]["units"] and row["arrives"] < previous[key(row)]["arrives"]]
+    check("the same receipt and quantity now arrive earlier in what-if", len(improved) == 1, improved)
     status, restored = undo(shortage)
     _, restored_supply = call(query)
     check("undo restores the exact earlier forecast date", status == 200 and restored.get("undone") and restored_supply.get("baselineInbound") == before_supply.get("baselineInbound"), (status, restored))
@@ -302,9 +337,15 @@ if buy:
     if ids:
         status, po = call("/api/SC/scdata/v1/purchaseorders/" + ids[0])
         check("SCO itself reads the new open, unsent PO", status == 200 and po.get("orderStatus") == "Open", (status, po))
+        _, supply = call(query)
+        added = [row for row in supply.get("baselineInbound", []) if row.get("purchaseOrder") == ids[0]]
+        check("the new order contributes exactly its line quantity and date to what-if",
+              len(added) == 1 and added[0]["units"] == short["unitsShort"] and added[0]["arrives"] == po.get("requestedDeliveryDate", "")[:10], added)
         status, back = undo(shortage)
         missing, _ = call("/api/SC/scdata/v1/purchaseorders/" + ids[0])
-        check("undo removes the generated order", status == 200 and back.get("undone") and missing == 404, (status, missing, back))
+        _, supply = call(query)
+        check("undo removes the generated order and its inbound supply", status == 200 and back.get("undone") and
+              missing == 404 and not any(row.get("purchaseOrder") == ids[0] for row in supply.get("baselineInbound", [])), (status, missing, back))
 code, t = call(A + "/selftest")
 check("check everything passes", code == 200 and t.get("allPassed"), [c for c in t.get("checks", []) if not c["pass"]] if isinstance(t, dict) else t)
 code, r = call(A + "/demo/reset", "POST", {})

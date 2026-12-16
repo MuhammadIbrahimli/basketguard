@@ -11,6 +11,7 @@ set sc=$system.OBJ.LoadDir("/opt/basketguard/src","ck-d",.err,1) write !,"COMPIL
 set sc=##class(BasketGuard.Installer).Setup("/opt/basketguard") write !,"SETUP:",sc,! if 'sc do $system.Status.DisplayError(sc)
 halt
 OS
+grep -q "COMPILE:1" /tmp/bg-build.log || { echo "BasketGuard compilation failed."; exit 1; }
 grep -q "SETUP:1" /tmp/bg-build.log
 # Setup above also creates the SCO Business KPIs.
 iris session IRIS -U SC <<'OS' | tee /tmp/bg-cloud.log
