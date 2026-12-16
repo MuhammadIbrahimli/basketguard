@@ -40,7 +40,7 @@ ClassMethod Level(rh As %Numeric) As %String
 
 /// Poll the weather source, store readings, rebuild the cube, raise an issue if needed.
 /// source: "" or "open-meteo" (live, falls back to the sample if unreachable), or "file" (bundled sample).
-ClassMethod Poll(source As %String = "") As %DynamicObject
+ClassMethod Poll(source As %String = "", changedBy As %String = "") As %DynamicObject
 {
     set out = {"location": (..#LOCATION), "threshold": (..Threshold())}
     set loc = ..#LOCATION
@@ -55,8 +55,12 @@ ClassMethod Poll(source As %String = "") As %DynamicObject
         set sc = ..ReadSample(.json), used = "sample-file"
         if $$$ISERR(sc) quit {"error": ($system.Status.GetErrorText(sc))}
     }
-    set out.source = used
-    set n = 0
+    set out.source = used, shared = ##class(BasketGuard.Demo).Enabled(), n = 0
+    // The network fetch is outside the lock. Writes are serialized with Reset.
+    if shared {
+        lock +^BasketGuard("decisions"):10
+        else  quit {"error": "A demo change is in progress. Try again in a moment."}
+    }
     try {
         set data = {}.%FromJSON(json)
         set times = data.hourly.time, rhs = data.hourly."relative_humidity_2m", temps = data.hourly."temperature_2m"
@@ -65,13 +69,16 @@ ClassMethod Poll(source As %String = "") As %DynamicObject
             set sc = ##class(BasketGuard.Data.HumidityReading).Upsert(loc, t, rhs.%Get(i), $select($isobject(temps): temps.%Get(i), 1: ""), used)
             set:$$$ISOK(sc) n = n + 1
         }
+        do ##class(%DeepSee.Utils).%BuildCube("BGHumidity", 0, 0)
+        set eval = ..Evaluate(used)
+        set out.peak = eval.peak, out.issue = eval.issue, out.action = eval.action
     } catch ex {
         set out.parseError = ex.DisplayString()
     }
     set out.readingsStored = n
-    do ##class(%DeepSee.Utils).%BuildCube("BGHumidity", 0, 0)
-    set eval = ..Evaluate(used)
-    set out.peak = eval.peak, out.issue = eval.issue, out.action = eval.action
+    // A human weather check counts; periodic forecasts and Reset's own refresh do not.
+    if (n > 0) && (changedBy '= "") do ##class(BasketGuard.Demo).Touch("weather", changedBy)
+    if shared { lock -^BasketGuard("decisions") }
     quit out
 }
 

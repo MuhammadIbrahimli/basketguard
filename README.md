@@ -107,7 +107,7 @@ Open [Who to call on Monday](https://github.com/MuhammadIbrahimli/basketguard/tr
 
 ## Live demo on InterSystems Developer Cloud
 
-https://basketguard.developer.iris-cloud.app/ runs the current `main` branch; every push redeploys it.
+https://basketguard.developer.iris-cloud.app/ runs the current `main` branch; every push redeploys it. The shared cloud demo resets on the next page load after 20 idle minutes, or sooner with **Start fresh**; local installs never reset automatically.
 
 The [`Dockerfile`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/Dockerfile) in the repo root builds one container from the SCO Community image with everything installed ([`cloud/build.sh`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/cloud/build.sh)); the SCO image's own web server answers on port 52773, so no web gateway is needed. In that image the dashboard opens without a login, so judges can decide, check and reset. Only the BasketGuard app is open: SCO's own APIs and the Management Portal keep their login with a new admin password (set it with the `BG_ADMIN_PASSWORD` variable; otherwise it is random). IRIS init method for Developer Cloud: `SC:##class(BasketGuard.Installer).CloudStart()` (fetches today's forecast and opens the issues).
 
@@ -195,6 +195,7 @@ All routes are under `/api/basketguard` and use IRIS password authentication. An
 | `GET /zones` | zone-by-zone humidity plan and moves (`?outdoorPeak=` for what-if) |
 | `GET /zones/accuracy` | held-out logger errors and above/below-limit checks per zone |
 | `GET /shortages/whatif` | what if more of a short part arrives: which store orders can ship, and when (`?part=PART001&units=50&arrives=2026-12-16`) |
+| `GET /demo/state` | read-only shared-demo idle window and last visitor change |
 | `GET /decisions` | open SCO issues, priced options, workflow status, and decisions made in the last 24 hours |
 | `POST /decisions/{issue}` | select an SCO option (`{"option":1,"why":"..."}`); an asynchronous workflow submission returns 202 |
 | `POST /decisions/{issue}/undo` | restore saved values, record who undid the decision, and open a linked SCO issue; optional `{"why":"..."}` |

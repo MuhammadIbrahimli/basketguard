@@ -31,6 +31,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/decisions" Method="GET" Call="DecisionsState"/>
   <Route Url="/decisions/:uid/undo" Method="POST" Call="UndoDecision"/>
   <Route Url="/decisions/:uid" Method="POST" Call="Decide"/>
+  <Route Url="/demo/state" Method="GET" Call="DemoState"/>
   <Route Url="/demo/reset" Method="POST" Call="DemoReset"/>
   <Route Url="/selftest" Method="GET" Call="SelfTest"/>
   <Route Url="/openapi.json" Method="GET" Call="OpenAPISpec"/>
@@ -147,7 +148,7 @@ ClassMethod HumidityPoll() As %Status
     set body = {}
     try { set:$isobject(%request.Content) body = {}.%FromJSON(%request.Content) } catch { }
     set source = $get(%request.Data("source", 1), body.source)
-    set r = ##class(BasketGuard.Weather.Monitor).Poll(source)
+    set r = ##class(BasketGuard.Weather.Monitor).Poll(source, $username)
     write r.%ToJSON()
     quit $$$OK
 }
@@ -207,8 +208,30 @@ ClassMethod SetAsOf() As %Status
     if '##class(BasketGuard.Util).IsDate(asOf, 1) {
         quit ..BadRequest("asOf must be a real date (YYYY-MM-DD) or ""today"", sent as JSON: {""asOf"":""2026-12-21""}. The as-of date was not changed.")
     }
-    set ^BasketGuard("asOf") = asOf
-    do ##class(BasketGuard.Installer).BuildCubes()
+    set shared = ##class(BasketGuard.Demo).Enabled(), problem = ""
+    if shared {
+        lock +^BasketGuard("decisions"):10
+        else  {
+            set %response.Status = "409 Conflict"
+            write {"error": "A demo change is in progress. Try again in a moment."}.%ToJSON()
+            quit $$$OK
+        }
+    }
+    try {
+        if $get(^BasketGuard("asOf")) '= asOf {
+            set ^BasketGuard("asOf") = asOf
+            do ##class(BasketGuard.Demo).Touch("date", $username)
+        }
+        do ##class(BasketGuard.Installer).BuildCubes()
+    } catch ex {
+        set problem = $system.Status.GetErrorText(ex.AsStatus())
+    }
+    if shared { lock -^BasketGuard("decisions") }
+    if problem '= "" {
+        set %response.Status = "500 Internal Server Error"
+        write {"error": (problem)}.%ToJSON()
+        quit $$$OK
+    }
     write {"asOf": (##class(BasketGuard.Util).AsOf())}.%ToJSON()
     quit $$$OK
 }
@@ -252,6 +275,13 @@ ClassMethod UndoDecision(uid As %String) As %Status
     quit $$$OK
 }
 
+/// GET /demo/state — shared-demo idle window and its most recent change; never resets.
+ClassMethod DemoState() As %Status
+{
+    write ##class(BasketGuard.Demo).Status().%ToJSON()
+    quit $$$OK
+}
+
 /// POST /demo/reset — put the demo back as installed: zones, lots and the as-of date; decisions are forgotten, closed SCO Issues stay as history.
 ClassMethod DemoReset() As %Status
 {
@@ -271,6 +301,10 @@ ClassMethod SelfTest() As %Status
 /// GET / — the BasketGuard dashboard (HTML).
 ClassMethod Dashboard() As %Status
 {
+    if ##class(BasketGuard.Demo).Enabled() {
+        do %response.SetHeader("Cache-Control", "no-store")
+        do ##class(BasketGuard.Demo).ResetIfIdle()
+    }
     quit ..ServeFile("/dashboard/index.html")
 }
 

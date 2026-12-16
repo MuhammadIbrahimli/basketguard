@@ -162,6 +162,10 @@
       <button class="ghost" id="pollWeather" title="Fetch the weather forecast now">Check weather now</button>
       <button class="ghost" id="selftest" title="Run every check a judge would make and show pass or fail">Check everything</button>
       <button class="ghost" id="resetDemo" title="Put the demo back as installed: stock, zones, date">Reset demo</button>
+      <div id="sharedDemo" class="muted" hidden>
+        <p id="sharedDemoText" role="status"></p>
+        <button type="button" class="ghost" id="freshDemo" hidden>Start fresh</button>
+      </div>
     </div>
   </section>
   <section class="checks" id="checks" hidden></section>
@@ -462,7 +466,7 @@ async function loadDecisions() {
       if (submittedDecisions.delete(rec.issue)) refresh = true;
     }
     if (refresh && !STATIC) {
-      await Promise.all([loadTiles(), loadMonday(), loadHumidity(), loadRevenue(), loadZones()]);
+      await Promise.all([loadTiles(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState()]);
       findLot();
     }
     clearTimeout(pollTimer);
@@ -492,7 +496,32 @@ async function selfTest() {
     d.checks.map(c => `<tr><td>${c.pass ? tag("good", "pass") : tag("bad", "fail")}</td><td>${esc(c.task)}</td><td>${esc(c.name)}</td><td class="muted">${esc(c.detail)}</td></tr>`).join("") +
     `</table><p class="muted">Ran on the server at ${esc(d.ranAt)} in ${esc(d.seconds)} s. API: GET ${esc(API)}/selftest</p>`;
 }
-async function loadAll() { await Promise.all([loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones()]); }
+function ageLabel(seconds) {
+  const min = Math.floor(Math.max(0, Number(seconds) || 0) / 60);
+  if (!min) return "just now";
+  if (min < 60) return min + " min ago";
+  const h = Math.floor(min / 60);
+  return h + (h === 1 ? " hour ago" : " hours ago");
+}
+async function loadDemoState() {
+  if (STATIC) return;
+  const box = $("sharedDemo"), fresh = $("freshDemo");
+  try {
+    const d = await get("/demo/state");
+    box.hidden = d.shared !== true;
+    fresh.hidden = !d.shared || !d.used;
+    if (box.hidden) return;
+    const minutes = Math.max(1, Math.ceil(d.idleSeconds / 60));
+    let msg = "Shared demo: it resets itself after " + minutes + " minutes without changes, on the next page load.";
+    if (d.used && d.lastChange) {
+      msg += " Last change: " + ageLabel(d.lastChange.secondsAgo) + " by " + d.lastChange.by + ". This warehouse has already been used.";
+    } else {
+      msg += " Last change: none since the last reset.";
+    }
+    $("sharedDemoText").textContent = msg;
+  } catch (_) { box.hidden = true; fresh.hidden = true; }
+}
+async function loadAll() { await Promise.all([loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState()]); }
 $("findLot").onclick = findLot;
 $("wiTry").onclick = whatIf;
 $("wiPart").onchange = () => { const o = document.querySelector("#wiPart option:checked"); if (o) $("wiUnits").value = o.dataset.units; };
@@ -512,22 +541,24 @@ $("applyAsof").onclick = () => run("applyAsof", async () => {
 $("pollWeather").onclick = () => run("pollWeather", async () => {
   $("humidity").textContent = "Checking the forecast…";
   await get("/humidity/poll", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
-  await Promise.all([loadHumidity(), loadTiles(), loadZones()]);
+  await Promise.all([loadHumidity(), loadTiles(), loadZones(), loadDemoState()]);
 }, why => $("humidity").innerHTML = `<p class="err">Weather check failed: ${esc(why)}</p>`);
 $("selftest").onclick = () => run("selftest", selfTest, why => $("checks").innerHTML = `<p class="err">Checks did not run: ${esc(why)}</p>`);
-$("resetDemo").onclick = () => run("resetDemo", async () => {
+const resetWarehouse = id => run(id, async () => {
   if (!confirm("Put the demo back as installed? Moved stock goes back, pulled lots return to the racks and the date resets.")) return;
   await get("/demo/reset", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
   const a = await get("/asof"); $("asof").value = a.asOf.slice(0, 10);
   await loadAll(); findLot();
 }, why => $("asofText").textContent = "Reset failed: " + why);
+$("resetDemo").onclick = () => resetWarehouse("resetDemo");
+$("freshDemo").onclick = () => resetWarehouse("freshDemo");
 if (location.hash === "#check") $("selftest").click();
 (async () => {
   if (STATIC) {
-    ["asof", "applyAsof", "pollWeather", "resetDemo"].forEach(id => $(id).disabled = true);
+    ["asof", "applyAsof", "pollWeather", "resetDemo", "freshDemo"].forEach(id => $(id).disabled = true);
     const b = document.createElement("div");
     b.className = "demo";
-    b.innerHTML = `<b>Online demo:</b> a read-only snapshot of a real BasketGuard run on SCO, saved ${esc(STATIC.savedAt || "")}. Every number came from the live API; the date and weather buttons need an installed copy (see the README).`;
+    b.innerHTML = `<b>Online demo:</b> a read-only snapshot of a real BasketGuard run on SCO, saved ${esc(STATIC.savedAt || "")}. The plan came from the live API; the logger backtest uses the bundled readings. Date and weather changes need an installed copy (see the README).`;
     const mast = document.querySelector(".mast");
     mast.parentNode.insertBefore(b, mast.nextSibling);
   }

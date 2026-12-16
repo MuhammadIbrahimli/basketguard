@@ -126,7 +126,7 @@ check("what-if: dry air means nothing to move", code == 200 and not dry["moves"]
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented, including undo", len(ops) == 24 and ("get", "/zones/accuracy") in ops and ("post", "/decisions/{uid}/undo") in ops and ("get", "/bi/supplier-shipments") in ops and ("get", "/shortages/whatif") in ops, len(ops))
+check("every UrlMap route is documented, including undo", len(ops) == 25 and ("get", "/demo/state") in ops and ("get", "/zones/accuracy") in ops and ("post", "/decisions/{uid}/undo") in ops and ("get", "/bi/supplier-shipments") in ops and ("get", "/shortages/whatif") in ops, len(ops))
 check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
 check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
 check("operation ids are unique", len({o["operationId"] for ms in spec["paths"].values() for o in ms.values()}) == len(ops), "")
@@ -376,6 +376,62 @@ code, z = call(A + "/zones?outdoorPeak=95")
 check("reset puts the stock back in the damp zones", z["moves"] and abs(z["valueAtRisk"] - fixed_before["valueAtRisk"]) < 1, (z.get("headline"), fixed_before.get("headline")))
 code, d = call(A + "/decisions")
 check("reset forgets the decisions", code == 200 and not d["done"], d.get("done"))
+
+code, local = call(A + "/demo/state")
+check("a local install does not advertise or enable automatic reset", code == 200 and local.get("shared") is False, local)
+
+# The shortened interval is private to a disposable CI container: no production endpoint can set it.
+from urllib.parse import urlparse
+if os.environ.get("CI") == "true" and urlparse(BASE).hostname in ("localhost", "127.0.0.1"):
+    import subprocess
+
+    def iris_demo(script):
+        shell = subprocess.run(["docker", "compose", "exec", "-T", "sco", "iris", "session", "IRIS", "-U", "SC"],
+                               input=script + '\nwrite !,"DEMO FIXTURE READY",!\nhalt\n', text=True,
+                               capture_output=True, timeout=30)
+        if shell.returncode or "DEMO FIXTURE READY" not in shell.stdout or "<" in shell.stdout:
+            raise AssertionError("Could not set demo test fixture: " + shell.stdout[-900:])
+
+    def set_day(value):
+        return call(A + "/asof", "PUT", {"asOf": value})
+
+    try:
+        # Even a stale timestamp must have no effect on a local page load.
+        check("fixture can set another planning date", set_day("2026-12-18")[0] == 200)
+        iris_demo('set ^BasketGuard("demoIdleSeconds")=10,^BasketGuard("demoChanged")=$listbuild(##class(BasketGuard.Demo).Now()-100,"demo visitor","date")')
+        page, _ = call(A + "/dashboard")
+        _, kept = call(A + "/asof")
+        check("local page load never resets even with expired demo metadata", page == 200 and kept["asOf"].startswith("2026-12-18"), kept)
+
+        iris_demo('set ^BasketGuard("demo")=1 kill ^BasketGuard("demoChanged"),^BasketGuard("demoResetAt")')
+        code, _ = call(A + "/humidity/poll?source=file", "POST", {})
+        _, wx = call(A + "/demo/state")
+        check("manual weather changes mark the shared demo", code == 200 and wx.get("lastChange", {}).get("kind") == "weather", wx)
+        check("a visitor can set a different demo date", set_day("2026-12-20")[0] == 200)
+        _, touched = call(A + "/demo/state")
+        check("shared demo remembers the kind, actor and shortened idle interval", touched.get("shared") and touched.get("used") and
+              touched.get("idleSeconds") == 10 and touched.get("lastChange", {}).get("kind") == "date" and
+              bool(touched.get("lastChange", {}).get("by")), touched)
+        before, _ = call(A + "/dashboard")
+        _, kept = call(A + "/asof")
+        check("an active shared demo page load does not reset", before == 200 and kept["asOf"].startswith("2026-12-20"), kept)
+        time.sleep(11.1)
+        _, overdue = call(A + "/demo/state")
+        _, still = call(A + "/asof")
+        check("API polling does not reset or extend the idle interval",
+              overdue.get("lastChange", {}).get("secondsAgo", -1) > 10 and still["asOf"].startswith("2026-12-20"), (overdue, still))
+        page, _ = call(A + "/dashboard")
+        _, fresh = call(A + "/demo/state")
+        _, restored = call(A + "/asof")
+        check("the next idle cloud page load resets to a clean baseline",
+              page == 200 and fresh.get("shared") and not fresh.get("used") and fresh.get("resetAt") and
+              restored["asOf"].startswith("2026-12-14"), (fresh, restored))
+        call(A + "/dashboard")
+        _, again = call(A + "/demo/state")
+        check("a second page load does not reset the fresh demo again", fresh.get("resetAt") == again.get("resetAt") and not again.get("used"), again)
+    finally:
+        iris_demo('kill ^BasketGuard("demo"),^BasketGuard("demoIdleSeconds"),^BasketGuard("demoChanged"),^BasketGuard("demoResetAt")')
+        call(A + "/demo/reset", "POST", {})
 
 # Leave the live forecast behind: the humidity checks above used the bundled sample feed,
 # and the dashboard should show today's weather after the tests, not made-up data.
