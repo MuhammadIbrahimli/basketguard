@@ -208,14 +208,15 @@ ClassMethod SetAsOf() As %Status
     if '##class(BasketGuard.Util).IsDate(asOf, 1) {
         quit ..BadRequest("asOf must be a real date (YYYY-MM-DD) or ""today"", sent as JSON: {""asOf"":""2026-12-21""}. The as-of date was not changed.")
     }
-    set shared = ##class(BasketGuard.Demo).Enabled(), problem = ""
+    set shared = ##class(BasketGuard.Demo).Enabled(), problem = "", acquired = 1
     if shared {
         lock +^BasketGuard("decisions"):10
-        else  {
-            set %response.Status = "409 Conflict"
-            write {"error": "A demo change is in progress. Try again in a moment."}.%ToJSON()
-            quit $$$OK
-        }
+        set acquired = $test
+    }
+    if 'acquired {
+        set %response.Status = "409 Conflict"
+        write {"error": "A demo change is in progress. Try again in a moment."}.%ToJSON()
+        quit $$$OK
     }
     try {
         if $get(^BasketGuard("asOf")) '= asOf {
