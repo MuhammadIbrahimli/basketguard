@@ -340,11 +340,11 @@ ClassMethod FinalizeWorkflow(uid As %String, aid As %Integer, choice As %String,
 {
     // The REST implementation dispatches the task response before finishing its issue update.
     // Never run the effect before that submission can be identified, and never call submit twice.
-    if $get(^BasketGuard("workflowUnavailable", aid)) quit $$$ERROR($$$GeneralError, "That Inbox task never linked to the SCO issue and cannot change stock.")
+    if $get(^BasketGuard("workflowUnavailable", aid)) quit ..WorkflowFailure(uid, $$$ERROR($$$GeneralError, "That Inbox task never linked to the SCO issue and cannot change stock."))
     set submitted = $get(^BasketGuard("workflowSubmit", uid)), why = reason, sc = $$$OK, issueState = ""
     if submitted '= "" {
         if ($listget(submitted, 1) '= aid) || ($listget(submitted, 2) '= choice) {
-            quit $$$ERROR($$$GeneralError, "The workflow answer did not match the submitted SCO analysis.")
+            quit ..WorkflowFailure(uid, $$$ERROR($$$GeneralError, "The workflow answer did not match the submitted SCO analysis (expected analysis "_$listget(submitted, 1)_", choice "_$listget(submitted, 2)_"; received "_aid_", "_choice_")."))
         }
         set actor = $listget(submitted, 3), why = $listget(submitted, 4)
         for i = 1:1:30 {
@@ -352,9 +352,9 @@ ClassMethod FinalizeWorkflow(uid As %String, aid As %Integer, choice As %String,
             if issueState = "workflow action triggered" quit
             hang .2
         }
-        if issueState '= "workflow action triggered" quit $$$ERROR($$$GeneralError, "SCO did not confirm the submitted workflow transition.")
+        if issueState '= "workflow action triggered" quit ..WorkflowFailure(uid, $$$ERROR($$$GeneralError, "SCO did not confirm the submitted workflow transition. Current status: "_issueState))
     }
-    if actor = "" quit $$$ERROR($$$GeneralError, "SCO did not supply the signed-in planner's name.")
+    if actor = "" quit ..WorkflowFailure(uid, $$$ERROR($$$GeneralError, "SCO did not supply the signed-in planner's name."))
     lock +^BasketGuard("decisions"):10
     else  quit $$$ERROR($$$GeneralError, "Another decision is being saved.")
     try {
@@ -363,9 +363,19 @@ ClassMethod FinalizeWorkflow(uid As %String, aid As %Integer, choice As %String,
     } catch ex {
         set sc = ex.AsStatus()
     }
-    if $$$ISERR(sc) && (submitted '= "") do ##class(SC.Core.Util.IssueUtil).WorkflowActionStatus(uid, 0)
+    if $$$ISERR(sc) {
+        set sc = ..WorkflowFailure(uid, sc)
+        if submitted '= "" do ##class(SC.Core.Util.IssueUtil).WorkflowActionStatus(uid, 0)
+    }
     kill ^BasketGuard("workflowSubmit", uid)
     lock -^BasketGuard("decisions")
+    quit sc
+}
+
+/// The private console can explain a failure after the API has returned 202.
+ClassMethod WorkflowFailure(uid As %String, sc As %Status) As %Status [ Private ]
+{
+    set ^BasketGuard("workflowDiagnostic", uid) = $extract($system.Status.GetErrorText(sc), 1, 900)
     quit sc
 }
 
