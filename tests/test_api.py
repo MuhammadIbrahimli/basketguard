@@ -126,7 +126,7 @@ check("what-if: dry air means nothing to move", code == 200 and not dry["moves"]
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented (22 operations)", len(ops) == 22 and ("get", "/bi/supplier-shipments") in ops and ("get", "/shortages/whatif") in ops, len(ops))
+check("every UrlMap route is documented, including undo", len(ops) == 23 and ("post", "/decisions/{uid}/undo") in ops and ("get", "/bi/supplier-shipments") in ops and ("get", "/shortages/whatif") in ops, len(ops))
 check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
 check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
 check("operation ids are unique", len({o["operationId"] for ms in spec["paths"].values() for o in ms.values()}) == len(ops), "")
@@ -209,10 +209,36 @@ code, r = call(A + "/decisions/" + zone["uid"], "POST", {"option": "9"})
 check("an option SCO did not offer is refused with 400", code == 400 and "error" in r, (code, r))
 code, r = call(A + "/decisions/NO-SUCH-ISSUE", "POST", {"option": "1"})
 check("an unknown issue gives 404", code == 404, (code, r))
+def pick(issue, option, why):
+    code, result = call(A + "/decisions/" + issue["uid"], "POST", {"option": option, "why": why})
+    if code == 202:
+        for _ in range(40):
+            time.sleep(2)
+            _, state = call(A + "/decisions")
+            receipt = next((x for x in state.get("done", []) if x["issue"] == issue["uid"]), None)
+            if receipt:
+                return code, receipt
+        return code, result
+    return code, result
+
+def undo(issue):
+    return call(A + "/decisions/" + issue["uid"] + "/undo", "POST", {"why": "Verify exact restoration"})
+
+def find_ready(uid):
+    result = {}
+    for _ in range(45):
+        _, st = call(A + "/decisions")
+        result = next((x for x in st["open"] if x["uid"] == uid), {})
+        if result.get("analysis", {}).get("status") == "ready":
+            return result
+        time.sleep(3)
+    return result
+
 code, before = call(A + "/zones")
 code, fixed_before = call(A + "/zones?outdoorPeak=95")
-code, r = call(A + "/decisions/" + zone["uid"], "POST", {"option": "1", "why": "Mezzanine C has room"})
-check("Sam's pick is carried out and SCO closes the issue", code == 200 and r.get("closedBySco") and r["done"]["units"] > 0, (code, str(r)[:300]))
+check("the zone issue is waiting in native SCO Workflow", zone["workflow"]["status"] == "waiting", zone["workflow"])
+code, r = pick(zone, "1", "Mezzanine C has room")
+check("Sam's pick completes native SCO Workflow and records stock changes", code == 202 and r.get("path") == "workflow" and len(r.get("changes", [])) > 0, (code, str(r)[:350]))
 code, after = call(A + "/zones")
 check("the zone plan sees the moved stock", after["valueAtRisk"] < before["valueAtRisk"] and not after["moves"],
       (before["valueAtRisk"], after["valueAtRisk"]))
@@ -226,14 +252,43 @@ check("SCO keeps who decided and why", closed.get("status") == "closed" and clos
 code, p = call(A + "/humidity/poll?source=file", "POST", {})
 check("the same damp spell does not open a second issue after the decision", code == 200 and not p.get("issue") and "already decided" in p.get("action", ""), p)
 exp = by["expiry"]
-code, r = call(A + "/decisions/" + exp["uid"], "POST", {"option": "1", "why": "Outlet store takes them on Tuesday"})
-check("spoiling stock: lots are pulled and sent to local sales", code == 200 and r["done"]["pulledLots"] > 0 and r["done"]["localLots"] > 0, (code, str(r)[:300]))
+code, r = pick(exp, "1", "Outlet store takes them on Tuesday")
+check("spoiling stock: the workflow logs changed lot statuses", code == 202 and any(x["field"] == "status" for x in r.get("changes", [])), (code, str(r)[:300]))
 code, m = call(A + "/monday")
 states = Counter(e["state"] for e in m["expiringLots"])
 check("the Monday plan shows the lots as pulled and sent to local sales", states["pulled"] > 0 and states["sent to local sales"] > 0, states)
 code, d = call(A + "/decisions")
 check("done today lists both decisions with who and the dollars protected",
       len(d["done"]) == 2 and all(x["decidedBy"] and x["valueProtected"] > 0 for x in d["done"]) and "zone" not in {c["kind"] for c in d["open"]}, d.get("done"))
+code, restored = undo(zone)
+check("undo restores zone allocations and opens a linked new issue", code == 200 and restored.get("undone") and restored.get("reopenedIssue") != zone["uid"], restored)
+code, z = call(A + "/zones?outdoorPeak=95")
+check("undo restores the exact dry-zone plan", z["moves"] == fixed_before["moves"] and z["zones"] == fixed_before["zones"])
+if restored.get("reopenedIssue"):
+    rz = find_ready(restored["reopenedIssue"])
+    check("the replacement issue gets fresh SCO options", rz.get("workflow", {}).get("status") == "waiting", rz.get("analysis"))
+    code, r = pick(rz, "1", "Second decision after undo")
+    check("the newly analysed issue can be decided", code == 202 and r.get("path") == "workflow", (code, str(r)[:300]))
+code, r = undo(zone)
+check("a second undo cannot undo the replacement issue", code == 409, (code, r))
+code, r = undo(exp)
+code2, m = call(A + "/monday")
+restored_states = Counter(e["state"] for e in m["expiringLots"])
+check("undo restores previous lot states", code == 200 and code2 == 200 and not restored_states["pulled"] and not restored_states["sent to local sales"], restored_states)
+shortage = by["shortage"]
+buy = next((o for o in shortage["analysis"]["options"] if o["name"].startswith("Buy ")), {})
+check("SCO offers an unsent purchase for the short part", bool(buy), shortage["analysis"])
+if buy:
+    code, rec = pick(shortage, buy["number"], "Test the internal purchase plan")
+    changes = rec.get("changes", [])
+    ids = [x["new"] for x in changes if x["table"] == "SC_Data.PurchaseOrder" and x["field"] == "uid"]
+    check("buy writes SCO order header and line through the workflow", code == 202 and len(ids) == 1 and any(x["table"] == "SC_Data.PurchaseOrderLine" and x["field"] == "quantity" and float(x["new"]) > 0 for x in changes), (code, changes))
+    if ids:
+        status, po = call("/api/SC/scdata/v1/purchaseorders/" + ids[0])
+        check("SCO itself reads the new open, unsent PO", status == 200 and po.get("orderStatus") == "Open", (status, po))
+        status, back = undo(shortage)
+        missing, _ = call("/api/SC/scdata/v1/purchaseorders/" + ids[0])
+        check("undo removes the generated order", status == 200 and back.get("undone") and missing == 404, (status, missing, back))
 code, t = call(A + "/selftest")
 check("check everything passes", code == 200 and t.get("allPassed"), [c for c in t.get("checks", []) if not c["pass"]] if isinstance(t, dict) else t)
 code, r = call(A + "/demo/reset", "POST", {})

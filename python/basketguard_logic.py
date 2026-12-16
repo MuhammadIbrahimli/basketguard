@@ -153,7 +153,7 @@ def _ledger(q, now, horizon, window_days, as_of):
         slip = sup_by_id.get(sup, {}).get("expectedSlipDays", 0)
         e = dt(eta) or dt(committed) or now
         likely = max(e, now + timedelta(days=slip if e < now else 0))
-        inbound[item].append((likely, float(qty), {"type": "in transit", "supplierId": sup, "shipment": sid,
+        inbound[item].append((likely, float(qty), {"type": "in transit", "supplierId": sup, "shipment": sid, "purchaseOrderLine": poline,
                                                    "eta": day(e), "likely": day(likely)}))
     for po, sup, req, line, item, qty in q(
             "SELECT p.uid, p.supplierId, p.requestedDeliveryDate, l.uid, l.productId, l.quantity "
@@ -165,7 +165,7 @@ def _ledger(q, now, horizon, window_days, as_of):
         slip = sup_by_id.get(sup, {}).get("expectedSlipDays", 0)
         promised = dt(req) or horizon
         likely = max(promised + timedelta(days=round(slip)), now)
-        inbound[item].append((likely, left, {"type": "open PO", "supplierId": sup, "purchaseOrder": po,
+        inbound[item].append((likely, left, {"type": "open PO", "supplierId": sup, "purchaseOrder": po, "purchaseOrderLine": line,
                                              "promised": day(promised), "likely": day(likely)}))
     for v in inbound.values():
         v.sort(key=lambda x: x[0])
@@ -198,7 +198,7 @@ def _ledger(q, now, horizon, window_days, as_of):
         o["value"] += unit * left
 
     return {"products": products, "card": card, "supByID": sup_by_id, "bom": bom, "stock": stock,
-            "expiring": expiring, "inbound": inbound, "orders": orders}
+            "expiring": expiring, "inbound": inbound, "orders": orders, "partSuppliers": part_suppliers}
 
 
 def brief(q, as_of, horizon_days=14, window_days=21):
@@ -243,16 +243,17 @@ def brief(q, as_of, horizon_days=14, window_days=21):
                 pool[p] -= n
             fillable.append(rec)
 
-    best = next((x for x in sorted(card["suppliers"], key=lambda x: -(x["onTimePct"] or 0))), None)
+    ranked = sorted(card["suppliers"], key=lambda x: (-(x["onTimePct"] or 0), x["supplierId"]))
     shortages = []
     for p, s in shortage.items():
+        best = next((x for x in ranked if x["supplierId"] in L["partSuppliers"].get(p, set())), None)
         coming = [{"likely": day(x[0]), "qty": x[1], "supplier": sup_by_id.get(x[2]["supplierId"], {}).get("supplier", x[2]["supplierId"]),
                    "supplierOnTimePct": sup_by_id.get(x[2]["supplierId"], {}).get("onTimePct"), **x[2]}
                   for x in inbound.get(p, []) if x[0] <= horizon][:5]
         shortages.append({"part": p, "name": products.get(p, p), "unitsShort": round(s["units"], 1), "ordersAtRisk": s["orders"],
                           "valueAtRisk": money(s["value"]), "firstShipBy": s["firstShipBy"], "baskets": sorted(s["baskets"]),
                           "shippableStock": round(stock.get(p, 0), 1), "inboundSoon": coming,
-                          "bestSupplier": ({"supplier": best["supplier"], "onTimePct": best["onTimePct"]} if best else None)})
+                          "bestSupplier": ({"supplier": best["supplier"], "supplierId": best["supplierId"], "onTimePct": best["onTimePct"]} if best else None)})
     shortages.sort(key=lambda s: -s["valueAtRisk"])
 
     late_orders = [o for o in orders.values() if o["late"]]

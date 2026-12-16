@@ -41,25 +41,27 @@ ClassMethod Cases() As %DynamicObject
 }
 
 /// Carry out one option. Returns what was done, as JSON.
-ClassMethod ApplyJSON(kind As %String, actionJSON As %String) As %String [ Language = python ]
+ClassMethod ApplyJSON(kind As %String, actionJSON As %String, part As %String = "") As %String [ Language = python ]
 {
     import sys, json, iris
     path = iris.gref("^BasketGuard")["home"] + "/python"
     if path not in sys.path:
         sys.path.insert(0, path)
     import basketguard_decisions as bd
+    from basketguard_journal import Journal
     action = json.loads(actionJSON)
     q = lambda sql, *args: [tuple(r) for r in iris.sql.exec(sql, *args)]
     run = lambda sql, *args: iris.sql.exec(sql, *args)
+    journal = Journal(q, run)
     util = iris.cls("BasketGuard.Util")
     if kind == "zone":
         plan = json.loads(iris.cls("BasketGuard.Zones").PlanJSON(""))
-        done = bd.apply_moves(q, run, plan, action.get("moves"))
+        done = bd.apply_moves(q, journal, plan, action.get("moves"))
         done["summary"] = ("Moved %s units (%s of stock) to dry zones." % (format(done["units"], ","), bd.usd(done["value"]))
                            if done["units"] else "Stock left where it is.")
     elif kind == "expiry":
         lots = bd.expiry_lots(q, util.AsOf(), int(util._GetParameter("SHIPWINDOWDAYS")))
-        done = bd.apply_expiry(run, lots, action)
+        done = bd.apply_expiry(journal, lots, action)
         parts = []
         if done["pulledLots"]:
             parts.append("Pulled %d expired lots (%s units) off the pick face" % (done["pulledLots"], format(int(done["pulledUnits"]), ",")))
@@ -68,13 +70,54 @@ ClassMethod ApplyJSON(kind As %String, actionJSON As %String) As %String [ Langu
         done["summary"] = ("; ".join(parts) + ".") if parts else "Lots left in the racks."
         done["summary"] = done["summary"][0].upper() + done["summary"][1:]
     elif kind == "shortage":
-        t = action.get("type")
-        done = {"summary": {"expedite": "Expedite request for %s noted; the message to send is in the option." % action.get("supplier"),
-                            "buy": "Extra purchase of %s units from %s noted for purchasing." % (format(int(action.get("units") or 0), ","), action.get("supplier")),
-                            "wait": "Waiting for the regular deliveries."}.get(t, "Noted.")}
+        from basketguard_supply_actions import apply
+        done = apply(q, journal, action, part, util.AsOf())
     else:
         done = {"summary": "Nothing to do."}
+    done["changes"] = journal.entries
     return json.dumps(done, default=str)
+}
+
+/// The journal is server-owned and restored inside Undo/Reset's IRIS transaction.
+ClassMethod RestoreJSON(changes As %String, supplyOnly As %Boolean = 0) [ Language = python ]
+{
+    import sys, json, iris
+    path = iris.gref("^BasketGuard")["home"] + "/python"
+    if path not in sys.path:
+        sys.path.insert(0, path)
+    from basketguard_journal import Journal
+    q = lambda sql, *args: [tuple(r) for r in iris.sql.exec(sql, *args)]
+    changes = json.loads(changes)
+    if supplyOnly:
+        changes = [e for e in changes if e["table"] in ("SC_Data.PurchaseOrder", "SC_Data.PurchaseOrderLine", "SC_Data.SupplyShipment")]
+    Journal(q, lambda sql, *args: iris.sql.exec(sql, *args)).undo(changes)
+}
+
+ClassMethod ReadJournal(d As BasketGuard.Data.Decision) As %String [ Private ]
+{
+    if '$isobject(d.journal) quit ""
+    do d.journal.Rewind()
+    set json = ""
+    while 'd.journal.AtEnd { set json = json_d.journal.Read(32000) }
+    quit json
+}
+
+ClassMethod FieldChanges(json As %String) As %DynamicArray [ Private ]
+{
+    set rows = []
+    if json = "" quit rows
+    set entries = [].%FromJSON(json).%GetIterator()
+    while entries.%GetNext(, .e) {
+        set vals = e.new.%GetIterator()
+        while vals.%GetNext(.field, .value) {
+            set row = {"table": (e.table), "id": (e.id), "field": (field)}
+            if e.old.%IsDefined(field) { do row.%Set("old", e.old.%Get(field), e.old.%GetTypeOf(field)) }
+            else  { do row.%Set("old", "", "null") }
+            do row.%Set("new", value, e.new.%GetTypeOf(field))
+            do rows.%Push(row)
+        }
+    }
+    quit rows
 }
 
 /// Called by BasketGuard.BP.DecisionAnalysis inside SCO's issue analysis job.
@@ -135,6 +178,7 @@ ClassMethod State() As %DynamicObject
 {
     set cases = ..Cases(), open = [], pending = 0, seen = "", nothing = 0, protect = 0, lead = ""
     lock +^BasketGuard("decisions"):10
+    else  quit {"asOf": (cases.asOf), "open": [], "pending": 1, "done": [], "headline": "SCO is saving a decision. Refresh in a moment."}
     try {
         set it = cases.cases.%GetIterator()
         while it.%GetNext(, .c) {
@@ -152,8 +196,8 @@ ClassMethod State() As %DynamicObject
             set nothing = nothing + last.costImpact, protect = protect + (last.costImpact - best.costImpact)
             set:c.kind="zone" lead = $extract(c.recommendation, 1, *-1)_": it protects "_..Usd(last.costImpact - best.costImpact)_" of stock."
             set row = {"uid": (issue.uid), "kind": (c.kind), "title": (c.title), "atStake": (c.atStake), "severity": (issue.severity),
-                       "urgency": (issue.urgency), "opened": (issue.recordCreatedTime), "analysis": (..AnalysisJSON(a, c))}
-            set:row.analysis.status'="ready" pending = pending + 1
+                       "urgency": (issue.urgency), "opened": (issue.recordCreatedTime), "analysis": (..AnalysisJSON(a, c)), "workflow": (##class(BasketGuard.Workflow).Status(issue,a))}
+            if (row.analysis.status '= "ready") || (row.workflow.status = "pending") set pending = pending + 1
             do open.%Push(row)
         }
         // Issues BasketGuard opened earlier whose problem is gone (a delivery came, a date changed).
@@ -173,14 +217,14 @@ ClassMethod State() As %DynamicObject
         1: lead_$select(lead '= "": " ", 1: "")_"Doing nothing on "_$select(n = 1: "this problem", 1: "these "_n_" problems")_" would cost "_..Usd(nothing)_"; the recommended options save "_..Usd(protect)_".")
     quit {"asOf": (cases.asOf), "currency": "USD", "headline": (headline), "costOfDoingNothing": (nothing), "recommendedSaves": (protect),
           "open": (open), "pending": (pending), "done": (..Done()),
-          "how": "Each problem is an SCO Issue. SCO's issue analysis runs BasketGuard.BP.DecisionAnalysis, which saves the options as SCO scenarios; picking one carries it out and closes the issue through SCO's closeissue API."}
+          "how": "Each problem is an SCO Issue. The planner chooses one native scenario. The card shows whether SCO Workflow or the direct closing API handled the choice."}
 }
 
 /// The open SCO issue for a case; opens one when there is none.
 ClassMethod OpenIssueFor(c As %DynamicObject) As SC.Data.Issue
 {
     set cat = c.category, obj = c.objectId
-    &sql(SELECT TOP 1 ID INTO :id FROM SC_Data.Issue WHERE issueCategory = :cat AND impactedObjectId = :obj AND status = 'open' ORDER BY ID DESC)
+    &sql(SELECT TOP 1 ID INTO :id FROM SC_Data.Issue WHERE issueCategory = :cat AND impactedObjectId = :obj AND status IN ('open','workflow','workflow action triggered','workflow action error') ORDER BY ID DESC)
     if SQLCODE = 0 {
         set issue = ##class(SC.Data.Issue).%OpenId(id)
     } else {
@@ -193,7 +237,7 @@ ClassMethod OpenIssueFor(c As %DynamicObject) As SC.Data.Issue
     }
     if issue.processName '= ..#PROCESS set issue.processName = ..#PROCESS
     // A humidity issue keeps the weather monitor's text; the others follow the case.
-    if c.kind '= "zone" {
+    if (c.kind '= "zone") && (issue.triggerObjectId '= "BasketGuard.Undo") {
         set issue.description = $extract(c.title, 1, 128)
         set issue.issueData = $extract({"atStake": (c.atStake), "currency": "USD", "recommendation": (c.recommendation)}.%ToJSON(), 1, 512)
     }
@@ -212,7 +256,7 @@ ClassMethod LatestAnalysis(issue As SC.Data.Issue) As SC.Core.Data.Internal.Issu
 ClassMethod AnalysisJSON(a, c As %DynamicObject) As %DynamicObject
 {
     if '$isobject(a) quit {"status": "requested", "message": "Asking SCO to analyse this issue."}
-    if (a.status '= "completed") && (a.status '= "failed") quit {"status": "analysing", "run": (a.runSequence), "message": "SCO is analysing this issue; its queue picks up new work every 30 seconds."}
+    if (a.status '= "completed") && (a.status '= "workflow") && (a.status '= "failed") quit {"status": "analysing", "run": (a.runSequence), "message": "SCO is analysing this issue; its queue picks up new work every 30 seconds."}
     if a.status = "failed" quit {"status": "failed", "run": (a.runSequence), "message": (a.statusMessage)}
     if a.supportingData '= c.fingerprint quit {"status": "analysing", "run": (a.runSequence), "message": "The numbers changed; SCO is analysing the issue again."}
     set opts = []
@@ -237,22 +281,27 @@ ClassMethod Decide(uid As %String, optionNumber As %String, why As %String = "",
         set out = {"httpStatus": 500, "error": ($system.Status.GetErrorText(ex.AsStatus()))}
     }
     lock -^BasketGuard("decisions")
+    if out.%IsDefined("submitWorkflow") quit ##class(BasketGuard.Workflow).Complete(uid, optionNumber, out.why)
     quit out
 }
 
-ClassMethod DecideLocked(uid As %String, optionNumber As %String, why As %String, user As %String) As %DynamicObject [ Private ]
+ClassMethod DecideLocked(uid As %String, optionNumber As %String, why As %String, user As %String, workflow As %Boolean = 0, analysisId As %Integer = 0) As %DynamicObject [ Private ]
 {
     &sql(SELECT ID INTO :id FROM SC_Data.Issue WHERE uid = :uid)
     if SQLCODE '= 0 quit {"httpStatus": 404, "error": ("No SCO issue "_uid_".")}
     set issue = ##class(SC.Data.Issue).%OpenId(id)
-    if issue.status '= "open" quit {"httpStatus": 409, "error": ("Issue "_uid_" is already "_issue.status_".")}
+    if (issue.status '= "open") && (issue.status '= "workflow") && '(workflow && (issue.status = "workflow action triggered")) {
+        quit {"httpStatus": 409, "error": ("Issue "_uid_" is already "_issue.status_".")}
+    }
+    &sql(SELECT TOP 1 ID INTO :decisionId FROM BasketGuard_Data.Decision WHERE issueUid = :uid)
+    if SQLCODE = 0 quit {"httpStatus": 409, "error": "This issue already has a saved decision."}
     set c = ..CaseFor(issue)
     if '$isobject(c) quit {"httpStatus": 409, "error": "Nothing is left to decide on this issue: the data changed. Reload the page."}
     set a = ..LatestAnalysis(issue)
-    if '$isobject(a) || (a.status '= "completed") quit {"httpStatus": 409, "error": "SCO has not finished analysing this issue yet. Try again in half a minute."}
+    if '$isobject(a) || ((a.status '= "completed") && (a.status '= "workflow") && 'workflow) quit {"httpStatus": 409, "error": "SCO has not finished analysing this issue yet. Try again in half a minute."}
     if a.supportingData '= c.fingerprint {
-        do ..Sco("RunIssueAnalysis", uid)
-        quit {"httpStatus": 409, "error": "The numbers changed since SCO analysed this issue, so SCO is analysing it again. Reload in half a minute."}
+        if issue.status = "open" do ..Sco("RunIssueAnalysis", uid)
+        quit {"httpStatus": 409, "error": "The numbers changed since SCO analysed this issue. The old choice was not applied."}
     }
     set (opt, scen) = ""
     set it = c.options.%GetIterator()
@@ -261,23 +310,105 @@ ClassMethod DecideLocked(uid As %String, optionNumber As %String, why As %String
     if '$isobject(opt) || '$isobject(scen) quit {"httpStatus": 400, "error": ("Option "_optionNumber_" is not one of SCO's options for "_uid_".")}
     set nothing = 0, it = c.options.%GetIterator()
     while it.%GetNext(, .o) { set:o.costImpact>nothing nothing = o.costImpact }
-    // 1. SCO closes the issue through its own API. If it refuses, nothing has changed yet.
-    set r = ..Sco("CloseIssue", uid)
-    if r.Status '= "Success" quit {"httpStatus": 502, "error": ("SCO did not close the issue: "_r.Message)}
-    // 2. Carry out the option.
-    set done = {}.%FromJSON(..ApplyJSON(c.kind, opt.action.%ToJSON()))
-    // 3. The record: on SCO's analysis and issue, and in BasketGuard's own log.
-    set a.actionTaken = $extract("Option "_optionNumber_": "_opt.name, 1, 128), a.resolution = $extract("Chosen by "_user, 1, 50)
-    do a.%Save()
-    set why = $zstrip(why, "<>W")
-    $$$ThrowOnError(..Stamp(uid, "manual", "Option "_optionNumber_": "_opt.name_". "_$select(why '= "": "Why: "_why_$select(".!?"[$extract(why, *): " ", 1: ". "), 1: "")_done.summary, user))
-    set d = ##class(BasketGuard.Data.Decision).%New()
-    set d.issueUid = uid, d.kind = c.kind, d.objectId = c.objectId, d.title = $extract(c.title, 1, 256), d.optionNumber = optionNumber, d.optionName = $extract(opt.name, 1, 128)
-    set d.decidedBy = user, d.decidedAt = $zdatetime($ztimestamp, 3), d.why = $extract(why, 1, 512)
-    set d.costAfter = opt.costImpact, d.valueProtected = nothing - opt.costImpact, d.done = $extract(done.%ToJSON(), 1, 4000)
-    $$$ThrowOnError(d.%Save())
-    quit {"httpStatus": 200, "issue": (uid), "closedBySco": true, "option": (optionNumber), "optionName": (opt.name), "decidedBy": (user),
-          "decidedAt": (d.decidedAt), "why": (d.why), "costAfter": (+opt.costImpact), "valueProtected": (+d.valueProtected), "done": (done)}
+    if workflow {
+        if a.%Id() '= analysisId quit {"httpStatus": 409, "error": "A newer SCO analysis replaced this task."}
+        quit ..RecordDecision(uid, c, a, opt, nothing, why, user, "workflow")
+    }
+    if issue.status = "workflow" {
+        if $data(^BasketGuard("workflowSubmit", uid)) quit {"httpStatus": 409, "error": "SCO is already handling this choice."}
+        set why = $extract($zstrip(why, "<>W"), 1, 400)
+        set ^BasketGuard("workflowSubmit", uid) = $listbuild(a.%Id(), optionNumber, user, why)
+        quit {"submitWorkflow": true, "why": (why)}
+    }
+    if a.status '= "completed" quit {"httpStatus": 409, "error": "Wait for SCO to open the workflow task."}
+    quit ..RecordDecision(uid, c, a, opt, nothing, why, user, "fallback")
+}
+
+ClassMethod FinalizeWorkflow(uid As %String, aid As %Integer, choice As %String, actor As %String) As %Status
+{
+    // The REST implementation dispatches the task response before finishing its issue update.
+    // Never run the effect before that submission can be identified, and never call submit twice.
+    set submitted = $get(^BasketGuard("workflowSubmit", uid)), why = "", sc = $$$OK, issueState = ""
+    if submitted '= "" {
+        if ($listget(submitted, 1) '= aid) || ($listget(submitted, 2) '= choice) {
+            quit $$$ERROR($$$GeneralError, "The workflow answer did not match the submitted SCO analysis.")
+        }
+        set actor = $listget(submitted, 3), why = $listget(submitted, 4)
+        for i = 1:1:30 {
+            &sql(SELECT status INTO :issueState FROM SC_Data.Issue WHERE uid = :uid)
+            quit:issueState = "workflow action triggered"
+            hang .2
+        }
+        if issueState '= "workflow action triggered" quit $$$ERROR($$$GeneralError, "SCO did not confirm the submitted workflow transition.")
+    }
+    if actor = "" quit $$$ERROR($$$GeneralError, "SCO did not supply the signed-in planner's name.")
+    lock +^BasketGuard("decisions"):10
+    else  quit $$$ERROR($$$GeneralError, "Another decision is being saved.")
+    try {
+        set r = ..DecideLocked(uid, choice, why, actor, 1, aid)
+        if r.httpStatus '= 200 set sc = $$$ERROR($$$GeneralError, r.error)
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    if $$$ISERR(sc) && (submitted '= "") do ##class(SC.Core.Util.IssueUtil).WorkflowActionStatus(uid, 0)
+    kill ^BasketGuard("workflowSubmit", uid)
+    lock -^BasketGuard("decisions")
+    quit sc
+}
+
+/// Apply data, audit it and (for the direct path) close and stamp the same SCO issue.
+/// Do not close first: an invalid/stale supplier action must leave the issue unchanged.
+ClassMethod RecordDecision(uid, c, a, opt, nothing, why, user, path) As %DynamicObject [ Private ]
+{
+    set transaction = $tlevel
+    tstart
+    try {
+        set done = {}.%FromJSON(..ApplyJSON(c.kind, opt.action.%ToJSON(), c.objectId))
+        set json = done.changes.%ToJSON()
+        do done.%Remove("changes")
+        if path = "fallback" {
+            set r = ..Sco("CloseIssue", uid)
+            if r.Status '= "Success" {
+                $$$ThrowOnError($$$ERROR($$$GeneralError, "SCO did not close the issue: "_r.Message))
+            }
+        }
+        set optionNumber = opt.number
+        set a.actionTaken = $extract("Option "_optionNumber_": "_opt.name, 1, 128), a.resolution = $extract("Chosen by "_user, 1, 50)
+        $$$ThrowOnError(a.%Save())
+        set why = $extract($zstrip(why, "<>W"), 1, 400)
+        set note = "Option "_optionNumber_": "_opt.name_". "_$select(why '= "": "Why: "_why_". ", 1: "")_done.summary
+        if path = "workflow" {
+            &sql(SELECT status INTO :nowStatus FROM SC_Data.Issue WHERE uid = :uid)
+            if nowStatus = "workflow action triggered" {
+                do ##class(SC.Core.Util.IssueUtil).WorkflowActionStatus(uid, 1)
+            } else {
+                // An answer already entered in the Inbox has no REST submit to repeat.
+                // Finish the native task, then close through the SCO API without resubmitting it.
+                set r = ..Sco("CloseIssue", uid, {"comment": (note)})
+                if r.Status '= "Success" { $$$ThrowOnError($$$ERROR($$$GeneralError, "SCO did not close the Inbox decision: "_r.Message)) }
+            }
+            &sql(SELECT status INTO :nowStatus FROM SC_Data.Issue WHERE uid = :uid)
+            if nowStatus '= "closed" { $$$ThrowOnError($$$ERROR($$$GeneralError, "SCO did not confirm closure.")) }
+        }
+        $$$ThrowOnError(..Stamp(uid, "manual", note, user))
+        set d = ##class(BasketGuard.Data.Decision).%New()
+        set d.issueUid = uid, d.kind = c.kind, d.objectId = c.objectId, d.title = $extract(c.title, 1, 256), d.optionNumber = optionNumber, d.optionName = $extract(opt.name, 1, 128)
+        set d.decidedBy = $extract(user, 1, 64), d.decidedAt = $zdatetime($ztimestamp, 3), d.why = why, d.path = path
+        set d.costAfter = opt.costImpact, d.valueProtected = nothing - opt.costImpact
+        set storage = done.%ToJSON(), d.done = $select($length(storage) < 4000: storage, 1: {"summary": (done.summary)}.%ToJSON())
+        set d.journal = ##class(%Stream.GlobalCharacter).%New()
+        $$$ThrowOnError(d.journal.Write(json))
+        $$$ThrowOnError(d.%Save())
+        tcommit
+        set out = {"httpStatus": 200, "issue": (uid), "closedBySco": true, "path": (path),
+                   "option": (optionNumber), "optionName": (opt.name), "decidedBy": (d.decidedBy),
+                   "decidedAt": (d.decidedAt), "why": (d.why), "costAfter": (+opt.costImpact),
+                   "valueProtected": (+d.valueProtected), "done": (done), "changes": (..FieldChanges(json))}
+    } catch ex {
+        while $tlevel > transaction { trollback 1 }
+        throw ex
+    }
+    quit out
 }
 
 /// Who, why and what was done, on the SCO issue (SCO's closeissue sets the status only).
@@ -293,12 +424,13 @@ ClassMethod Stamp(uid As %String, type As %String, note As %String, user As %Str
 }
 
 /// Call SCO's issue API (the code behind /api/SC/scbi/v1/runissueanalysis and /closeissue).
-ClassMethod Sco(method As %String, uid As %String) As %DynamicObject
+ClassMethod Sco(method As %String, uid As %String, body As %DynamicObject = "") As %DynamicObject
 {
     new %response
     set %response = ##class(%CSP.Response).%New()
     try {
-        set r = $classmethod("scbiAPI.impl", method, uid, {})
+        if '$isobject(body) set body = {}
+        set r = $classmethod("scbiAPI.impl", method, uid, body)
         set:'$isobject(r) r = $select($extract(r) = "{": {}.%FromJSON(r), 1: {"Status": "Error", "Message": (r)})
     } catch ex {
         set r = {"Status": "Error", "Message": ($system.Status.GetErrorText(ex.AsStatus()))}
@@ -310,15 +442,66 @@ ClassMethod Sco(method As %String, uid As %String) As %DynamicObject
 ClassMethod Done() As %DynamicArray
 {
     set out = [], since = ..UTCAgo(86400)
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT issueUid, kind, title, optionNumber, optionName, decidedBy, decidedAt, why, costAfter, valueProtected, done FROM BasketGuard_Data.Decision WHERE decidedAt >= ? ORDER BY decidedAt DESC, ID DESC", since)
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM BasketGuard_Data.Decision WHERE decidedAt >= ? ORDER BY decidedAt DESC, ID DESC", since)
     while rs.%Next() {
-        set done = {}
-        try { set done = {}.%FromJSON(rs.done) } catch { }
-        do out.%Push({"issue": (rs.issueUid), "kind": (rs.kind), "title": (rs.title), "option": (rs.optionNumber), "optionName": (rs.optionName),
-                      "decidedBy": (rs.decidedBy), "decidedAt": (rs.decidedAt), "why": (rs.why), "costAfter": (+rs.costAfter),
-                      "valueProtected": (+rs.valueProtected), "summary": (done.summary)})
+        set d = ##class(BasketGuard.Data.Decision).%OpenId(rs.ID), done = {}
+        try { set done = {}.%FromJSON(d.done) } catch { }
+        set json = ..ReadJournal(d)
+        do out.%Push({"issue": (d.issueUid), "kind": (d.kind), "title": (d.title), "option": (d.optionNumber), "optionName": (d.optionName),
+                      "decidedBy": (d.decidedBy), "decidedAt": (d.decidedAt), "why": (d.why), "costAfter": (+d.costAfter),
+                      "valueProtected": (+d.valueProtected), "summary": (done.summary), "path": (d.path),
+                      "undoneAt": (d.undoneAt), "undoneBy": (d.undoneBy), "reopenedIssue": (d.reopenedIssue),
+                      "canUndo": ((json '= "") && (d.undoneAt = "")), "changes": (..FieldChanges(json))})
     }
     quit out
+}
+
+ClassMethod Undo(uid As %String, why As %String = "", user As %String = {$username}) As %DynamicObject
+{
+    if $get(^BasketGuard("demo")) && ((user = "UnknownUser") || (user = "")) set user = "demo visitor"
+    lock +^BasketGuard("decisions"):10
+    else  quit {"httpStatus": 409, "error": "Another decision is being saved. Try again in a moment."}
+    set transaction = $tlevel
+    try {
+        set out = ..UndoLocked(uid, why, user)
+    } catch ex {
+        while $tlevel > transaction { trollback 1 }
+        set out = {"httpStatus": 409, "error": ($system.Status.GetErrorText(ex.AsStatus()))}
+    }
+    lock -^BasketGuard("decisions")
+    quit out
+}
+
+ClassMethod UndoLocked(uid, why, user) As %DynamicObject [ Private ]
+{
+    &sql(SELECT TOP 1 ID INTO :id FROM BasketGuard_Data.Decision WHERE issueUid = :uid ORDER BY ID DESC)
+    if SQLCODE '= 0 quit {"httpStatus": 404, "error": "No decision for that issue."}
+    set d = ##class(BasketGuard.Data.Decision).%OpenId(id), json = ..ReadJournal(d)
+    if (d.undoneAt '= "") || (json = "") || (d.decidedAt < ..UTCAgo(86400)) {
+        quit {"httpStatus": 409, "error": "Only a decision made in the last 24 hours with saved before-values can be undone once."}
+    }
+    &sql(SELECT ID INTO :iid FROM SC_Data.Issue WHERE uid = :uid)
+    if SQLCODE '= 0 quit {"httpStatus": 409, "error": "The original SCO issue is missing."}
+    set old = ##class(SC.Data.Issue).%OpenId(iid)
+    if old.status '= "closed" quit {"httpStatus": 409, "error": "Wait for SCO to finish closing the original issue."}
+    tstart
+    do ..RestoreJSON(json)
+    // The published Issue API has no reopen operation. Preserve the closed record.
+    set issue = ##class(SC.Data.Issue).%New()
+    set issue.uid = "BG-UNDO-"_$translate($zdatetime($ztimestamp, 8, 1), ": ", "")_"-"_$increment(^BasketGuard("undoSequence"))
+    set issue.issueCategory = old.issueCategory, issue.impactedObjectType = old.impactedObjectType, issue.impactedObjectId = old.impactedObjectId
+    set issue.source = "BasketGuard", issue.status = "open", issue.triggerType = "externalEvent", issue.triggerObjectId = "BasketGuard.Undo"
+    set issue.severity = old.severity, issue.urgency = old.urgency, issue.processName = ..#PROCESS
+    set issue.description = $extract("Reopened after undo of "_uid_": "_old.description, 1, 128)
+    set issue.issueData = $extract({"reopenedFrom": (uid)}.%ToJSON(), 1, 512)
+    $$$ThrowOnError(issue.%Save())
+    set d.undoneBy = $extract(user, 1, 64), d.undoneAt = $zdatetime($ztimestamp, 3), d.undoReason = $extract($zstrip(why, "<>W"), 1, 512)
+    set d.reopenedIssue = issue.uid
+    $$$ThrowOnError(d.%Save())
+    tcommit
+    set r = ..Sco("RunIssueAnalysis", issue.uid)
+    quit {"httpStatus": 200, "undone": true, "issue": (uid), "reopenedIssue": (issue.uid),
+          "undoneBy": (d.undoneBy), "undoneAt": (d.undoneAt), "analysisRequested": (r.Status = "Success")}
 }
 
 /// The uid of the issue Sam decided on in the last QUIETHOURS hours for this kind of
@@ -326,7 +509,7 @@ ClassMethod Done() As %DynamicArray
 ClassMethod DecidedRecently(kind As %String, objectId As %String) As %String
 {
     set since = ..UTCAgo(..#QUIETHOURS * 3600)
-    &sql(SELECT TOP 1 issueUid INTO :uid FROM BasketGuard_Data.Decision WHERE kind = :kind AND objectId = :objectId AND decidedAt >= :since ORDER BY decidedAt DESC)
+    &sql(SELECT TOP 1 issueUid INTO :uid FROM BasketGuard_Data.Decision WHERE kind = :kind AND objectId = :objectId AND decidedAt >= :since AND undoneAt IS NULL ORDER BY decidedAt DESC)
     quit $select(SQLCODE = 0: uid, 1: "")
 }
 
@@ -349,16 +532,26 @@ ClassMethod UTCAgo(seconds As %Integer) As %String
 ClassMethod Reset() As %DynamicObject
 {
     lock +^BasketGuard("decisions"):10
+    else  quit {"reset": false, "error": "Another decision is being saved. Try again."}
+    set transaction = $tlevel
     try {
+        tstart
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM BasketGuard_Data.Decision WHERE kind = 'shortage' AND undoneAt IS NULL ORDER BY ID DESC")
+        while rs.%Next() {
+            set d = ##class(BasketGuard.Data.Decision).%OpenId(rs.ID), json = ..ReadJournal(d)
+            if json '= "" do ..RestoreJSON(json, 1)
+        }
         $$$ThrowOnError(##class(BasketGuard.Zones).Load(^BasketGuard("home")))
         &sql(UPDATE SC_Data.ProductInventory SET status = NULL WHERE status IN ('BG-Pulled', 'BG-LocalSale'))
         set lots = $select(SQLCODE = 0: %ROWCOUNT, 1: 0)
         &sql(DELETE FROM BasketGuard_Data.Decision)
+        tcommit
         set ^BasketGuard("asOf") = ##class(BasketGuard.Util).#DEFAULTASOF
         $$$ThrowOnError(##class(BasketGuard.Installer).BuildCubes())
         set poll = ##class(BasketGuard.Weather.Monitor).Poll()
         set out = {"reset": true, "asOf": (##class(BasketGuard.Util).AsOf()), "lotsRestored": (lots), "weather": (poll.action)}
     } catch ex {
+        while $tlevel > transaction { trollback 1 }
         set out = {"reset": false, "error": ($system.Status.GetErrorText(ex.AsStatus()))}
     }
     lock -^BasketGuard("decisions")

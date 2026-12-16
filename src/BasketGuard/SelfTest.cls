@@ -17,6 +17,8 @@ ClassMethod Run(auth As %String = "") As %DynamicObject
     do ..Add(out, "Zones", "Every zone move goes to a zone that stays dry enough and has room", "Zones")
     do ..Add(out, "Decisions", "Each problem to decide is an open SCO Issue that SCO's issue analysis fills with options", "Decisions")
     do ..Add(out, "Decisions", "Every decision Sam made closed its SCO Issue, with who decided and why", "Closed")
+    do ..Add(out, "Decisions", "Undo records link the closed original to a replacement SCO issue", "UndoLinks")
+    do ..Add(out, "Shortage", "Unsent BasketGuard purchase orders have a positive quantity and a part", "PlannedOrders")
     do ..Add(out, "API", "Every route of the REST API is in the generated OpenAPI spec", "OpenAPI")
     set out.seconds = $fnumber($zhorolog - started, "", 1)
     set out.allPassed = (out.failed = 0)
@@ -52,7 +54,8 @@ ClassMethod DataCounts() As %Boolean [ Language = python ]
     for fname, table, _ in load_data.PLAN:
         with open(os.path.join(home, "data", fname), newline="", encoding="utf-8-sig") as f:
             want = sum(1 for _ in csv.DictReader(f))
-        got = list(iris.sql.exec("SELECT COUNT(*) FROM SC_Data." + table))[0][0]
+        filter_out_drafts = " WHERE uid NOT LIKE 'BG-PO-%'" if table in ("PurchaseOrder", "PurchaseOrderLine") else ""
+        got = list(iris.sql.exec("SELECT COUNT(*) FROM SC_Data." + table + filter_out_drafts))[0][0]
         rows += int(got)
         if int(got) != want:
             bad.append("%s %s of %s" % (table, got, want))
@@ -152,7 +155,7 @@ ClassMethod Decisions(Output detail As %String, arg = "") As %Boolean
     set it = s.open.%GetIterator()
     while it.%GetNext(, .r) {
         &sql(SELECT processName, status INTO :proc, :status FROM SC_Data.Issue WHERE uid = :r.uid)
-        if (SQLCODE '= 0) || (status '= "open") || (proc '= ##class(BasketGuard.Decisions).#PROCESS) { set bad = bad_$listbuild(r.uid) continue }
+        if (SQLCODE '= 0) || ($listfind($listbuild("open","workflow","workflow action triggered","workflow action error"),status) = 0) || (proc '= ##class(BasketGuard.Decisions).#PROCESS) { set bad = bad_$listbuild(r.uid) continue }
         if r.analysis.status = "failed" { set bad = bad_$listbuild(r.uid_" analysis failed") continue }
         set:r.analysis.status="ready" ready = ready + 1
     }
@@ -170,6 +173,22 @@ ClassMethod Closed(Output detail As %String, arg = "") As %Boolean
     }
     set detail = $select(bad '= "": "Not closed properly: "_$listtostring(bad, ", "), n = 0: "No decisions yet", 1: n_" decisions, all closed in SCO with who and why")
     quit bad = ""
+}
+
+ClassMethod UndoLinks(Output detail As %String, arg = "") As %Boolean
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM BasketGuard_Data.Decision d LEFT JOIN SC_Data.Issue i ON i.uid = d.reopenedIssue WHERE d.undoneAt IS NOT NULL AND (i.ID IS NULL OR d.undoneBy IS NULL OR d.reopenedIssue = d.issueUid)")
+    if 'rs.%Next() { set detail = "Could not check undo links" quit 0 }
+    set detail = rs.n_" invalid undo links"
+    quit rs.n = 0
+}
+
+ClassMethod PlannedOrders(Output detail As %String, arg = "") As %Boolean
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data.PurchaseOrder p LEFT JOIN SC_Data.PurchaseOrderLine l ON l.purchaseOrderId = p.uid WHERE p.uid LIKE 'BG-PO-%' AND (l.ID IS NULL OR l.quantity <= 0 OR l.productId IS NULL OR p.requestedDeliveryDate IS NULL)")
+    if 'rs.%Next() { set detail = "Could not check planned purchase orders" quit 0 }
+    set detail = rs.n_" incomplete BasketGuard orders"
+    quit rs.n = 0
 }
 
 ClassMethod OpenAPI(Output detail As %String, arg = "") As %Boolean

@@ -12,7 +12,7 @@ Pure Python over SQL rows and the two plans, like basketguard_logic.
 import hashlib, json
 from datetime import timedelta
 
-from basketguard_logic import LOCAL, PULLED, count, dt, money, spoken, unit_costs, usd
+from basketguard_logic import LOCAL, PULLED, count, day, dt, money, spoken, unit_costs, usd
 
 # Stated assumptions, shown with the options.
 MOVE_UNITS_PER_HOUR = 600      # two people with a pallet jack, cartons of 10-24
@@ -91,23 +91,26 @@ def shortage_case(brief, costs, lead_days):
     best = s.get("bestSupplier")
     cost_extra = short * costs.get(s["part"], 0)
     opts = []
-    if inbound:
+    if inbound and dt(inbound["likely"]) > now + timedelta(days=1):
         covers = inbound["qty"] >= short
         days = max(0, (dt(inbound["likely"]) - now).days)
         what = "shipment already on the way" if inbound["type"] == "in transit" else "open purchase order"
-        opts.append(option(1, "Ask %s to speed up the %s" % (inbound["supplier"], "shipment" if inbound["type"] == "in transit" else "PO"),
-                           "%s's %s units are likely on %s. Message to send: \"We are %s short of %s for %s. Can the %s arrive by %s?\" "
-                           "Costs $0 extra; the orders still wait until it lands."
-                           % (inbound["supplier"], format(int(inbound["qty"]), ","), spoken(inbound["likely"], now), count(short, "unit"),
-                              s["name"], count(s["ordersAtRisk"], "store order"), what, spoken(now + timedelta(days=1), now)),
+        arrives = day(now + timedelta(days=1))
+        opts.append(option(1, "Plan a faster arrival from %s" % inbound["supplier"],
+                           "%s's %s units are expected %s. Move the planning date to %s on the %s. "
+                           "This updates SCO only. Ask the supplier to confirm separately."
+                           % (inbound["supplier"], format(int(inbound["qty"]), ","), spoken(inbound["likely"], now),
+                              spoken(arrives, now), what),
                            0 if covers else value, days, {"type": "expedite", "supplier": inbound["supplier"],
-                                                          "ref": inbound.get("purchaseOrder") or inbound.get("shipment")},
-                           recommended=covers))
+                           "supplierId": inbound["supplierId"], "shipment": inbound.get("shipment"),
+                           "purchaseOrder": inbound.get("purchaseOrder"), "line": inbound.get("purchaseOrderLine"),
+                           "arrives": arrives}, recommended=covers))
     if best:
         opts.append(option(len(opts) + 1, "Buy %s extra from %s" % (count(short, "unit"), best["supplier"]),
                            "%s has the best on-time record (%s%%). %s at what CrunchCo usually pays; the usual lead time is %s."
                            % (best["supplier"], best["onTimePct"], usd(cost_extra), count(lead_days.get(s["part"]) or 0, "day") if lead_days.get(s["part"]) else "not on file"),
-                           cost_extra, (lead_days.get(s["part"]) or 0) * 24, {"type": "buy", "supplier": best["supplier"], "units": short},
+                           cost_extra, (lead_days.get(s["part"]) or 0) * 24, {"type": "buy", "supplier": best["supplier"], "supplierId": best["supplierId"],
+                            "arrives": day(now + timedelta(days=max(1, lead_days.get(s["part"]) or 0))), "units": short},
                            recommended=not opts or not opts[0]["recommended"]))
     opts.append(option(len(opts) + 1, "Wait for the regular deliveries",
                        "%s worth %s stay unpacked (%s) until stock arrives%s."
@@ -120,7 +123,7 @@ def shortage_case(brief, costs, lead_days):
                     % (s["name"], count(short, "unit"), count(s["ordersAtRisk"], "store order"), ", ".join(s["baskets"]), spoken(s["firstShipBy"], now)),
             "impact": "%s of store orders cannot be packed." % usd(value),
             "recommendation": opts[[o["recommended"] for o in opts].index(1)]["name"] if any(o["recommended"] for o in opts) else opts[0]["name"],
-            "fingerprint": fingerprint(["shortage", s["part"], short, s["ordersAtRisk"], inbound and (inbound["qty"], inbound["likely"])]),
+            "fingerprint": fingerprint(["shortage", s["part"], short, s["ordersAtRisk"], inbound and (inbound["qty"], inbound["likely"], inbound.get("shipment"), inbound.get("purchaseOrder"), inbound.get("purchaseOrderLine")), opts]),
             "options": opts}
 
 
@@ -183,7 +186,7 @@ def cases(q, brief, plan, as_of, window_days):
             "byKind": {c["kind"]: c["atStake"] for c in out}}
 
 
-def apply_moves(q, run, plan, mode):
+def apply_moves(q, journal, plan, mode):
     """Carry out a zone move: shift each item's share of stock from one zone to another
     and update both zones' free room. Returns what was moved."""
     moves = plan["moves"] if mode == "all" else [m for m in plan["moves"] if m["overBy"] >= 15] if mode == "worst" else []
@@ -198,23 +201,29 @@ def apply_moves(q, run, plan, mode):
         stock_share[(m["productId"], m["toZone"])] = stock_share.get((m["productId"], m["toZone"]), 0.0) + part
         m["units"] -= m["unitsToMove"]
         for key in ((m["productId"], m["fromZone"]), (m["productId"], m["toZone"])):
-            if q("SELECT ID FROM BasketGuard_Data.ZoneSlot WHERE productId = ? AND zoneId = ?", *key):
-                run("UPDATE BasketGuard_Data.ZoneSlot SET shareOfStock = ? WHERE productId = ? AND zoneId = ?", round(stock_share[key], 6), *key)
+            table = "BasketGuard_Data.ZoneSlot"
+            rowid = journal.id_for(table, *key)
+            share = round(stock_share[key], 6)
+            if rowid is not None:
+                journal.update(table, rowid, {"shareOfStock": share})
             else:
-                run("INSERT INTO BasketGuard_Data.ZoneSlot (productId, zoneId, shareOfStock) VALUES (?,?,?)", key[0], key[1], round(stock_share[key], 6))
-        run("UPDATE BasketGuard_Data.Zone SET freeCapacityUnits = freeCapacityUnits - ? WHERE zoneId = ?", m["unitsToMove"], m["toZone"])
-        run("UPDATE BasketGuard_Data.Zone SET freeCapacityUnits = freeCapacityUnits + ? WHERE zoneId = ?", m["unitsToMove"], m["fromZone"])
+                journal.insert(table, {"productId": key[0], "zoneId": key[1], "shareOfStock": share})
+        for zone, direction in ((m["toZone"], -1), (m["fromZone"], 1)):
+            table = "BasketGuard_Data.Zone"
+            rowid = journal.id_for(table, zone)
+            old_cap = journal.values(table, rowid, ("freeCapacityUnits",))["freeCapacityUnits"]
+            journal.update(table, rowid, {"freeCapacityUnits": int(old_cap) + direction * m["unitsToMove"]})
         done.append({"item": m["name"], "units": m["unitsToMove"], "from": m["fromZoneName"], "to": m["toZoneName"], "value": m["value"]})
     return {"moved": done, "units": sum(d["units"] for d in done), "value": money(sum(d["value"] for d in done))}
 
 
-def apply_expiry(run, lots, action):
+def apply_expiry(journal, lots, action):
     pulled = [x for x in lots if x["days"] <= 0 and x["status"] != PULLED] if action.get("pull") else []
     local = [x for x in lots if x["days"] > 0 and x["status"] not in (PULLED, LOCAL)] if action.get("local") else []
-    for x in pulled:
-        run("UPDATE SC_Data.ProductInventory SET status = ? WHERE uid = ?", PULLED, x["uid"])
-    for x in local:
-        run("UPDATE SC_Data.ProductInventory SET status = ? WHERE uid = ?", LOCAL, x["uid"])
+    table = "SC_Data.ProductInventory"
+    for rows, status in ((pulled, PULLED), (local, LOCAL)):
+        for x in rows:
+            journal.update(table, journal.id_for(table, x["uid"]), {"status": status})
     return {"pulledLots": len(pulled), "pulledUnits": sum(x["quantity"] for x in pulled),
             "localLots": len(local), "localUnits": sum(x["quantity"] for x in local),
             }

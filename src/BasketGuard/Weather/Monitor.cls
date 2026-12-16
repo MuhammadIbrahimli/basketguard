@@ -131,7 +131,7 @@ ClassMethod Evaluate(source As %String = "") As %DynamicObject
 
 ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObject [ Private ]
 {
-    &sql(SELECT TOP 1 uid INTO :openUid FROM SC_Data.Issue WHERE issueCategory = :cat AND impactedObjectId = :loc AND status = 'open')
+    &sql(SELECT TOP 1 uid INTO :openUid FROM SC_Data.Issue WHERE issueCategory = :cat AND impactedObjectId = :loc AND status IN ('open','workflow','workflow action triggered','workflow action error'))
     set hasOpen = (SQLCODE = 0)
     set issue = ""
     if hasOpen {
@@ -196,7 +196,7 @@ ClassMethod Status() As %DynamicObject
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT readingTime, relativeHumidity, temperatureC, source FROM BasketGuard_Data.HumidityReading WHERE locationId = ? AND readingTime BETWEEN ? AND ? ORDER BY readingTime", loc, now, until)
     while rs.%Next() { do out.hours.%Push({"time": (rs.readingTime), "rh": (+rs.relativeHumidity), "tempC": (rs.temperatureC), "source": (rs.source)}) }
     set cat = ..#ISSUECATEGORY
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, description, severity, urgency, recordCreatedTime FROM SC_Data.Issue WHERE issueCategory = ? AND status = 'open' ORDER BY recordCreatedTime DESC", cat)
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, description, severity, urgency, recordCreatedTime FROM SC_Data.Issue WHERE issueCategory = ? AND status IN ('open','workflow','workflow action triggered','workflow action error') ORDER BY recordCreatedTime DESC", cat)
     while rs.%Next() { do out.openIssues.%Push({"uid": (rs.uid), "description": (rs.description), "severity": (rs.severity), "urgency": (rs.urgency), "created": (rs.recordCreatedTime)}) }
     quit out
 }
