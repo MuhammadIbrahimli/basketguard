@@ -333,7 +333,7 @@ ClassMethod DecideLocked(uid As %String, optionNumber As %String, why As %String
         if a.workflowId = "" quit {"httpStatus": 409, "error": "The planner task is still being linked to this SCO issue."}
         if $data(^BasketGuard("workflowSubmit", uid)) quit {"httpStatus": 409, "error": "SCO is already handling this choice."}
         set why = $extract($zstrip(why, "<>W"), 1, 400)
-        set ^BasketGuard("workflowSubmit", uid) = $listbuild(a.%Id(), optionNumber, user, why)
+        set ^BasketGuard("workflowSubmit", uid) = $listbuild(a.%Id(), optionNumber, user, why, ##class(BasketGuard.Demo).Now())
         quit {"submitWorkflow": true, "why": (why)}
     }
     if a.status '= "completed" quit {"httpStatus": 409, "error": "Wait for SCO to open the workflow task."}
@@ -477,6 +477,7 @@ ClassMethod RecordDecision(uid, c, a, opt, nothing, why, user, path) As %Dynamic
                    "option": (optionNumber), "optionName": (opt.name), "decidedBy": (d.decidedBy),
                    "decidedAt": (d.decidedAt), "why": (d.why), "costAfter": (+opt.costImpact),
                    "valueProtected": (+d.valueProtected), "done": (done), "changes": (fields)}
+        do ##class(BasketGuard.Demo).Touch("decision", user)
         tcommit
     } catch ex {
         while $tlevel > transaction { trollback 1 }
@@ -572,6 +573,7 @@ ClassMethod UndoLocked(uid, why, user) As %DynamicObject [ Private ]
     set d.undoneBy = $extract(user, 1, 64), d.undoneAt = $zdatetime($ztimestamp, 3), d.undoReason = $extract($zstrip(why, "<>W"), 1, 512)
     set d.reopenedIssue = issue.uid
     $$$ThrowOnError(d.%Save())
+    do ##class(BasketGuard.Demo).Touch("undo", user)
     tcommit
     set r = ..Sco("RunIssueAnalysis", issue.uid)
     quit {"httpStatus": 200, "undone": true, "issue": (uid), "reopenedIssue": (issue.uid),
@@ -619,10 +621,11 @@ ClassMethod Reset() As %DynamicObject
         &sql(UPDATE SC_Data.ProductInventory SET status = NULL WHERE status IN ('BG-Pulled', 'BG-LocalSale'))
         set lots = $select(SQLCODE = 0: %ROWCOUNT, 1: 0)
         &sql(DELETE FROM BasketGuard_Data.Decision)
-        tcommit
         set ^BasketGuard("asOf") = ##class(BasketGuard.Util).#DEFAULTASOF
+        tcommit
         $$$ThrowOnError(##class(BasketGuard.Installer).BuildCubes())
         set poll = ##class(BasketGuard.Weather.Monitor).Poll()
+        do ##class(BasketGuard.Demo).MarkClean()
         set out = {"reset": true, "asOf": (##class(BasketGuard.Util).AsOf()), "lotsRestored": (lots), "weather": (poll.action)}
     } catch ex {
         while $tlevel > transaction { trollback 1 }
