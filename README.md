@@ -36,7 +36,7 @@ Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` 
 
 ## 3-minute tour for judges
 
-1. **Open the dashboard**: the [live demo](https://basketguard.developer.iris-cloud.app/) (no login), the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/), or http://localhost:42773/api/basketguard/ after the install below. The first line is the day in dollars: *Move 12,441 units to Mezzanine C before the peak: it protects $70,542 of stock. Doing nothing on these 3 problems would cost $460,980; the recommended options save $249,498.*
+1. **Open the dashboard**: the [live demo](https://basketguard.developer.iris-cloud.app/) (no login), the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/), or http://localhost:42773/api/basketguard/ after the install below. The first line is the day in dollars. The saved snapshot, for example, says: *Move 12,441 units to Mezzanine C before the peak: it protects $70,542 of stock. Doing nothing on these 3 problems would cost $460,980; the recommended options save $249,498.*
 2. **Pick the short part.** Under **Do this first**, look for **Waiting for BasketGuard Planner in SCO workflow**. Pick a priced option, write why, and press **Decide and close the issue**. On a local install, the same task is visible in the SC namespace Workflow Inbox.
 3. **See what changed.** Open **Changed fields** under **Done today**. SCO records who made the choice. A purchase stays in SCO; nothing goes to a supplier. The Monday plan and the shortage what-if both read the updated inbound data.
 4. **Press Undo.** The original values come back. SCO opens a new issue linked to the old one and analyses it again. Wait for the new card and decide again.
