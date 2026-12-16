@@ -222,6 +222,7 @@ ClassMethod State() As %DynamicObject
         throw ex
     }
     lock -^BasketGuard("decisions")
+    do ..ReconcileWorkflowNotes()
     set n = open.%Size()
     set headline = $select(n = 0: "Nothing waits for a decision right now.",
         1: lead_$select(lead '= "": " ", 1: "")_"Doing nothing on "_$select(n = 1: "this problem", 1: "these "_n_" problems")_" would cost "_..Usd(nothing)_"; the recommended options save "_..Usd(protect)_".")
@@ -372,7 +373,45 @@ ClassMethod FinalizeWorkflow(uid As %String, aid As %Integer, choice As %String,
     }
     kill ^BasketGuard("workflowSubmit", uid)
     lock -^BasketGuard("decisions")
+    // Workflow can write its own note after the BPL yields. Repair the reason
+    // from the authenticated receipt without submitting or applying the task again.
+    if $$$ISOK(sc) {
+        try { job ..AuditWorker()::1 } catch { }
+    }
     quit sc
+}
+
+/// At most one short-lived job per namespace. Covers choices made only in the Inbox.
+ClassMethod AuditWorker()
+{
+    lock +^BasketGuard("workflowAuditWorker"):0
+    else  quit
+    for pass = 1:1:8 {
+        hang 15
+        do ..ReconcileWorkflowNotes()
+    }
+    lock -^BasketGuard("workflowAuditWorker")
+}
+
+/// Keep a later SCO Workflow note, but preserve the planner's actual submitted why.
+/// Touch only our closed issues whose resolution user still matches our receipt.
+ClassMethod ReconcileWorkflowNotes()
+{
+    lock +^BasketGuard("decisions"):0
+    else  quit
+    try {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 40 i.ID AS iid,d.decidedBy AS planner,d.why AS reason FROM BasketGuard_Data.Decision d JOIN SC_Data.Issue i ON i.uid=d.issueUid WHERE d.path='workflow' AND d.why IS NOT NULL AND i.status='closed' AND i.source='BasketGuard' AND d.decidedAt >= ? ORDER BY d.decidedAt DESC,d.ID DESC", ..UTCAgo(86400))
+        while rs.%Next() {
+            set issue = ##class(SC.Data.Issue).%OpenId(rs.iid)
+            continue:'$isobject(issue)
+            continue:(issue.status'="closed")||(issue.resolutionUser'=rs.planner)||(rs.reason="")
+            continue:issue.resolutionNote[rs.reason
+            set suffix = " Why: "_rs.reason
+            set issue.resolutionNote = $extract(issue.resolutionNote,1,512-$length(suffix))_suffix
+            do issue.%Save()
+        }
+    } catch { }
+    lock -^BasketGuard("decisions")
 }
 
 /// The private console can explain a failure after the API has returned 202.
