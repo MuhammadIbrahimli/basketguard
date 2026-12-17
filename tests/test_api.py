@@ -335,8 +335,18 @@ if expedite:
     _, before_supply = call(query)
     code, rec = pick(shortage, expedite["number"], "Bring this receipt forward for holiday orders")
     changes = rec.get("changes", [])
+    inbound_edits = [c for c in changes if c["table"] in ("SC_Data.SupplyShipment", "SC_Data.PurchaseOrderLine")]
     check("expedite writes exactly one native forecast date, no purchase",
-          code == 202 and len(changes) == 1 and changes[0]["field"] in ("estimatedTimeOfArrival", "requestedDeliveryDate"), (code, changes))
+          code == 202 and len(inbound_edits) == 1 and inbound_edits[0]["field"] in ("estimatedTimeOfArrival", "requestedDeliveryDate")
+          and not any(c["table"] == "SC_Data.PurchaseOrder" for c in changes), (code, changes))
+    dispatches = [c["new"] for c in changes if c["table"] == "SC_Data.SalesShipment" and c["field"] == "uid"]
+    shipped = [c["new"] for c in changes if c["table"] == "SC_Data.SalesShipmentLine" and c["field"] == "quantityShipped"]
+    check("expedite creates linked planned ship-today rows without recording any actual shipped units",
+          bool(dispatches) and bool(shipped) and all(float(x) == 0 for x in shipped), (dispatches, shipped))
+    for shipment in dispatches:
+        response, plan = call("/api/SC/scdata/v1/salesshipments/" + shipment)
+        check("SCO reads the draft as Planned, not shipped", response == 200 and plan.get("status") == "Planned"
+              and not plan.get("actualShipDate") and not plan.get("notifyCarrier"), (response, plan))
     _, after_supply = call(query)
     def key(row):
         return row.get("shipment"), row.get("purchaseOrder"), row.get("purchaseOrderLine")
@@ -347,6 +357,9 @@ if expedite:
     status, restored = undo(shortage)
     _, restored_supply = call(query)
     check("undo restores the exact earlier forecast date", status == 200 and restored.get("undone") and restored_supply.get("baselineInbound") == before_supply.get("baselineInbound"), (status, restored))
+    for shipment in dispatches:
+        missing, _ = call("/api/SC/scdata/v1/salesshipments/" + shipment)
+        check("undo removes each complete planned outbound dispatch", missing == 404, (shipment, missing))
     if restored.get("reopenedIssue"):
         shortage = find_ready(restored["reopenedIssue"])
 buy = next((o for o in shortage.get("analysis", {}).get("options", []) if o["name"].startswith("Buy ")), {})

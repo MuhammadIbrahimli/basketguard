@@ -71,7 +71,16 @@ ClassMethod ApplyJSON(kind As %String, actionJSON As %String, part As %String = 
         done["summary"] = done["summary"][0].upper() + done["summary"][1:]
     elif kind == "shortage":
         from basketguard_supply_actions import apply
-        done = apply(q, journal, action, part, util.AsOf())
+        from basketguard_action_chain_plan import snapshot
+        from basketguard_outbound import plan
+        asof, window = util.AsOf(), int(util._GetParameter("SHIPWINDOWDAYS"))
+        writes_supply = action.get("type") in ("buy", "expedite")
+        before = snapshot(q, asof, window) if writes_supply else None
+        done = apply(q, journal, action, part, asof)
+        if writes_supply:
+            planned = plan(q, journal, before, snapshot(q, asof, window), part, asof)
+            if planned:
+                done["summary"] += " Planned %d store dispatch(es) in SCO; nothing sent." % len(planned)
     else:
         done = {"summary": "Nothing to do."}
     done["changes"] = journal.entries
@@ -89,7 +98,7 @@ ClassMethod RestoreJSON(changes As %String, supplyOnly As %Boolean = 0) [ Langua
     q = lambda sql, *args: [tuple(r) for r in iris.sql.exec(sql, *args)]
     changes = json.loads(changes)
     if supplyOnly:
-        changes = [e for e in changes if e["table"] in ("SC_Data.PurchaseOrder", "SC_Data.PurchaseOrderLine", "SC_Data.SupplyShipment")]
+        changes = [e for e in changes if e["table"] in ("SC_Data.PurchaseOrder", "SC_Data.PurchaseOrderLine", "SC_Data.SupplyShipment", "SC_Data.SalesShipment", "SC_Data.SalesShipmentLine")]
     Journal(q, lambda sql, *args: iris.sql.exec(sql, *args)).undo(changes)
 }
 
