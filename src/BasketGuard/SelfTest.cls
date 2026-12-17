@@ -19,6 +19,7 @@ ClassMethod Run(auth As %String = "") As %DynamicObject
     do ..Add(out, "Decisions", "Each problem to decide is an open SCO Issue that SCO's issue analysis fills with options", "Decisions")
     do ..Add(out, "Decisions", "Every decision Sam made closed its SCO Issue, with who decided and why", "Closed")
     do ..Add(out, "Decisions", "Undo records link the closed original to a replacement SCO issue", "UndoLinks")
+    do ..Add(out, "Decisions", "Draft documents are not sent; Undo cancels downloads", "DraftDocuments")
     do ..Add(out, "Shortage", "Unsent BasketGuard purchase orders have a positive quantity and a part", "PlannedOrders")
     do ..Add(out, "Demo", "Local installs never auto-reset and shared demo status is explicit", "AutoResetGuard")
     do ..Add(out, "API", "Every route of the REST API is in the generated OpenAPI spec", "OpenAPI")
@@ -163,6 +164,26 @@ ClassMethod Decisions(Output detail As %String, arg = "") As %Boolean
     }
     set detail = $select(bad '= "": "Problem with "_$listtostring(bad, ", "), 1: s.open.%Size()_" open, "_ready_" with SCO's options ready, "_s.pending_" being analysed by SCO")
     quit bad = ""
+}
+
+ClassMethod DraftDocuments(Output detail As %String, arg = "") As %Boolean
+{
+    set records = ##class(BasketGuard.Decisions).Done().%GetIterator(), ok = 1, n = 0
+    while records.%GetNext(, .decision) {
+        set docs = decision.documents.%GetIterator()
+        while docs.%GetNext(, .d) {
+            set payload = ##class(BasketGuard.Decisions).Document(decision.issue, d.id), n = n + 1
+            if decision.undoneAt '= "" {
+                if $isobject(payload) || (d.status '= "cancelled by undo") set ok = 0
+            } elseif '$isobject(payload) {
+                set ok = 0
+            } elseif (payload.status '= "not sent, demo") || (payload.documentId '= d.id) {
+                set ok = 0
+            }
+        }
+    }
+    set detail = $select(n = 0: "No draft documents yet (download and cancellation also run in CI).", 1: n_" draft document record(s) checked.")
+    quit ok
 }
 
 ClassMethod ZoneAccuracy(Output detail As %String, arg = "") As %Boolean

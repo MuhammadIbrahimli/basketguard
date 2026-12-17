@@ -34,6 +34,8 @@ On Windows use `python`, not `python3`: there `python3` is usually a Microsoft S
 
 Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` / `SYS`) and http://localhost:42773/api/basketguard/docs (interactive API docs). The web port is 42773, below the port range that Windows reserves for Hyper-V and WSL.
 
+**Planning boundary.** The contest SCO image has requested and committed store ship dates, not a separate planned ship date. BasketGuard does not overwrite a customer's request or promise. The contest dataset has no local-sales customer/destination, so lots marked for local sales are not turned into a native shipment with invented data. Draft JSON is for review, not a standards-validated X12 envelope; nothing is sent.
+
 ## 3-minute tour for judges
 
 1. **Open the dashboard**: the [live demo](https://basketguard.developer.iris-cloud.app/) (no login), the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/), or http://localhost:42773/api/basketguard/ after the install below. The first line is the day in dollars. The saved snapshot, for example, says: *Move 12,441 units to Mezzanine C before the peak: it protects $70,542 of stock. Doing nothing on these 3 problems would cost $460,980; the recommended options save $249,498.*
@@ -80,6 +82,7 @@ The page is laid out like a printed shipping sheet: paper, ink, one green for wh
 | 2. Next-expiring lot API | `GET /api/basketguard/lots/next/{item}?location=&asOf=&windowDays=21` returns the in-stock lot that expires next. It skips expired lots and lots expiring within the ship window, and lists each skipped lot with its reason. It returns 404 when there is no stock. | SCO inventory data (`SC_Data.ProductInventory`), IRIS REST (`%CSP.REST`) |
 | 3. Humidity alerts | Business service **BasketGuard.Weather** is added to SCO's production and runs every hour. It pulls the Open-Meteo hourly forecast for the warehouse's coordinates, stores readings in `BasketGuard_Data.HumidityReading` and feeds cube `BGHumidity`. When the 48-hour peak reaches the threshold (80%), it opens one SCO **Issue** (category *Humidity*, severity by peak level, urgency by hours to peak) with the soft-goods stock at risk. It never opens duplicates. KPI **BG_WarehouseHumidity** has watch and warning thresholds. | Data Integration (interoperability production), Business KPI, Issue Management (`SC_Data.Issue`, visible in `/api/SC/scdata/v1/issues`) |
 | Decisions and undo | The BPL saves priced scenarios, then sends a task to **BasketGuard Planner**. A dashboard answer uses `completeissueworkflow`; the native Inbox also feeds the same decision process. The card identifies the direct SCO fallback when workflow is unavailable. Undo restores the saved fields and reruns analysis on a replacement issue linked to the original. | Issue Management, Workflow Inbox, Interoperability BPL |
+| Planned store dispatch and drafts | When an earlier receipt makes a store order ready today, BasketGuard creates a `Planned` SCO sales shipment linked to the store order lines, with zero actual shipped units and no carrier notification. Buy saves an 850-style JSON purchase draft; a planned dispatch saves an 856-style JSON draft. Download them from the **Documents** line under **Done today**; **Changed fields** groups the records by type. Undo removes the planned records and cancels the downloads. | Native SalesShipment and SalesShipmentLine; IRIS decision journal |
 | Shortage decisions | Expedite updates the existing inbound planning date. Buy creates an open purchase order and one line for the part. Nothing is sent to any supplier. Changed fields are visible in the decision. | Native SCO purchase orders and inbound shipments, Embedded Python |
 | 4. Warehouse dashboard | Cubes `BGLotFreshness` and `BGOrderService`. KPIs **BG_UnshippableStock**, **BG_LateStoreOrders** (by store) and **BG_LateOrderValue**. `GET /api/basketguard/monday` returns the plan. The dashboard page is served by the same REST app. | Analytics cubes, Business KPIs, dashboard |
 
@@ -199,7 +202,8 @@ All routes are under `/api/basketguard` and use IRIS password authentication. An
 | `GET /decisions` | open SCO issues, priced options, workflow status, and decisions made in the last 24 hours |
 | `POST /decisions/{issue}` | select an SCO option (`{"option":1,"why":"..."}`); an asynchronous workflow submission returns 202 |
 | `POST /decisions/{issue}/undo` | restore saved values, record who undid the decision, and open a linked SCO issue; optional `{"why":"..."}` |
-| `GET /selftest` | the ten checks behind "Check everything", with pass or fail |
+| `GET /decisions/{uid}/documents/{docId}` | Download an active, unsent 850- or 856-style JSON draft; returns 404 after Undo or Reset. |
+| `GET /selftest` | the checks behind "Check everything", with pass or fail |
 | `POST /demo/reset` | put stock, zones, decisions and the date back as installed |
 | `GET /asof` · `PUT /asof` | the as-of date (`{"asOf":"2026-12-14"}`), which rebuilds the cubes |
 | `GET /openapi.json` · `GET /docs` | OpenAPI 3.0.3 for this API (or `?class=` any REST class) · interactive explorer |

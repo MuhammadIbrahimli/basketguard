@@ -97,6 +97,12 @@ class Journal:
     def undo(self, entries):
         for entry in reversed(entries):
             table, rowid, old, new = (entry[k] for k in ("table", "id", "old", "new"))
+            if entry["op"] == "document":
+                if table != "BasketGuard.Document" or old or new.get("status") != "not sent, demo":
+                    raise ValueError("Invalid BasketGuard document journal")
+                # The owning Decision is marked undone in the same transaction.
+                # The audit stream survives, but the artifact is no longer downloadable.
+                continue
             if entry["op"] == "insert" and set(new) == set(CREATE[table]) and not old:
                 if self.values(table, rowid, new) != new:
                     raise ValueError(f"Another change exists on {table}/{rowid}. Undo did not overwrite it.")

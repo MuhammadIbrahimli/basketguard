@@ -126,7 +126,7 @@ check("what-if: dry air means nothing to move", code == 200 and not dry["moves"]
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented, including undo", len(ops) == 25 and ("get", "/demo/state") in ops and ("get", "/zones/accuracy") in ops and ("post", "/decisions/{uid}/undo") in ops and ("get", "/bi/supplier-shipments") in ops and ("get", "/shortages/whatif") in ops, len(ops))
+check("every UrlMap route is documented, including undo", len(ops) == 26 and ("get", "/decisions/{uid}/documents/{docId}") in ops and ("get", "/demo/state") in ops and ("get", "/zones/accuracy") in ops and ("post", "/decisions/{uid}/undo") in ops and ("get", "/bi/supplier-shipments") in ops and ("get", "/shortages/whatif") in ops, len(ops))
 check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
 check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
 check("operation ids are unique", len({o["operationId"] for ms in spec["paths"].values() for o in ms.values()}) == len(ops), "")
@@ -343,6 +343,18 @@ if expedite:
     shipped = [c["new"] for c in changes if c["table"] == "SC_Data.SalesShipmentLine" and c["field"] == "quantityShipped"]
     check("expedite creates linked planned ship-today rows without recording any actual shipped units",
           bool(dispatches) and bool(shipped) and all(float(x) == 0 for x in shipped), (dispatches, shipped))
+    docs = rec.get("documents", [])
+    doc_urls = [A + "/decisions/" + shortage["uid"] + "/documents/" + d["id"] for d in docs if d["type"] == "856"]
+    check("each planned dispatch has exactly one unsent document", len(doc_urls) == len(dispatches) and bool(doc_urls), docs)
+    references = []
+    for url in doc_urls:
+        status, doc = call(url)
+        check("downloaded 856-style draft records planned quantities, never actual shipment",
+              status == 200 and doc.get("status") == "not sent, demo" and doc.get("style") == "856"
+              and bool(doc.get("lines")) and all(float(line["plannedQuantity"]) > 0 for line in doc["lines"]), (status, doc))
+        if status == 200:
+            references.append(doc.get("shipment"))
+    check("856 draft references match the exact native dispatches", set(references) == set(dispatches), references)
     for shipment in dispatches:
         response, plan = call("/api/SC/scdata/v1/salesshipments/" + shipment)
         check("SCO reads the draft as Planned, not shipped", response == 200 and plan.get("status") == "Planned"
@@ -357,6 +369,12 @@ if expedite:
     status, restored = undo(shortage)
     _, restored_supply = call(query)
     check("undo restores the exact earlier forecast date", status == 200 and restored.get("undone") and restored_supply.get("baselineInbound") == before_supply.get("baselineInbound"), (status, restored))
+    for url in doc_urls:
+        missing, _ = call(url)
+        check("undo cancels each 856 download", missing == 404, (url, missing))
+    check("undo receipt marks the same documents cancelled",
+          len(restored.get("documents", [])) == len(doc_urls) and all(d.get("status") == "cancelled by undo"
+          for d in restored.get("documents", [])), restored)
     for shipment in dispatches:
         missing, _ = call("/api/SC/scdata/v1/salesshipments/" + shipment)
         check("undo removes each complete planned outbound dispatch", missing == 404, (shipment, missing))
@@ -376,7 +394,18 @@ if buy:
         added = [row for row in supply.get("baselineInbound", []) if row.get("purchaseOrder") == ids[0]]
         check("the new order contributes exactly its line quantity and date to what-if",
               len(added) == 1 and added[0]["units"] == short["unitsShort"] and added[0]["arrives"] == po.get("requestedDeliveryDate", "")[:10], added)
+        docs = [d for d in rec.get("documents", []) if d.get("type") == "850"]
+        check("buy stores one unsent 850-style draft", len(docs) == 1, docs)
+        if docs:
+            url = A + "/decisions/" + shortage["uid"] + "/documents/" + docs[0]["id"]
+            docstatus, doc = call(url)
+            check("850 download matches the native PO and its ordered quantity",
+                  docstatus == 200 and doc.get("purchaseOrder") == ids[0] and doc.get("status") == "not sent, demo"
+                  and float(doc["lines"][0]["quantity"]) == short["unitsShort"], (docstatus, doc))
         status, back = undo(shortage)
+        if docs:
+            docstatus, _ = call(url)
+            check("undo cancels the 850 download", docstatus == 404, docstatus)
         missing, _ = call("/api/SC/scdata/v1/purchaseorders/" + ids[0])
         _, supply = call(query)
         check("undo removes the generated order and its inbound supply", status == 200 and back.get("undone") and
