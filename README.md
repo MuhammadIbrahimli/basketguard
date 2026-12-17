@@ -4,6 +4,15 @@
 
 **TL;DR:** BasketGuard turns CrunchCo's supply chain data into a Monday-morning plan for Sam, the warehouse manager. One command sets up InterSystems Supply Chain Orchestrator with the contest data. It adds four SCO analytics cubes, five SCO Business KPIs, a next-lot REST API, an hourly humidity feed that opens SCO issues, a zone-by-zone plan that says which stock to move before a damp spell (from our own warehouse-sensor dataset), interactive API docs generated from the code, and a one-page dashboard that starts with **"Do this first"**. Each problem there is a real SCO issue with two or three options priced in dollars: Sam picks one, BasketGuard carries it out (moves the stock, pulls the lots, updates an arrival or creates an unsent purchase order) and closes the issue in SCO with who decided, when and why.
 
+## See it in 60 seconds
+
+1. Open the [live demo](https://basketguard.developer.iris-cloud.app/). Under **Do this first: decide in SCO**, find the **Candy Canes (12 ct) short** card: 50 units are missing.
+2. Select **Plan a faster arrival from Golden Oven Bakery** or **Buy 50 units extra from Cocoa Ridge Chocolatiers**. Add a reason in **Why**, then press **Decide and close the issue**.
+3. In **Done today**, open **Changed fields**. Compare the old and new arrival date, or check the new unsent purchase order. Nothing is sent to a supplier.
+4. Press **Undo** on that decision. The date goes back or the draft order is removed. A linked SCO issue opens again.
+
+[Watch the demo video](https://youtu.be/vz42pcurZtU).
+
 **Needs Supply Chain Orchestrator, not plain IRIS.** BasketGuard reads SCO's own tables (`SC_Data`), adds SCO Business KPIs and opens SCO issues, so it does not run on a plain InterSystems IRIS instance. The supported way to try it is the one-command Docker install below: `scripts/install.sh` pulls the free SCO Community image (`supplychainorchestrator-community:2026.1-1.7.3`) and sets everything up. To see it working, open the dashboard at http://localhost:42773/api/basketguard/ and run `tests/test_api.py`. IPM install also needs an SCO instance, see [Install with IPM](#install-with-ipm).
 
 **Live demo (no login, every button works):** https://basketguard.developer.iris-cloud.app/ on InterSystems Developer Cloud. Read-only snapshot: https://muhammadibrahimli.github.io/basketguard/
@@ -38,7 +47,7 @@ Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` 
 
 ## 3-minute tour for judges
 
-1. **Open the dashboard**: the [live demo](https://basketguard.developer.iris-cloud.app/) (no login), the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/), or http://localhost:42773/api/basketguard/ after the install below. The first line is the day in dollars. The saved snapshot, for example, says: *Move 12,441 units to Mezzanine C before the peak: it protects $70,542 of stock. Doing nothing on these 3 problems would cost $460,980; the recommended options save $249,498.*
+1. **Open the dashboard**: the [live demo](https://basketguard.developer.iris-cloud.app/) (no login), the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/), or http://localhost:42773/api/basketguard/ after the install below. The first line is the day in dollars. The saved snapshot, for example, says: *Move 12,441 units to Mezzanine C before the peak: it protects $70,542 of stock. Doing nothing on these 3 problems would cost $460,980; the recommended options save $249,498.* These dollar figures are estimates from the contest dataset, not measured savings or losses.
 2. **Pick the short part.** Under **Do this first**, look for **Waiting for BasketGuard Planner in SCO workflow**. Pick a priced option, write why, and press **Decide and close the issue**. On a local install, the same task is visible in the SC namespace Workflow Inbox.
 3. **See what changed.** Open **Changed fields** under **Done today**. SCO records who made the choice. A purchase stays in SCO; nothing goes to a supplier. The Monday plan and the shortage what-if both read the updated inbound data.
 4. **Press Undo.** The original values come back. SCO opens a new issue linked to the old one and analyses it again. Wait for the new card and decide again.
