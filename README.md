@@ -107,7 +107,7 @@ Open [Who to call on Monday](https://github.com/MuhammadIbrahimli/basketguard/tr
 
 ## Live demo on InterSystems Developer Cloud
 
-https://basketguard.developer.iris-cloud.app/ runs the current `main` branch; every push redeploys it. The shared cloud demo resets on the next page load after 20 idle minutes, or sooner with **Start fresh**; local installs never reset automatically.
+https://basketguard.developer.iris-cloud.app/ runs the current `main` branch; every push redeploys it. Your first change reserves the live warehouse for 20 minutes. Other visitors see when it frees up and can open the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/). The next page load after the reservation ends resets the warehouse before sharing it again. **Start fresh** resets it early without giving up your time. Local installs do not reserve or auto-reset the warehouse.
 
 The [`Dockerfile`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/Dockerfile) in the repo root builds one container from the SCO Community image with everything installed ([`cloud/build.sh`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/cloud/build.sh)); the SCO image's own web server answers on port 52773, so no web gateway is needed. In that image the dashboard opens without a login, so judges can decide, check and reset. Only the BasketGuard app is open: SCO's own APIs and the Management Portal keep their login with a new admin password (set it with the `BG_ADMIN_PASSWORD` variable; otherwise it is random). IRIS init method for Developer Cloud: `SC:##class(BasketGuard.Installer).CloudStart()` (fetches today's forecast and opens the issues).
 

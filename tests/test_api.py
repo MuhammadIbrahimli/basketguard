@@ -7,11 +7,11 @@ BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:" + os.environ.g
 AUTH = "Basic " + base64.b64encode(os.environ.get("IRIS_AUTH", "superuser:SYS").encode()).decode()
 failures = []
 
-def call(path, method="GET", body=None):
+def call(path, method="GET", body=None, opener=None):
     req = urllib.request.Request(BASE + path, method=method, data=None if body is None else json.dumps(body).encode(),
                                  headers={"Authorization": AUTH, "Content-Type": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=120) as r:
+        with (opener.open if opener else urllib.request.urlopen)(req, timeout=120) as r:
             raw = r.read()
             return r.status, (json.loads(raw) if r.headers.get_content_type() == "application/json" else raw.decode())
     except urllib.error.HTTPError as e:
@@ -392,45 +392,69 @@ if os.environ.get("CI") == "true" and urlparse(BASE).hostname in ("localhost", "
         if shell.returncode or "DEMO FIXTURE READY" not in shell.stdout or "<" in shell.stdout:
             raise AssertionError("Could not set demo test fixture: " + shell.stdout[-900:])
 
-    def set_day(value):
-        return call(A + "/asof", "PUT", {"asOf": value})
+    from http.cookiejar import CookieJar
+    jar_a, jar_b = CookieJar(), CookieJar()
+    visitor_a = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar_a))
+    visitor_b = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar_b))
+
+    def set_day(value, visitor=None):
+        return call(A + "/asof", "PUT", {"asOf": value}, opener=visitor)
 
     try:
-        # Even a stale timestamp must have no effect on a local page load.
+        # A stale cloud timestamp and lease must have no effect on a local install.
         check("fixture can set another planning date", set_day("2026-12-18")[0] == 200)
-        iris_demo('set ^BasketGuard("demoIdleSeconds")=10,^BasketGuard("demoChanged")=$listbuild(##class(BasketGuard.Demo).Now()-100,"demo visitor","date")')
+        iris_demo('set ^BasketGuard("demoIdleSeconds")=120,^BasketGuard("demoChanged")=$listbuild(##class(BasketGuard.Demo).Now()-200,"demo visitor","date"),^BasketGuard("demoLease")=$listbuild("stale",1)')
         page, _ = call(A + "/dashboard")
         _, kept = call(A + "/asof")
-        check("local page load never resets even with expired demo metadata", page == 200 and kept["asOf"].startswith("2026-12-18"), kept)
+        check("local page and write ignore expired cloud metadata",
+              page == 200 and kept["asOf"].startswith("2026-12-18") and set_day("2026-12-14")[0] == 200, kept)
 
-        iris_demo('set ^BasketGuard("demo")=1 kill ^BasketGuard("demoChanged"),^BasketGuard("demoResetAt")')
-        code, _ = call(A + "/humidity/poll?source=file", "POST", {})
-        _, wx = call(A + "/demo/state")
-        check("manual weather changes mark the shared demo", code == 200 and wx.get("lastChange", {}).get("kind") == "weather", wx)
-        check("a visitor can set a different demo date", set_day("2026-12-20")[0] == 200)
-        _, touched = call(A + "/demo/state")
-        check("shared demo remembers the kind, actor and shortened idle interval", touched.get("shared") and touched.get("used") and
-              touched.get("idleSeconds") == 10 and touched.get("lastChange", {}).get("kind") == "date" and
-              bool(touched.get("lastChange", {}).get("by")), touched)
-        before, _ = call(A + "/dashboard")
-        _, kept = call(A + "/asof")
-        check("an active shared demo page load does not reset", before == 200 and kept["asOf"].startswith("2026-12-20"), kept)
-        time.sleep(11.1)
-        _, overdue = call(A + "/demo/state")
-        _, still = call(A + "/asof")
-        check("API polling does not reset or extend the idle interval",
-              overdue.get("lastChange", {}).get("secondsAgo", -1) > 10 and still["asOf"].startswith("2026-12-20"), (overdue, still))
-        page, _ = call(A + "/dashboard")
-        _, fresh = call(A + "/demo/state")
-        _, restored = call(A + "/asof")
-        check("the next idle cloud page load resets to a clean baseline",
-              page == 200 and fresh.get("shared") and not fresh.get("used") and fresh.get("resetAt") and
-              restored["asOf"].startswith("2026-12-14"), (fresh, restored))
-        call(A + "/dashboard")
-        _, again = call(A + "/demo/state")
-        check("a second page load does not reset the fresh demo again", fresh.get("resetAt") == again.get("resetAt") and not again.get("used"), again)
+        iris_demo('set ^BasketGuard("demo")=1,^BasketGuard("demoAllowHttpCookie")=1 kill ^BasketGuard("demoLease"),^BasketGuard("demoChanged"),^BasketGuard("demoResetAt")')
+        page_a, _ = call(A + "/dashboard", opener=visitor_a)
+        page_b, _ = call(A + "/dashboard", opener=visitor_b)
+        check("two clean visitors get separate opaque demo cookies", page_a == page_b == 200 and
+              len(list(jar_a)) == len(list(jar_b)) == 1 and next(iter(jar_a)).value != next(iter(jar_b)).value)
+        denied, _ = set_day("2026-12-20")
+        check("a write without a visitor cookie cannot reserve the warehouse", denied == 409, denied)
+        check("invalid first action does not reserve the demo", set_day("nope", visitor_a)[0] == 400 and
+              call(A + "/asof", opener=visitor_b)[0] == 200)
+        code, _ = call(A + "/humidity/poll?source=file", "POST", {}, opener=visitor_a)
+        _, wx = call(A + "/demo/state", opener=visitor_a)
+        check("first actual weather change grants the fixed lease", code == 200 and wx.get("heldByYou") and
+              wx.get("lastChange", {}).get("kind") == "weather", (code, wx))
+        _, waiting = call(A + "/demo/state", opener=visitor_b)
+        check("second visitor sees only time and read-only snapshot", waiting.get("blocked") and
+              waiting.get("secondsRemaining", 0) > 0 and waiting.get("snapshotUrl") and "lastChange" not in waiting,
+              waiting)
+        check("holder can take another action", set_day("2026-12-20", visitor_a)[0] == 200)
+        _, holder = call(A + "/demo/state", opener=visitor_a)
+        _, kept = call(A + "/asof", opener=visitor_a)
+        check("holder keeps the changed date without extending the lease", kept["asOf"].startswith("2026-12-20") and
+              0 < holder.get("secondsRemaining", 0) <= wx["secondsRemaining"], (holder, kept))
+        for route, method, payload in (("/asof", "GET", None), ("/decisions", "GET", None),
+                                        ("/monday", "GET", None), ("/selftest", "GET", None),
+                                        ("/asof", "PUT", {"asOf": "2026-12-19"}), ("/demo/reset", "POST", {}),
+                                        ("/humidity/poll?source=file", "POST", {}),
+                                        ("/decisions/some-uid", "POST", {"option": "1"}),
+                                        ("/decisions/some-uid/undo", "POST", {})):
+            code, denied = call(A + route, method, payload, opener=visitor_b)
+            check(f"other visitor cannot access {method} {route}", code == 423 and denied.get("blocked") and
+                  "open" not in denied and "done" not in denied and "asOf" not in denied, (code, denied))
+        iris_demo('set ^BasketGuard("demoIdleSeconds")=2,$list(^BasketGuard("demoLease"),2)=##class(BasketGuard.Demo).Now()+2')
+        time.sleep(3.1)
+        _, overdue = call(A + "/demo/state", opener=visitor_b)
+        check("after expiry polling still does not expose the old warehouse",
+              overdue.get("secondsRemaining") == 0 and call(A + "/asof", opener=visitor_b)[0] == 423, overdue)
+        page, _ = call(A + "/dashboard", opener=visitor_b)
+        _, fresh = call(A + "/demo/state", opener=visitor_b)
+        _, restored = call(A + "/asof", opener=visitor_b)
+        check("next visitor gets the reset warehouse, not the former visitor's date",
+              page == 200 and not fresh.get("blocked") and not fresh.get("used") and fresh.get("resetAt") and
+              restored.get("asOf", "").startswith("2026-12-14"), (fresh, restored))
+        check("second visitor can take over after reset", set_day("2026-12-19", visitor_b)[0] == 200 and
+              call(A + "/asof", opener=visitor_a)[0] == 423)
     finally:
-        iris_demo('kill ^BasketGuard("demo"),^BasketGuard("demoIdleSeconds"),^BasketGuard("demoChanged"),^BasketGuard("demoResetAt")')
+        iris_demo('kill ^BasketGuard("demo"),^BasketGuard("demoAllowHttpCookie"),^BasketGuard("demoLease"),^BasketGuard("demoRevision"),^BasketGuard("demoIdleSeconds"),^BasketGuard("demoChanged"),^BasketGuard("demoResetAt")')
         call(A + "/demo/reset", "POST", {})
 
 # Leave the live forecast behind: the humidity checks above used the bundled sample feed,

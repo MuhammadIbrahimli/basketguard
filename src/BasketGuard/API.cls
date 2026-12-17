@@ -42,6 +42,11 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 /// GET /bi/supplier-shipments - fixed projection for Power BI, excluding contact details.
 ClassMethod SupplierShipments() As %Status
 {
+    quit ..LeaseRoute("LiveSupplierShipments", "read")
+}
+
+ClassMethod LiveSupplierShipments() As %Status [ Private ]
+{
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT Supplier, ShipmentId, Carrier, DeliveryStatus, DaysLate, CommittedArrival, EstimatedArrival, ActualArrival FROM BasketGuard_BI.SupplierShipments")
     set rows = []
     while rs.%Next() {
@@ -76,6 +81,11 @@ ClassMethod Health() As %Status
 /// GET /lots/next/{item}?location=LOC-WARE-001&asOf=2026-12-14&windowDays=21 — next lot to pick (first expiring lot that still clears the ship window), with every skipped lot and why.
 ClassMethod NextLot(item As %String) As %Status
 {
+    quit ..LeaseRoute("LiveNextLot", "read", item)
+}
+
+ClassMethod LiveNextLot(item As %String) As %Status [ Private ]
+{
     set asOf = $get(%request.Data("asOf", 1)), window = $get(%request.Data("windowDays", 1))
     if (asOf '= "") && '##class(BasketGuard.Util).IsDate(asOf) { quit ..BadRequest("asOf must be a real date YYYY-MM-DD.") }
     if (window '= "") && '$match(window, "\d{1,4}") { quit ..BadRequest("windowDays must be a whole number of days, 0 or more.") }
@@ -92,12 +102,22 @@ ClassMethod NextLot(item As %String) As %Status
 /// GET /zones/accuracy — synthetic loggers held out for 48 hours: error and per-limit outcomes.
 ClassMethod ZoneAccuracy() As %Status
 {
+    quit ..LeaseRoute("LiveZoneAccuracy", "read")
+}
+
+ClassMethod LiveZoneAccuracy() As %Status [ Private ]
+{
     write ##class(BasketGuard.Zones).AccuracyJSON()
     quit $$$OK
 }
 
 /// GET /zones[?outdoorPeak=95] — zone-by-zone humidity plan from BasketGuard's own dataset
 ClassMethod ZonePlan() As %Status
+{
+    quit ..LeaseRoute("LiveZonePlan", "read")
+}
+
+ClassMethod LiveZonePlan() As %Status [ Private ]
 {
     set peak = $get(%request.Data("outdoorPeak", 1))
     if (peak '= "") && ('$match(peak, "\d{1,3}(\.\d+)?") || (peak > 100)) { quit ..BadRequest("outdoorPeak is a relative humidity from 0 to 100.") }
@@ -107,6 +127,11 @@ ClassMethod ZonePlan() As %Status
 
 /// GET /shortages/whatif?part=PART001&units=50&arrives=2026-12-16 — what-if for a short part: if this many more units arrive on this date, which waiting store orders ship on their date, which still wait, and when the last one ships.
 ClassMethod ShortageWhatIf() As %Status
+{
+    quit ..LeaseRoute("LiveShortageWhatIf", "read")
+}
+
+ClassMethod LiveShortageWhatIf() As %Status [ Private ]
 {
     set part = $get(%request.Data("part", 1)), units = $get(%request.Data("units", 1)), arrives = $get(%request.Data("arrives", 1))
     if part = "" { quit ..BadRequest("part is required, for example part=PART001.") }
@@ -124,12 +149,22 @@ ClassMethod ShortageWhatIf() As %Status
 /// GET /suppliers/ontime — supplier scorecard, worst first: on-time %, average days late, shipments in transit past their promise.
 ClassMethod SupplierOnTime() As %Status
 {
+    quit ..LeaseRoute("LiveSupplierOnTime", "read")
+}
+
+ClassMethod LiveSupplierOnTime() As %Status [ Private ]
+{
     write ##class(BasketGuard.Monday).SupplierScorecard().%ToJSON()
     quit $$$OK
 }
 
 /// GET /monday — Sam's Monday plan: actions, shortages by part, late store orders, expiring lots, suppliers.
 ClassMethod Monday() As %Status
+{
+    quit ..LeaseRoute("LiveMonday", "read")
+}
+
+ClassMethod LiveMonday() As %Status [ Private ]
 {
     write ##class(BasketGuard.Monday).Brief().%ToJSON()
     quit $$$OK
@@ -138,12 +173,22 @@ ClassMethod Monday() As %Status
 /// GET /humidity — stored hourly humidity around now, the alert threshold and open humidity issues (times in UTC).
 ClassMethod Humidity() As %Status
 {
+    quit ..LeaseRoute("LiveHumidity", "read")
+}
+
+ClassMethod LiveHumidity() As %Status [ Private ]
+{
     write ##class(BasketGuard.Weather.Monitor).Status().%ToJSON()
     quit $$$OK
 }
 
 /// POST /humidity/poll {"source":"file"} — fetch the forecast now, store it and open an SCO Issue if it crosses the threshold (send source "file" to use the bundled sample feed)
 ClassMethod HumidityPoll() As %Status
+{
+    quit ..LeaseRoute("LiveHumidityPoll", "write")
+}
+
+ClassMethod LiveHumidityPoll() As %Status [ Private ]
 {
     set body = {}
     try { set:$isobject(%request.Content) body = {}.%FromJSON(%request.Content) } catch { }
@@ -157,6 +202,11 @@ ClassMethod HumidityPoll() As %Status
 /// (the class behind /api/SC/scbi/v1/kpi/values), so the dashboard needs only one login.
 ClassMethod KpiValue(name As %String) As %Status
 {
+    quit ..LeaseRoute("LiveKpiValue", "read", name)
+}
+
+ClassMethod LiveKpiValue(name As %String) As %Status [ Private ]
+{
     if $extract(name, 1, 3) '= "BG_" { set %response.Status = "404 Not Found" write {"error": "unknown KPI"}.%ToJSON() quit $$$OK }
     set r = ##class(BasketGuard.Util).KpiValue(name, $get(%request.Data("expandDimension", 1)), .status)
     set %response.Status = status
@@ -166,6 +216,11 @@ ClassMethod KpiValue(name As %String) As %Status
 
 /// GET /revenue — basket revenue by product: shipped vs still open.
 ClassMethod Revenue() As %Status
+{
+    quit ..LeaseRoute("LiveRevenue", "read")
+}
+
+ClassMethod LiveRevenue() As %Status [ Private ]
 {
     set out = []
     set sql = "SELECT l.productId, p.name, SUM(CASE WHEN %EXACT(o.orderStatus) IN ('Closed','FullShip') THEN l.value ELSE 0 END) shipped,"
@@ -183,6 +238,11 @@ ClassMethod Revenue() As %Status
 /// GET /items — parts held in the warehouse, for the lot finder.
 ClassMethod Items() As %Status
 {
+    quit ..LeaseRoute("LiveItems", "read")
+}
+
+ClassMethod LiveItems() As %Status [ Private ]
+{
     set out = []
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT %EXACT(i.productId) productId, MAX(%EXACT(p.name)) name FROM SC_Data.ProductInventory i LEFT JOIN SC_Data.Product p ON p.uid = i.productId GROUP BY %EXACT(i.productId) ORDER BY 1")
     while rs.%Next() { do out.%Push({"id": (rs.productId), "name": (rs.name)}) }
@@ -193,12 +253,22 @@ ClassMethod Items() As %Status
 /// GET /asof — the date the plan treats as "today".
 ClassMethod GetAsOf() As %Status
 {
+    quit ..LeaseRoute("LiveGetAsOf", "read")
+}
+
+ClassMethod LiveGetAsOf() As %Status [ Private ]
+{
     write {"asOf": (##class(BasketGuard.Util).AsOf())}.%ToJSON()
     quit $$$OK
 }
 
 /// PUT /asof {"asOf":"2026-12-21"} — set the date the plan treats as "today" (send "today" for the real date); rebuilds the date-based cubes.
 ClassMethod SetAsOf() As %Status
+{
+    quit ..LeaseRoute("LiveSetAsOf", "write")
+}
+
+ClassMethod LiveSetAsOf() As %Status [ Private ]
 {
     set asOf = ""
     try {
@@ -240,12 +310,22 @@ ClassMethod SetAsOf() As %Status
 /// GET /decisions — problems to decide as open SCO Issues, with the options SCO's issue analysis saved, the cost of doing nothing and today's decisions.
 ClassMethod DecisionsState() As %Status
 {
+    quit ..LeaseRoute("LiveDecisionsState", "read")
+}
+
+ClassMethod LiveDecisionsState() As %Status [ Private ]
+{
     write ##class(BasketGuard.Decisions).State().%ToJSON()
     quit $$$OK
 }
 
 /// POST /decisions/{uid} {"option":"1","why":"dry zones have room"} — carry out one of SCO's options for the issue and close it in SCO, recording who, when and why.
 ClassMethod Decide(uid As %String) As %Status
+{
+    quit ..LeaseRoute("LiveDecide", "write", uid)
+}
+
+ClassMethod LiveDecide(uid As %String) As %Status [ Private ]
 {
     set body = ""
     try { set body = {}.%FromJSON(%request.Content) } catch { }
@@ -263,6 +343,11 @@ ClassMethod Decide(uid As %String) As %Status
 /// POST /decisions/{uid}/undo — restore saved values and open a new SCO issue linked to this one.
 ClassMethod UndoDecision(uid As %String) As %Status
 {
+    quit ..LeaseRoute("LiveUndoDecision", "write", uid)
+}
+
+ClassMethod LiveUndoDecision(uid As %String) As %Status [ Private ]
+{
     set why = ""
     if $isobject(%request.Content) && (%request.Content.Size > 0) {
         try { set body = {}.%FromJSON(%request.Content) } catch { set body = "" }
@@ -279,21 +364,31 @@ ClassMethod UndoDecision(uid As %String) As %Status
 /// GET /demo/state — shared-demo idle window and its most recent change; never resets.
 ClassMethod DemoState() As %Status
 {
-    write ##class(BasketGuard.Demo).Status().%ToJSON()
-    quit $$$OK
+    quit ..LeaseRoute("", "state")
 }
 
 /// POST /demo/reset — put the demo back as installed: zones, lots and the as-of date; decisions are forgotten, closed SCO Issues stay as history.
 ClassMethod DemoReset() As %Status
 {
-    set r = ##class(BasketGuard.Decisions).Reset()
-    set:'r.reset %response.Status = "500 Internal Server Error"
+    quit ..LeaseRoute("LiveDemoReset", "write")
+}
+
+ClassMethod LiveDemoReset() As %Status [ Private ]
+{
+    set shared = ##class(BasketGuard.Demo).Enabled()
+    set r = $select(shared: ##class(BasketGuard.Demo).VisitorReset(), 1: ##class(BasketGuard.Decisions).Reset())
+    set:'r.reset %response.Status = $select(r.busy: "409 Conflict", 1: "500 Internal Server Error")
     write r.%ToJSON()
     quit $$$OK
 }
 
 /// GET /selftest — check everything: runs the checks a judge would make (data, KPIs, lot finder, weather issue, decisions, API) and answers pass or fail for each.
 ClassMethod SelfTest() As %Status
+{
+    quit ..LeaseRoute("LiveSelfTest", "read")
+}
+
+ClassMethod LiveSelfTest() As %Status [ Private ]
 {
     write ##class(BasketGuard.SelfTest).Run(%request.GetCgiEnv("HTTP_AUTHORIZATION")).%ToJSON()
     quit $$$OK
@@ -304,7 +399,7 @@ ClassMethod Dashboard() As %Status
 {
     if ##class(BasketGuard.Demo).Enabled() {
         do %response.SetHeader("Cache-Control", "no-store")
-        do ##class(BasketGuard.Demo).ResetIfIdle()
+        do ..LeaseRoute("", "page")
     }
     quit ..ServeFile("/dashboard/index.html")
 }
@@ -328,6 +423,107 @@ ClassMethod OpenAPISpec() As %Status
 ClassMethod Docs() As %Status
 {
     quit ..ServeFile("/dashboard/docs.html")
+}
+
+/// Serialize reads and edits while the shared demo has a visitor. This wrapper
+/// does not take the decisions lock; native SCO workflow workers can still finish.
+ClassMethod LeaseRoute(handler As %String, mode As %String, arg As %String = "") As %Status [ Private ]
+{
+    if '##class(BasketGuard.Demo).Enabled() {
+        if mode = "state" {
+            write ##class(BasketGuard.Demo).Status().%ToJSON()
+            quit $$$OK
+        }
+        quit ..LeaseInvoke(handler, arg)
+    }
+    do %response.SetHeader("Cache-Control", "no-store")
+    lock +^BasketGuard("demoLeaseGate"):10
+    else  quit $select(mode = "page": $$$OK, 1: ..LeaseBlocked(""))
+    set sc = $$$OK
+    try {
+        set visitor = ..VisitorKey((mode = "page") || (mode = "state"))
+        set sc = ..LeaseLocked(handler, mode, arg, visitor)
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    lock -^BasketGuard("demoLeaseGate")
+    quit sc
+}
+
+ClassMethod LeaseInvoke(handler As %String, arg As %String) As %Status [ Private ]
+{
+    if arg = "" quit $classmethod("BasketGuard.API", handler)
+    quit $classmethod("BasketGuard.API", handler, arg)
+}
+
+ClassMethod LeaseLocked(handler As %String, mode As %String, arg As %String, visitor As %String) As %Status [ Private ]
+{
+    set lease = ##class(BasketGuard.Demo).Lease()
+    set expires = +$listget(lease, 2)
+    set expired = (lease '= "") && (expires <= ##class(BasketGuard.Demo).Now())
+    if mode = "page" {
+        if expired {
+            do ##class(BasketGuard.Demo).ClearForHandoff()
+        } elseif lease = "" {
+            do ##class(BasketGuard.Demo).ResetIfIdle()
+        }
+        quit $$$OK
+    }
+    set blocked = (lease '= "") && (expired || '##class(BasketGuard.Demo).LeaseOwner(lease, visitor))
+    if mode = "state" {
+        if blocked {
+            write ..LeaseNotice(lease).%ToJSON()
+        } else {
+            set status = ##class(BasketGuard.Demo).Status()
+            set status.heldByYou = (lease '= ""), status.secondsRemaining = $select(lease = "": 0, 1: expires - ##class(BasketGuard.Demo).Now())
+            write status.%ToJSON()
+        }
+        quit $$$OK
+    }
+    if blocked quit ..LeaseBlocked(lease)
+    if mode = "read" quit ..LeaseInvoke(handler, arg)
+    if visitor = "" {
+        set %response.Status = "409 Conflict"
+        write {"error": "Open the demo page with cookies enabled before making a change."}.%ToJSON()
+        quit $$$OK
+    }
+    set before = +$get(^BasketGuard("demoRevision"))
+    set sc = ..LeaseInvoke(handler, arg)
+    if sc && ((before '= +$get(^BasketGuard("demoRevision"))) || (+%response.Status = 202)) {
+        do ##class(BasketGuard.Demo).Hold(visitor)
+    }
+    quit sc
+}
+
+ClassMethod LeaseNotice(lease As %String) As %DynamicObject [ Private ]
+{
+    set now = ##class(BasketGuard.Demo).Now(), expires = +$listget(lease, 2)
+    quit {"shared": true, "blocked": true, "idleSeconds": (##class(BasketGuard.Demo).IdleSeconds()),
+          "expiresUnix": ($select(expires > 0: expires - (47117 * 86400), 1: 0)),
+          "secondsRemaining": ($select(expires > now: expires - now, 1: 0)),
+          "snapshotUrl": "https://muhammadibrahimli.github.io/basketguard/"}
+}
+
+ClassMethod LeaseBlocked(lease As %String) As %Status [ Private ]
+{
+    set %response.Status = "423 Locked"
+    set notice = ..LeaseNotice(lease), notice.error = "The live demo is reserved by another visitor or resetting. Open the read-only snapshot or reload when it frees up."
+    write notice.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod VisitorKey(issue As %Boolean) As %String [ Private ]
+{
+    // The deployed site is HTTPS. Only the disposable HTTP CI fixture can opt out.
+    set secure = '$get(^BasketGuard("demoAllowHttpCookie"))
+    set name = $select(secure: "__Host-BGVisitor", 1: "BGVisitor")
+    set token = %request.GetCookie(name)
+    if (%request.CountCookie(name) '= 1) || ($length(token) '= 52) || ($translate(token, "0123456789ABCDEFGHIJKLMNOPQRSTUV") '= "") {
+        if 'issue quit ""
+        set token = $system.Encryption.Base32HexEncode($system.Encryption.GenCryptRand(32, 1))
+        do %response.SetCookie(name, token, "", "/", "", secure, 1, "Lax")
+    }
+    quit $system.Encryption.Base32HexEncode($system.Encryption.SHAHash(256, token))
 }
 
 /// Answer 400 with a message a person can act on.

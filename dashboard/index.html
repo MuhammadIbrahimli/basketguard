@@ -164,12 +164,13 @@
       <button class="ghost" id="resetDemo" title="Put the demo back as installed: stock, zones, date">Reset demo</button>
       <div id="sharedDemo" class="muted" hidden>
         <p id="sharedDemoText" role="status"></p>
+        <p id="demoWaitLinks" hidden><a href="https://muhammadibrahimli.github.io/basketguard/">See the read-only snapshot</a> · <a href="">Reload live demo</a></p>
         <button type="button" class="ghost" id="freshDemo" hidden>Start fresh</button>
       </div>
     </div>
   </section>
   <section class="checks" id="checks" hidden></section>
-  <main>
+  <main id="warehouse">
     <section class="first"><h2 class="sec">Do this first: decide in SCO</h2>
       <div class="stake" id="stake"></div>
       <div class="cases" id="cases"><p class="muted">Loading…</p></div>
@@ -216,6 +217,7 @@ const SOURCE = {"open-meteo": "live Open-Meteo forecast", "sample-file": "bundle
 const sourceName = s => SOURCE[s] || s;
 // Online demo: scripts/build_static_demo.py sets window.BG_STATIC and saves every GET answer as a file.
 const STATIC = window.BG_STATIC || null;
+let demoBusy = false;
 const staticFile = path => "data/" + path.replace(/^\//, "").replace(/[^A-Za-z0-9]+/g, "_") + ".json";
 async function get(path, opts) {
   if (STATIC) {
@@ -226,6 +228,11 @@ async function get(path, opts) {
   }
   // cache: "no-store": the plan changes as SCO works (issue analysis, decisions), so never show a saved copy
   const r = await fetch(API + path, Object.assign({credentials:"same-origin", cache:"no-store"}, opts || {}));
+  if (r.status === 423) {
+    const notice = await r.json();
+    showDemoWait(notice);
+    throw new Error(notice.error || "The live demo is reserved.");
+  }
   if (!r.ok && r.status !== 404) {
     const why = await r.json().then(b => b.error || b.summary).catch(() => "");
     throw new Error(why || path + ": HTTP " + r.status);
@@ -503,23 +510,41 @@ function ageLabel(seconds) {
   const h = Math.floor(min / 60);
   return h + (h === 1 ? " hour ago" : " hours ago");
 }
+function showDemoWait(d) {
+  demoBusy = true;
+  $("sharedDemo").hidden = false;
+  $("demoWaitLinks").hidden = false;
+  $("freshDemo").hidden = true;
+  $("warehouse").style.display = "none";
+  $("checks").hidden = true;
+  ["asof", "applyAsof", "pollWeather", "resetDemo", "selftest"].forEach(id => $(id).disabled = true);
+  const when = Number(d.expiresUnix || 0);
+  const clock = when ? new Date(when * 1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}) : "";
+  $("asofText").textContent = "Live demo is temporarily read-only.";
+  $("sharedDemoText").textContent = Number(d.secondsRemaining) > 0 && clock
+    ? "Someone is trying the demo right now. It frees up at " + clock + ". Meanwhile, see the read-only snapshot."
+    : "The shared demo is resetting. Try reloading in a moment, or see the read-only snapshot.";
+}
 async function loadDemoState() {
-  if (STATIC) return;
+  if (STATIC || demoBusy) return;
   const box = $("sharedDemo"), fresh = $("freshDemo");
   try {
     const d = await get("/demo/state");
+    if (d.blocked) { showDemoWait(d); return; }
     box.hidden = d.shared !== true;
     fresh.hidden = !d.shared || !d.used;
     if (box.hidden) return;
     const minutes = Math.max(1, Math.ceil(d.idleSeconds / 60));
-    let msg = "Shared demo: it resets itself after " + minutes + " minutes without changes, on the next page load.";
+    let msg = d.heldByYou
+      ? "You have the live warehouse for another " + Math.max(1, Math.ceil(d.secondsRemaining / 60)) + " min. It resets for the next visitor."
+      : "Shared demo: your first change reserves the warehouse for " + minutes + " minutes.";
     if (d.used && d.lastChange) {
       msg += " Last change: " + ageLabel(d.lastChange.secondsAgo) + " by " + d.lastChange.by + ". This warehouse has already been used.";
     } else {
       msg += " Last change: none since the last reset.";
     }
     $("sharedDemoText").textContent = msg;
-  } catch (_) { box.hidden = true; fresh.hidden = true; }
+  } catch (_) { if (!demoBusy) { box.hidden = true; fresh.hidden = true; } }
 }
 async function loadAll() { await Promise.all([loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState()]); }
 $("findLot").onclick = findLot;
@@ -530,7 +555,7 @@ async function run(buttonId, action, showError) {
   const b = $(buttonId);
   b.disabled = true;
   try { await action(); } catch (e) { showError(e.message); }
-  b.disabled = false;
+  if (!demoBusy) b.disabled = false;
 }
 $("applyAsof").onclick = () => run("applyAsof", async () => {
   if (!$("asof").value) throw new Error("Pick a date first.");
@@ -552,7 +577,6 @@ const resetWarehouse = id => run(id, async () => {
 }, why => $("asofText").textContent = "Reset failed: " + why);
 $("resetDemo").onclick = () => resetWarehouse("resetDemo");
 $("freshDemo").onclick = () => resetWarehouse("freshDemo");
-if (location.hash === "#check") $("selftest").click();
 (async () => {
   if (STATIC) {
     ["asof", "applyAsof", "pollWeather", "resetDemo", "freshDemo"].forEach(id => $(id).disabled = true);
@@ -565,10 +589,13 @@ if (location.hash === "#check") $("selftest").click();
   try {
     if (!STATIC) $("docsLink").href = API + "/docs";
     else $("docsLink").href = "https://github.com/MuhammadIbrahimli/basketguard#api";
+    await loadDemoState();
+    if (demoBusy) return;
     const a = await get("/asof"); $("asof").value = a.asOf.slice(0, 10);
+    if (location.hash === "#check") $("selftest").click();
     await Promise.all([loadItems().then(findLot).catch(e => $("lot").innerHTML = `<p class="err">${esc(e.message)}</p>`), loadAll()]);
   } catch (e) {
-    $("asofText").textContent = "BasketGuard is not answering (" + e.message + "). Check that the containers are running, then reload.";
+    if (!demoBusy) $("asofText").textContent = "BasketGuard is not answering (" + e.message + "). Check that the containers are running, then reload.";
   }
 })();
 </script>
