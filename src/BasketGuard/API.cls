@@ -465,16 +465,18 @@ ClassMethod LeaseRoute(handler As %String, mode As %String, arg As %String = "",
 
 ClassMethod LeaseInvoke(handler As %String, arg As %String, docId As %String) As %Status [ Private ]
 {
-    if handler = "DecisionDocument" {
-        if '##class(%Dictionary.CompiledMethod).%ExistsId("BasketGuard.API||DecisionDocument") {
-            set %response.Status = "404 Not Found"
-            write {"error": "No live draft for this decision."}.%ToJSON()
-            quit $$OK
-        }
-        quit $classmethod("BasketGuard.API", handler, arg, docId)
-    }
+    if handler = "DecisionDocument" quit ..OptionalDocument(arg, docId)
     if arg = "" quit $classmethod("BasketGuard.API", handler)
     quit $classmethod("BasketGuard.API", handler, arg)
+}
+
+ClassMethod OptionalDocument(uid As %String, docId As %String) As %Status [ Private ]
+{
+    set cls = "BasketGuard.API", method = "DecisionDocument"
+    if ##class(%Dictionary.CompiledMethod).%ExistsId(cls_"||"_method) quit $classmethod(cls, method, uid, docId)
+    set %response.Status = "404 Not Found"
+    write {"error": "No live draft for this decision."}.%ToJSON()
+    quit $$$OK
 }
 
 ClassMethod LeaseLocked(handler As %String, mode As %String, arg As %String, visitor As %String, docId As %String) As %Status [ Private ]
@@ -541,7 +543,7 @@ ClassMethod VisitorKey(issue As %Boolean) As %String [ Private ]
     set token = %request.GetCookie(name)
     if (%request.CountCookie(name) '= 1) || ($length(token) '= 52) || ($translate(token, "0123456789ABCDEFGHIJKLMNOPQRSTUV") '= "") {
         if 'issue quit ""
-        set token = $system.Encryption.Base32HexEncode($system.Encryption.GenCryptRand(32, 1))
+        set token = $system.Encryption.Base32HexEncode($system.Encryption.GenCryptRand(32, 1), 1)
         do %response.SetCookie(name, token, "", "/", "", secure, 1, "Lax")
     }
     quit $system.Encryption.Base32HexEncode($system.Encryption.SHAHash(256, token))
