@@ -35,7 +35,17 @@ Method TestSupplierWriteAndExactUndo()
     tstart
     try {
         set result = {}.%FromJSON(##class(BasketGuard.Decisions).ApplyJSON("shortage", selected.%ToJSON(), part))
-        do $$$AssertEquals(result.changes.%Size(), 2, "Order header and line are journaled")
+        set entries = result.changes.%GetIterator(), native = 0, drafts = 0
+        while entries.%GetNext(, .entry) {
+            if (entry.table = "SC_Data.PurchaseOrder") || (entry.table = "SC_Data.PurchaseOrderLine") set native = native + 1
+            if entry.op = "document" {
+                set drafts = drafts + 1
+                do $$$AssertEquals(entry.payload.status, "not sent, demo", "The purchase document is review-only")
+                do $$$AssertEquals(entry.payload.purchaseOrder, result.supplierOrder, "The document points at the native order")
+            }
+        }
+        do $$$AssertEquals(native, 2, "Order header and line are journaled")
+        do $$$AssertEquals(drafts, 1, "One purchase draft is journaled")
         set uid = result.supplierOrder
         set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT p.orderStatus st,l.quantity q,l.productId part FROM SC_Data.PurchaseOrder p JOIN SC_Data.PurchaseOrderLine l ON l.purchaseOrderId=p.uid WHERE p.uid=?", uid)
         do $$$AssertTrue(rs.%Next(), "New row and line are queryable in native SCO")

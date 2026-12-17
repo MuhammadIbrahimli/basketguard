@@ -66,12 +66,26 @@ ClassMethod ApplyJSON(kind As %String, actionJSON As %String, part As %String = 
         if done["pulledLots"]:
             parts.append("Pulled %d expired lots (%s units) off the pick face" % (done["pulledLots"], format(int(done["pulledUnits"]), ",")))
         if done["localLots"]:
-            parts.append("sent %d lots (%s units) to local sales" % (done["localLots"], format(int(done["localUnits"]), ",")))
+            parts.append("marked %d lots (%s units) for local sales" % (done["localLots"], format(int(done["localUnits"]), ",")))
         done["summary"] = ("; ".join(parts) + ".") if parts else "Lots left in the racks."
         done["summary"] = done["summary"][0].upper() + done["summary"][1:]
     elif kind == "shortage":
         from basketguard_supply_actions import apply
-        done = apply(q, journal, action, part, util.AsOf())
+        from basketguard_action_chain_plan import snapshot
+        from basketguard_outbound import plan
+        asof, window = util.AsOf(), int(util._GetParameter("SHIPWINDOWDAYS"))
+        writes_supply = action.get("type") in ("buy", "expedite")
+        before = snapshot(q, asof, window) if writes_supply else None
+        done = apply(q, journal, action, part, asof)
+        if writes_supply:
+            planned = plan(q, journal, before, snapshot(q, asof, window), part, asof)
+            from basketguard_documents import record, record_purchase
+            if action["type"] == "buy":
+                record_purchase(journal, done["supplierOrder"])
+            for draft in planned:
+                record(journal, "advanceShipNotice", draft["shipment"], draft)
+            if planned:
+                done["summary"] += " Planned %d store dispatch(es) in SCO; nothing sent." % len(planned)
     else:
         done = {"summary": "Nothing to do."}
     done["changes"] = journal.entries
@@ -89,7 +103,7 @@ ClassMethod RestoreJSON(changes As %String, supplyOnly As %Boolean = 0) [ Langua
     q = lambda sql, *args: [tuple(r) for r in iris.sql.exec(sql, *args)]
     changes = json.loads(changes)
     if supplyOnly:
-        changes = [e for e in changes if e["table"] in ("SC_Data.PurchaseOrder", "SC_Data.PurchaseOrderLine", "SC_Data.SupplyShipment")]
+        changes = [e for e in changes if e["table"] in ("SC_Data.PurchaseOrder", "SC_Data.PurchaseOrderLine", "SC_Data.SupplyShipment", "SC_Data.SalesShipment", "SC_Data.SalesShipmentLine")]
     Journal(q, lambda sql, *args: iris.sql.exec(sql, *args)).undo(changes)
 }
 
@@ -118,6 +132,34 @@ ClassMethod FieldChanges(json As %String) As %DynamicArray [ Private ]
         }
     }
     quit rows
+}
+
+/// Project active/cancelled document IDs from the same durable receipt, never from the client.
+ClassMethod DocumentList(json As %String, cancelled As %Boolean = 0) As %DynamicArray [ Private ]
+{
+    set out = []
+    if json = "" quit out
+    set entries = [].%FromJSON(json).%GetIterator()
+    while entries.%GetNext(, .e) {
+        if e.op = "document" {
+            set status = $select(cancelled: "cancelled by undo", 1: "not sent, demo")
+            do out.%Push({"id": (e.id), "type": (e.new.type), "status": (status)})
+        }
+    }
+    quit out
+}
+
+ClassMethod Document(uid As %String, docId As %String) As %DynamicObject
+{
+    &sql(SELECT TOP 1 ID INTO :id FROM BasketGuard_Data.Decision WHERE issueUid = :uid AND undoneAt IS NULL ORDER BY ID DESC)
+    if SQLCODE '= 0 quit ""
+    set d = ##class(BasketGuard.Data.Decision).%OpenId(id), json = ..ReadJournal(d)
+    if json = "" quit ""
+    set entries = [].%FromJSON(json).%GetIterator(), out = ""
+    while entries.%GetNext(, .e) {
+        if (e.op = "document") && (e.id = docId) { set out = e.payload quit }
+    }
+    quit out
 }
 
 /// Called by BasketGuard.BP.DecisionAnalysis inside SCO's issue analysis job.
@@ -476,7 +518,7 @@ ClassMethod RecordDecision(uid, c, a, opt, nothing, why, user, path) As %Dynamic
         set out = {"httpStatus": 200, "issue": (uid), "closedBySco": true, "path": (path),
                    "option": (optionNumber), "optionName": (opt.name), "decidedBy": (d.decidedBy),
                    "decidedAt": (d.decidedAt), "why": (d.why), "costAfter": (+opt.costImpact),
-                   "valueProtected": (+d.valueProtected), "done": (done), "changes": (fields)}
+                   "valueProtected": (+d.valueProtected), "done": (done), "changes": (fields), "documents": (..DocumentList(json))}
         do ##class(BasketGuard.Demo).Touch("decision", user)
         tcommit
     } catch ex {
@@ -526,7 +568,8 @@ ClassMethod Done() As %DynamicArray
                       "decidedBy": (d.decidedBy), "decidedAt": (d.decidedAt), "why": (d.why), "costAfter": (+d.costAfter),
                       "valueProtected": (+d.valueProtected), "summary": (done.summary), "path": (d.path),
                       "undoneAt": (d.undoneAt), "undoneBy": (d.undoneBy), "reopenedIssue": (d.reopenedIssue),
-                      "canUndo": ((json '= "") && (d.undoneAt = "")), "changes": (..FieldChanges(json))})
+                      "canUndo": ((json '= "") && (d.undoneAt = "")), "changes": (..FieldChanges(json)),
+                      "documents": (..DocumentList(json, d.undoneAt '= ""))})
     }
     quit out
 }
@@ -577,7 +620,8 @@ ClassMethod UndoLocked(uid, why, user) As %DynamicObject [ Private ]
     tcommit
     set r = ..Sco("RunIssueAnalysis", issue.uid)
     quit {"httpStatus": 200, "undone": true, "issue": (uid), "reopenedIssue": (issue.uid),
-          "undoneBy": (d.undoneBy), "undoneAt": (d.undoneAt), "analysisRequested": (r.Status = "Success")}
+          "undoneBy": (d.undoneBy), "undoneAt": (d.undoneAt), "analysisRequested": (r.Status = "Success"),
+          "documents": (..DocumentList(json, 1))}
 }
 
 /// The uid of the issue Sam decided on in the last QUIETHOURS hours for this kind of

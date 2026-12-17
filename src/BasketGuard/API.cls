@@ -29,6 +29,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/asof" Method="GET" Call="GetAsOf"/>
   <Route Url="/asof" Method="PUT" Call="SetAsOf"/>
   <Route Url="/decisions" Method="GET" Call="DecisionsState"/>
+  <Route Url="/decisions/:uid/documents/:docId" Method="GET" Call="DecisionDocument"/>
   <Route Url="/decisions/:uid/undo" Method="POST" Call="UndoDecision"/>
   <Route Url="/decisions/:uid" Method="POST" Call="Decide"/>
   <Route Url="/demo/state" Method="GET" Call="DemoState"/>
@@ -257,6 +258,26 @@ ClassMethod Decide(uid As %String) As %Status
     set %response.Status = r.httpStatus
     do r.%Remove("httpStatus")
     write r.%ToJSON()
+    quit $$$OK
+}
+
+/// GET /decisions/{uid}/documents/{docId} — download an unsent 850-style purchase or 856-style dispatch draft; Undo cancels it.
+ClassMethod DecisionDocument(uid As %String, docId As %String) As %Status
+{
+    do %response.SetHeader("Cache-Control", "no-store")
+    if '$match(docId, "(PO|ASN)-[a-f0-9]{32}") {
+        set %response.Status = "404 Not Found"
+        write {"error": "No live draft for this decision."}.%ToJSON()
+        quit $$$OK
+    }
+    set doc = ##class(BasketGuard.Decisions).Document(uid, docId)
+    if '$isobject(doc) {
+        set %response.Status = "404 Not Found"
+        write {"error": "No live draft for this decision."}.%ToJSON()
+        quit $$$OK
+    }
+    do %response.SetHeader("Content-Disposition", "attachment; filename="""_docId_".json""")
+    write doc.%ToJSON()
     quit $$$OK
 }
 

@@ -418,12 +418,36 @@ function decisionRecord(x) {
   const title = x.path === "workflow" ? "Completed in SCO by " : x.path === "fallback" ? "Direct SCO fallback by " : "Decided by ";
   const when = x.decidedAt ? x.decidedAt.slice(11, 16) + " UTC" : "";
   const changes = Array.isArray(x.changes) ? x.changes : [];
-  const detail = changes.length ? '<details><summary>Changed fields (' + changes.length + ')</summary><ul>' +
-    changes.map(v => `<li>${esc(v.table)} · ${esc(v.id)} · ${esc(v.field)}: ${esc(v.old ?? "empty")} → ${esc(v.new ?? "empty")}</li>`).join("") + '</ul></details>' : "";
+  const groups = new Map();
+  const scoRecords = new Set();
+  const type = table => ({
+    "SC_Data.ProductInventory": "Inventory", "BasketGuard_Data.ZoneSlot": "Inventory", "BasketGuard_Data.Zone": "Inventory",
+    "SC_Data.SupplyShipment": "Inbound", "SC_Data.SupplyShipmentLine": "Inbound",
+    "SC_Data.PurchaseOrder": "Purchase order", "SC_Data.PurchaseOrderLine": "Purchase order",
+    "SC_Data.SalesOrder": "Store order", "SC_Data.SalesShipment": "Outbound shipment",
+    "SC_Data.SalesShipmentLine": "Outbound shipment", "BasketGuard.Document": "Document"
+  }[table] || "Other");
+  for (const v of changes) {
+    const group = type(v.table), key = JSON.stringify([v.table, v.id]);
+    if (!groups.has(group)) groups.set(group, {records: new Set(), fields: []});
+    groups.get(group).records.add(key);
+    groups.get(group).fields.push(v);
+    if (v.table.startsWith("SC_Data.")) scoRecords.add(key);
+  }
+  const detail = changes.length ? `<details><summary>Changed fields (${changes.length})</summary>
+    <p>This choice changed ${scoRecords.size} SCO record(s).${x.undoneAt ? " These are the original changes, now undone." : ""}</p>` +
+    [...groups].map(([name, g]) => `<p><b>${esc(name)} (${g.records.size})</b></p><ul>` +
+      g.fields.map(v => `<li>${esc(v.table)} · ${esc(v.id)} · ${esc(v.field)}: ${esc(v.old ?? "empty")} → ${esc(v.new ?? "empty")}</li>`).join("") + "</ul>").join("") + "</details>" : "";
+  const docs = Array.isArray(x.documents) ? x.documents : [];
+  const docLinks = docs.length ? `<p>Documents: ${docs.map(d => {
+    const label = esc(d.id) + " (" + esc(d.status) + ")";
+    const path = API + "/decisions/" + encodeURIComponent(x.issue) + "/documents/" + encodeURIComponent(d.id);
+    return STATIC || x.undoneAt ? label : `<a href="${esc(path)}" download>${label}</a>`;
+  }).join(", ")}</p>` : "";
   const undo = x.undoneAt ? `<p class="muted">Undone by ${esc(x.undoneBy ?? "")} at ${esc(x.undoneAt)} UTC. New SCO issue: ${esc(x.reopenedIssue ?? "")}.</p>` :
     (!STATIC && x.canUndo ? `<button type="button" class="undoBtn" data-uid="${esc(x.issue)}">Undo</button>` : "");
   return `<li>${tag("good", (KINDS[x.kind] || ["", x.kind])[1])} <b>${esc(x.optionName)}</b>: ${esc(x.summary || "")}
-    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.</span>${detail}${undo}</li>`;
+    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.</span>${detail}${docLinks}${undo}</li>`;
 }
 async function undoDecision(b) {
   const msg = $("undoStatus");

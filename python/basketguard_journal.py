@@ -13,6 +13,8 @@ KEYS = {
     "SC_Data.PurchaseOrder": ("uid",),
     "SC_Data.PurchaseOrderLine": ("uid",),
     "SC_Data.SupplyShipment": ("uid",),
+    "SC_Data.SalesShipment": ("uid",),
+    "SC_Data.SalesShipmentLine": ("uid",),
 }
 EDIT = {
     "BasketGuard_Data.ZoneSlot": ("shareOfStock",),
@@ -22,6 +24,10 @@ EDIT = {
     "SC_Data.SupplyShipment": ("estimatedTimeOfArrival",),
 }
 CREATE = {
+    "SC_Data.SalesShipment": ("uid", "customerId", "status", "originLocationId", "destinationLocationId",
+                              "notifyCarrier", "notes"),
+    "SC_Data.SalesShipmentLine": ("uid", "salesShipmentId", "lineNumber", "salesOrderId", "salesOrderLineId",
+                                  "salesOrderLineNumber", "productId", "quantityShipped", "unitOfMeasure"),
     "BasketGuard_Data.ZoneSlot": ("productId", "zoneId", "shareOfStock"),
     "SC_Data.PurchaseOrder": ("uid", "supplierId", "orderStatus", "orderPlacedDate", "shipToLocationId",
                               "orderValue", "orderCurrency", "requestedShipDate", "requestedDeliveryDate"),
@@ -91,9 +97,22 @@ class Journal:
     def undo(self, entries):
         for entry in reversed(entries):
             table, rowid, old, new = (entry[k] for k in ("table", "id", "old", "new"))
+            if entry["op"] == "document":
+                if table != "BasketGuard.Document" or old or new.get("status") != "not sent, demo":
+                    raise ValueError("Invalid BasketGuard document journal")
+                # The owning Decision is marked undone in the same transaction.
+                # The audit stream survives, but the artifact is no longer downloadable.
+                continue
             if entry["op"] == "insert" and set(new) == set(CREATE[table]) and not old:
                 if self.values(table, rowid, new) != new:
                     raise ValueError(f"Another change exists on {table}/{rowid}. Undo did not overwrite it.")
+                if table == "SC_Data.SalesShipment":
+                    states = self.values(table, rowid, ("actualShipDate", "actualTimeOfArrival", "deliveredDateTime",
+                                                        "trackStartDateTime", "trackingStatus", "carrierId", "cancelledDateTime"))
+                    if any(states.values()):
+                        raise ValueError("This dispatch was changed outside the demo and cannot be undone.")
+                    if self.q("SELECT TOP 1 ID FROM SC_Data.SalesShipmentLine WHERE salesShipmentId = ?", new["uid"]):
+                        raise ValueError("This dispatch now has other lines and cannot be undone.")
                 if table == "SC_Data.PurchaseOrderLine":
                     if self.q("SELECT TOP 1 ID FROM SC_Data.SupplyShipmentLine WHERE purchaseOrderLineId = ?", new["uid"]):
                         raise ValueError("This order line now has a shipment; it cannot be undone.")
