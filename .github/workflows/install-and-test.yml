@@ -4,7 +4,7 @@ name: Clean install and tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/action-chain]
   pull_request:
   workflow_dispatch:
 
@@ -21,6 +21,10 @@ jobs:
 
       - name: Install from scratch (scripts/install.sh)
         run: ./scripts/install.sh
+
+      - name: Inspect SCO decision-chain schema (branch diagnostic)
+        if: github.ref_name == 'feature/action-chain'
+        run: bash scripts/probe_action_chain_schema.sh
 
       - name: Unit tests inside IRIS (%UnitTest)
         run: ./scripts/unit_tests.sh
