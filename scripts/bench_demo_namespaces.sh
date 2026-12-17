@@ -84,9 +84,10 @@ OS
   metrics "$ns"
   if grep -q '^BG_PROD|1' <<< "$result"; then
     ready=0
-    for clk in {1..12}; do
+    for clk in {1..24}; do
       seen=$(os "$ns" <<'OS'
-set s=##class(BasketGuard.Decisions).State(), it=s.open.%GetIterator(), n=0 while it.%GetNext(,.r) { if r.workflow.status="waiting" set n=n+1 }
+set s=##class(BasketGuard.Decisions).State(), it=s.open.%GetIterator(), n=0
+while it.%GetNext(,.r) { if r.workflow.status="waiting" set n=n+1 }
 write !,"BG_READY|",n,!
 halt
 OS
@@ -102,8 +103,9 @@ for n in 1 2 3; do
   ns="BGCOPY$n"
   for attempt in {1..6}; do
     result=$(os "$ns" <<'OS'
-try { set s=##class(BasketGuard.Decisions).State(), it=s.open.%GetIterator(), found="" while it.%GetNext(,.r) { if (r.workflow.status="waiting") && (r.kind="expiry") { set found=r.uid quit } }
-if found'="" { set x=##class(BasketGuard.Decisions).Decide(found,"2","Disposable namespace benchmark","_SYSTEM") write !,"BG_SUBMIT|",x.path,"|",x.httpStatus,"|",found,! } } catch ex { write !,"BG_ERROR|",$system.Status.GetErrorText(ex.AsStatus()),! }
+set s=##class(BasketGuard.Decisions).State(), it=s.open.%GetIterator(), found=""
+while it.%GetNext(,.r) { if (r.workflow.status="waiting") && (r.kind="expiry") { set found=r.uid quit } }
+if found'="" set x=##class(BasketGuard.Decisions).Decide(found,"2","Disposable namespace benchmark","_SYSTEM") write !,"BG_SUBMIT|",x.path,"|",x.httpStatus,"|",found,!
 halt
 OS
 ) || true
@@ -117,8 +119,9 @@ OS
 done
 for ns in SC BGCOPY1 BGCOPY2 BGCOPY3; do
     result=$(os "$ns" <<'OS'
-try { set done=##class(BasketGuard.Decisions).Done(),it=done.%GetIterator(),native=0 while it.%GetNext(,.d) { if (d.path="workflow") && (d.why="Disposable namespace benchmark") set native=native+1 }
-write !,"BG_FINAL|",$namespace,"|",$get(^BasketGuard("benchOwner")),"|",##class(Ens.Director).IsProductionRunning(),"|",native,! } catch ex { write !,"BG_ERROR|",$system.Status.GetErrorText(ex.AsStatus()),! }
+set done=##class(BasketGuard.Decisions).Done(),it=done.%GetIterator(),native=0
+while it.%GetNext(,.d) { if (d.path="workflow") && (d.why="Disposable namespace benchmark") set native=native+1 }
+write !,"BG_FINAL|",$namespace,"|",$get(^BasketGuard("benchOwner")),"|",##class(Ens.Director).IsProductionRunning(),"|",native,!
 halt
 OS
 ) || true
