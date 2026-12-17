@@ -425,16 +425,29 @@ ClassMethod Docs() As %Status
     quit ..ServeFile("/dashboard/docs.html")
 }
 
+/// Guard the optional draft-download route from the native action-chain change
+/// when both independently reviewed branches are installed. Local downloads are unchanged.
+ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue As %Boolean) As %Status
+{
+    if (pMethod '= "GET") || '##class(BasketGuard.Demo).Enabled() quit $$OK
+    set path = $zconvert($piece(pUrl, "?", 1), "I", "URL")
+    if ($piece(path, "/", 2) = "decisions") && ($piece(path, "/", 4) = "documents") && ($length(path, "/") = 5) {
+        set pContinue = 0
+        quit ..LeaseRoute("DecisionDocument", "read", $piece(path, "/", 3), $piece(path, "/", 5))
+    }
+    quit $$OK
+}
+
 /// Serialize reads and edits while the shared demo has a visitor. This wrapper
 /// does not take the decisions lock; native SCO workflow workers can still finish.
-ClassMethod LeaseRoute(handler As %String, mode As %String, arg As %String = "") As %Status [ Private ]
+ClassMethod LeaseRoute(handler As %String, mode As %String, arg As %String = "", docId As %String = "") As %Status [ Private ]
 {
     if '##class(BasketGuard.Demo).Enabled() {
         if mode = "state" {
             write ##class(BasketGuard.Demo).Status().%ToJSON()
             quit $$$OK
         }
-        quit ..LeaseInvoke(handler, arg)
+        quit ..LeaseInvoke(handler, arg, docId)
     }
     do %response.SetHeader("Cache-Control", "no-store")
     lock +^BasketGuard("demoLeaseGate"):10
@@ -442,7 +455,7 @@ ClassMethod LeaseRoute(handler As %String, mode As %String, arg As %String = "")
     set sc = $$$OK
     try {
         set visitor = ..VisitorKey((mode = "page") || (mode = "state"))
-        set sc = ..LeaseLocked(handler, mode, arg, visitor)
+        set sc = ..LeaseLocked(handler, mode, arg, visitor, docId)
     } catch ex {
         set sc = ex.AsStatus()
     }
@@ -450,13 +463,21 @@ ClassMethod LeaseRoute(handler As %String, mode As %String, arg As %String = "")
     quit sc
 }
 
-ClassMethod LeaseInvoke(handler As %String, arg As %String) As %Status [ Private ]
+ClassMethod LeaseInvoke(handler As %String, arg As %String, docId As %String) As %Status [ Private ]
 {
+    if handler = "DecisionDocument" {
+        if '##class(%Dictionary.CompiledMethod).%ExistsId("BasketGuard.API||DecisionDocument") {
+            set %response.Status = "404 Not Found"
+            write {"error": "No live draft for this decision."}.%ToJSON()
+            quit $$OK
+        }
+        quit $classmethod("BasketGuard.API", handler, arg, docId)
+    }
     if arg = "" quit $classmethod("BasketGuard.API", handler)
     quit $classmethod("BasketGuard.API", handler, arg)
 }
 
-ClassMethod LeaseLocked(handler As %String, mode As %String, arg As %String, visitor As %String) As %Status [ Private ]
+ClassMethod LeaseLocked(handler As %String, mode As %String, arg As %String, visitor As %String, docId As %String) As %Status [ Private ]
 {
     set lease = ##class(BasketGuard.Demo).Lease()
     set expires = +$listget(lease, 2)

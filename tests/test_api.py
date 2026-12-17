@@ -433,6 +433,7 @@ if os.environ.get("CI") == "true" and urlparse(BASE).hostname in ("localhost", "
               0 < holder.get("secondsRemaining", 0) <= wx["secondsRemaining"], (holder, kept))
         for route, method, payload in (("/asof", "GET", None), ("/decisions", "GET", None),
                                         ("/monday", "GET", None), ("/selftest", "GET", None),
+                                        ("/decisions/some-uid/documents/PO-00000000000000000000000000000000", "GET", None),
                                         ("/asof", "PUT", {"asOf": "2026-12-19"}), ("/demo/reset", "POST", {}),
                                         ("/humidity/poll?source=file", "POST", {}),
                                         ("/decisions/some-uid", "POST", {"option": "1"}),
