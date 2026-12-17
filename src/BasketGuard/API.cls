@@ -429,13 +429,15 @@ ClassMethod Docs() As %Status
 /// when both independently reviewed branches are installed. Local downloads are unchanged.
 ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue As %Boolean) As %Status
 {
-    if (pMethod '= "GET") || '##class(BasketGuard.Demo).Enabled() quit $$OK
-    set path = $zconvert($piece(pUrl, "?", 1), "I", "URL")
-    if ($piece(path, "/", 2) = "decisions") && ($piece(path, "/", 4) = "documents") && ($length(path, "/") = 5) {
-        set pContinue = 0
-        quit ..LeaseRoute("DecisionDocument", "read", $piece(path, "/", 3), $piece(path, "/", 5))
-    }
-    quit $$OK
+    if pMethod '= "GET" quit $$$OK
+    if '##class(BasketGuard.Demo).Enabled() quit $$$OK
+    set relative = $piece(pUrl, "?", 1)
+    if $extract(relative, 1) = "/" set relative = $extract(relative, 2, *)
+    if $piece(relative, "/", 1) '= "decisions" quit $$$OK
+    if $piece(relative, "/", 3) '= "documents" quit $$$OK
+    if $length(relative, "/") '= 4 quit $$$OK
+    set pContinue = 0
+    quit ..LeaseRoute("DecisionDocument", "read", $piece(relative, "/", 2), $piece(relative, "/", 4))
 }
 
 /// Serialize reads and edits while the shared demo has a visitor. This wrapper
