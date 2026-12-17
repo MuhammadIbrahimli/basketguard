@@ -32,7 +32,7 @@ line=$(printf '%s\n' "$settings" | grep '^BG_SETTINGS|' | head -1)
 IFS='|' read -r label db routines dir <<< "$line"
 dir=${dir%/}
 [[ "$dir" =~ ^/usr/irissys/[a-zA-Z0-9/_-]+$ || "$dir" =~ ^/external/[a-zA-Z0-9/_-]+$ ]]
-[[ "$db" =~ ^[A-Z0-9]+$ && "$routines" =~ ^[A-Z0-9]+$ ]]
+[[ "$db" =~ ^[A-Za-z0-9_-]+$ && "$routines" =~ ^[A-Za-z0-9_-]+$ ]]
 mkdir "$tmp/template"
 docker cp "$seed:$dir/." "$tmp/template/"
 test -f "$tmp/template/IRIS.DAT"
@@ -48,7 +48,7 @@ OS
 )
 printf '%s\n' "$base"
 grep -q '^BG_BASE|1' <<< "$base"
-declare -A started
+declare -a started
 count=0
 for n in 1 2 3; do
   ns="BGCOPY$n"
@@ -82,6 +82,20 @@ OS
   printf '%s\n' "$result"
   printf 'BG_PROD_MS %s %s\n' "$ns" "$(( $(date +%s%3N) - started[n] ))"
   metrics "$ns"
+  if grep -q '^BG_PROD|1' <<< "$result"; then
+    ready=0
+    for clk in {1..12}; do
+      seen=$(os "$ns" <<'OS'
+set s=##class(BasketGuard.Decisions).State(), it=s.open.%GetIterator(), n=0 while it.%GetNext(,.r) { if r.workflow.status="waiting" set n=n+1 }
+write !,"BG_READY|",n,!
+halt
+OS
+) || true
+      if grep -Eq '^BG_READY\|[1-9]' <<< "$seen"; then ready=1; break; fi
+      sleep 1
+    done
+    printf 'BG_FIRST_NATIVE_READY %s observed=%s elapsed_ms=%s\n' "$ns" "$ready" "$(( $(date +%s%3N) - started[n] ))"
+  fi
 done
 printf 'BG_TOTAL_MOUNTED %s\n' "$count"
 for n in 1 2 3; do
