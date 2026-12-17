@@ -1,4 +1,4 @@
-/// Shared demo activity and a lazy cloud-only reset. No browser identity is stored.
+/// Shared cloud demo, with a fixed exclusive window for each active visitor.
 Class BasketGuard.Demo
 {
 
@@ -32,7 +32,10 @@ ClassMethod Actor(user As %String) As %String [ Private ]
 /// Call only while holding ^BasketGuard("decisions"), after a real demo write.
 ClassMethod Touch(kind As %String, user As %String = "")
 {
-    if ..Enabled() set ^BasketGuard("demoChanged") = $listbuild(..Now(), ..Actor(user), kind)
+    if ..Enabled() {
+        set ^BasketGuard("demoChanged") = $listbuild(..Now(), ..Actor(user), kind)
+        set serial = $increment(^BasketGuard("demoRevision"))
+    }
 }
 
 /// The existing reset owns the decision lock and marks the restored data fresh.
@@ -41,6 +44,7 @@ ClassMethod MarkClean()
     if ..Enabled() {
         kill ^BasketGuard("demoChanged")
         set ^BasketGuard("demoResetAt") = ..Now()
+        set serial = $increment(^BasketGuard("demoRevision"))
     }
 }
 
@@ -89,6 +93,62 @@ ClassMethod RecentSubmission() As %Boolean [ Private ]
         if sentAt && ((now - sentAt) < 120) set waiting = 1 quit
     }
     quit waiting
+}
+
+/// All web requests that expose warehouse state take the lease gate. Only a digest
+/// of the browser's opaque token is stored; no account, IP or user agent is used.
+ClassMethod Lease() As %String
+{
+    quit $select(..Enabled(): $get(^BasketGuard("demoLease")), 1: "")
+}
+
+ClassMethod LeaseOwner(lease As %String, visitor As %String) As %Boolean
+{
+    quit (lease '= "") && (visitor '= "") && ($listget(lease, 1) = visitor)
+}
+
+/// Private demo setting, reused by the isolated test fixture; fixed from the first edit.
+ClassMethod Hold(visitor As %String)
+{
+    if ..Enabled() && (visitor '= "") && (..Lease() = "") {
+        set ^BasketGuard("demoLease") = $listbuild(visitor, ..Now() + ..IdleSeconds())
+    }
+}
+
+/// Called under the lease gate. Do not expose the old state to a new visitor
+/// until it has successfully reset, and do not reset an in-flight SCO choice.
+ClassMethod ClearForHandoff() As %Boolean
+{
+    lock +^BasketGuard("decisions"):2
+    else  quit 0
+    set ok = 0
+    try {
+        if '..RecentSubmission() {
+            set result = ##class(BasketGuard.Decisions).Reset()
+            if result.reset {
+                kill ^BasketGuard("demoLease")
+                set ok = 1
+            }
+        }
+    } catch { }
+    lock -^BasketGuard("decisions")
+    quit ok
+}
+
+/// Manual reset must not disrupt an accepted asynchronous SCO choice either.
+/// Keep the active browser's lease until expiry after a successful manual reset.
+ClassMethod VisitorReset() As %DynamicObject
+{
+    lock +^BasketGuard("decisions"):2
+    else  quit {"reset": false, "busy": true, "error": "Another decision is being saved. Try again."}
+    set out = {"reset": false, "busy": true, "error": "Wait for the SCO decision to finish before resetting."}
+    try {
+        if '..RecentSubmission() set out = ##class(BasketGuard.Decisions).Reset()
+    } catch ex {
+        set out = {"reset": false, "error": ($system.Status.GetErrorText(ex.AsStatus()))}
+    }
+    lock -^BasketGuard("decisions")
+    quit out
 }
 
 }
