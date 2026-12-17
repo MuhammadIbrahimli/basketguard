@@ -1,0 +1,12 @@
+name: Benchmark one-container demo isolation
+on:
+  push:
+    branches: [feature/demo-per-visitor]
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test cold-copy namespaces in the exact cloud image at 2 GiB
+        run: bash scripts/bench_demo_namespaces.sh
