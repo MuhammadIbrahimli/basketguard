@@ -21,7 +21,7 @@ ClassMethod Run(auth As %String = "") As %DynamicObject
     do ..Add(out, "Decisions", "Undo records link the closed original to a replacement SCO issue", "UndoLinks")
     do ..Add(out, "Decisions", "Draft documents are not sent; Undo cancels downloads", "DraftDocuments")
     do ..Add(out, "Shortage", "Unsent BasketGuard purchase orders have a positive quantity and a part", "PlannedOrders")
-    do ..Add(out, "Demo", "Local installs never auto-reset and shared demo status is explicit", "AutoResetGuard")
+    do ..Add(out, "Demo", "Local installs never auto-reset or reserve the warehouse", "AutoResetGuard")
     do ..Add(out, "API", "Every route of the REST API is in the generated OpenAPI spec", "OpenAPI")
     set out.seconds = $fnumber($zhorolog - started, "", 1)
     set out.allPassed = (out.failed = 0)
@@ -241,12 +241,13 @@ ClassMethod AutoResetGuard(Output detail As %String, arg = "") As %Boolean
 {
     set d = ##class(BasketGuard.Demo).Status()
     if d.shared {
-        set detail = "Shared demo enables idle reset only on an HTML page load"
+        set detail = "Cloud reserves the shared warehouse until its fixed window ends"
         quit d.idleSeconds > 0
     }
     set before = ##class(BasketGuard.Util).AsOf(), r = ##class(BasketGuard.Demo).ResetIfIdle()
-    set detail = "Local guard returned "_r.reason_" and preserved the planning date"
-    quit (r.reason = "local") && 'r.reset && (before = ##class(BasketGuard.Util).AsOf())
+    do ##class(BasketGuard.Demo).Hold("local-self-test")
+    set detail = "Local guard preserved the planning date and did not claim the warehouse"
+    quit (r.reason = "local") && 'r.reset && (before = ##class(BasketGuard.Util).AsOf()) && (##class(BasketGuard.Demo).Lease() = "")
 }
 
 ClassMethod OpenAPI(Output detail As %String, arg = "") As %Boolean
