@@ -250,7 +250,7 @@ module.xml         IPM package definition
 | Complete the Survey | Survey submitted | + |
 | First Article on Developer Community | [Sam's Monday in Supply Chain Orchestrator: KPIs, an issue from the weather, and a plan you can act on](https://community.intersystems.com/node/591573) | + |
 | Second Article on Developer Community | Spanish translation of the first article: [El lunes de Sam en Supply Chain Orchestrator](https://es.community.intersystems.com/post/el-lunes-de-sam-en-supply-chain-orchestrator-kpi-una-incidencia-por-el-tiempo-y-un-plan-para). A follow-up article on SCO issue analysis is also published: [From a to-do list to a closed issue](https://community.intersystems.com/post/do-list-closed-issue-letting-sam-decide-inside-supply-chain-orchestrator) | + |
-| Video | [Sam's Monday morning in BasketGuard](https://youtu.be/JKdd5CnkOZg) (YouTube, under 5 minutes, the working app) | + |
+| Video | [Sam's Monday morning in BasketGuard](https://youtu.be/vz42pcurZtU) (YouTube, under 5 minutes, the working app) | + |
 
 ## Use of AI
 
