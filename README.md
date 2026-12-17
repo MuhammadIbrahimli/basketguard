@@ -55,7 +55,15 @@ Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` 
 
 In the read-only snapshot the buttons that change data are switched off; the live demo and a local install have them all. The live demo is shared, so press **Reset demo** if someone decided before you.
 
-## What's new in 1.3.0
+## What's new in 1.4.0
+
+- Buy and Expedite also plan the store dispatch the new stock frees up, as a Planned SCO sales shipment with nothing shipped yet.
+- Buy saves an unsent 850-style purchase draft and a planned dispatch saves an unsent 856-style draft, both downloadable under **Done today**.
+- Undo removes the planned records and cancels the drafts, along with the original change.
+- The shared live demo reserves the warehouse for one visitor for 20 minutes; others see when it frees up.
+- The README opens with **See it in 60 seconds** for judges.
+
+### Added in 1.3.0
 
 - Choose a priced option on the dashboard or in the SCO Workflow Inbox.
 - See the planner, the reason and the exact fields that changed.
