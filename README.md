@@ -17,11 +17,13 @@ The live demo has three separate SCO warehouses, so another visitor's decisions 
 
 **Needs Supply Chain Orchestrator, not plain IRIS.** BasketGuard reads SCO's own tables (`SC_Data`), adds SCO Business KPIs and opens SCO issues, so it does not run on a plain InterSystems IRIS instance. The supported way to try it is the one-command Docker install below: `scripts/install.sh` pulls the free SCO Community image (`supplychainorchestrator-community:2026.1-1.7.3`) and sets everything up. To see it working, open the dashboard at http://localhost:42773/api/basketguard/ and run `tests/test_api.py`. IPM install also needs an SCO instance, see [Install with IPM](#install-with-ipm).
 
-**Live demo (no login, every button works):** https://basketguard.developer.iris-cloud.app/ on InterSystems Developer Cloud. Read-only snapshot: https://muhammadibrahimli.github.io/basketguard/
+**[Live demo (no login, every button works)](https://basketguard.developer.iris-cloud.app/api/basketguard/)** on InterSystems Developer Cloud.
+
+[Static snapshot (read-only)](https://muhammadibrahimli.github.io/basketguard/).
 
 **Articles** on the InterSystems Developer Community: [Sam's Monday in Supply Chain Orchestrator: KPIs, an issue from the weather, and a plan you can act on](https://community.intersystems.com/node/591573) ([Spanish translation](https://es.community.intersystems.com/post/el-lunes-de-sam-en-supply-chain-orchestrator-kpi-una-incidencia-por-el-tiempo-y-un-plan-para)) and [From a to-do list to a closed issue: letting Sam decide inside Supply Chain Orchestrator](https://community.intersystems.com/post/do-list-closed-issue-letting-sam-decide-inside-supply-chain-orchestrator).
 
-[![The BasketGuard dashboard: the day in one sentence and the "Do this first" block](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/dashboard.png)](https://muhammadibrahimli.github.io/basketguard/)
+[![The BasketGuard dashboard: the day in one sentence and the "Do this first" block](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/dashboard.png)](https://basketguard.developer.iris-cloud.app/api/basketguard/)
 
 **Run it** (about 3 minutes on the first run, plus the image download). You need Docker Desktop or Docker with Compose, Git, and Python 3; Node.js only for the two optional browser-free UI tests.
 
@@ -164,7 +166,9 @@ To try the same image locally: `docker build -t basketguard-cloud . && docker ru
 
 ## Online demo
 
-https://muhammadibrahimli.github.io/basketguard/ is the dashboard running on a read-only snapshot of a real install: `scripts/build_static_demo.py` calls every GET endpoint the dashboard uses (30 answers, including the decisions, the checks and the lot finder for all 16 items) and saves them in `docs/`. Nothing is edited by hand. The buttons that change data (date, weather, decisions, reset) need the live demo or an installed copy.
+[Open the live cloud demo](https://basketguard.developer.iris-cloud.app/api/basketguard/).
+
+[Static snapshot (read-only)](https://muhammadibrahimli.github.io/basketguard/) is the dashboard running on a read-only snapshot of a real install: `scripts/build_static_demo.py` calls every GET endpoint the dashboard uses (30 answers, including the decisions, the checks and the lot finder for all 16 items) and saves them in `docs/`. Nothing is edited by hand. The buttons that change data (date, weather, decisions, reset) need the live demo or an installed copy.
 
 ## Install
 
