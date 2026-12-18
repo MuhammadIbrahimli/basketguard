@@ -4,6 +4,7 @@ from collections import Counter
 import base64, json, os, re, sys, urllib.request
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:" + os.environ.get("BASKETGUARD_PORT", "42773")).rstrip("/")
+from decimal import Decimal
 from xml.etree import ElementTree as ET
 UBL_NS = {"a": "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2",
           "b": "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"}
@@ -442,7 +443,7 @@ if buy:
             xml = xml_doc(xml)
             check("UBL purchase draft matches native PO and its quantity, and is explicitly unsent",
                   xmlstatus == 200 and xml.findtext("b:ID", namespaces=UBL_NS) == ids[0]
-                  and xml.findtext("a:OrderLine/a:LineItem/b:Quantity", namespaces=UBL_NS) == str(short["unitsShort"])
+                  and Decimal(xml.findtext("a:OrderLine/a:LineItem/b:Quantity", default="-1", namespaces=UBL_NS)) == Decimal(str(short["unitsShort"]))
                   and "not sent" in (xml.findtext("b:Note", namespaces=UBL_NS) or ""), (xmlstatus, xml.tag))
         status, back = undo(shortage)
         if docs:

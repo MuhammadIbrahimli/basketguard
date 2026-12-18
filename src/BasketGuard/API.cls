@@ -364,18 +364,18 @@ ClassMethod DecisionDocument(uid As %String, docId As %String) As %Status
         if 'doc.%IsDefined("ublXml") {
             set %response.Status = "404 Not Found"
             write {"error": "No UBL draft for this decision. The JSON planning receipt may still be available."}.%ToJSON()
-            quit $$OK
+            quit $$$OK
         }
         set %response.ContentType = "application/xml"
         do %response.SetHeader("Content-Disposition", "attachment; filename="""_docId_"-DRAFT.xml""")
         write doc.ublXml
-        quit $$OK
+        quit $$$OK
     }
     if (format '= "") && (format '= "json") quit ..BadRequest("Use format=json or format=ubl.")
     if doc.%IsDefined("ublXml") do doc.%Remove("ublXml")
     do %response.SetHeader("Content-Disposition", "attachment; filename="""_docId_".json""")
     write doc.%ToJSON()
-    quit $$OK
+    quit $$$OK
 }
 
 /// POST /decisions/{uid}/undo — restore saved values and open a new SCO issue linked to this one.
