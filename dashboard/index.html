@@ -85,8 +85,8 @@
   .xmas .want { left:6%; border:1px solid var(--muted); border-bottom:0; }
   .xmas .land { right:6%; background:var(--pine); }
   .xmas .eve .col { border-bottom:3px solid var(--brick); }
-  .xmas .key { font-size:11px; color:var(--muted); font-family:var(--mono); }
-  .xmas .key i { display:inline-block; width:10px; height:10px; margin:0 4px 0 10px; vertical-align:-1px; }
+  .xmas .xkey { font-size:11px; color:var(--muted); font-family:var(--mono); }
+  .xmas .xkey i { display:inline-block; width:10px; height:10px; margin:0 4px 0 10px; vertical-align:-1px; }
   .src { margin:8px 0 0; font:400 10.5px/1.6 var(--mono); color:var(--muted); }
   .src a { color:var(--muted); }
   .span12{grid-column:span 12}.span7{grid-column:span 7}.span5{grid-column:span 5}
@@ -213,7 +213,7 @@
       <h2 id="xmasLede">Loading…</h2>
       <p id="xmasWhy"></p>
       <div class="days" id="xmasDaysStrip"></div>
-      <p class="key"><i style="border:1px solid var(--muted)"></i>store asked for delivery that day<i style="background:var(--pine)"></i>lands at the store that day</p>
+      <p class="xkey"><i style="border:1px solid var(--muted)"></i>store asked for delivery that day<i style="background:var(--pine)"></i>lands at the store that day</p>
       <p id="xmasStores"></p>
       <p class="src" id="xmasDef"></p>
       <p class="src">Source: <a data-src="/christmas">GET /christmas</a> · SC_Data.SalesOrder, SalesOrderLine, SalesShipment, BOM, ProductInventory, SupplyShipment, PurchaseOrderLine</p>
@@ -406,7 +406,7 @@ async function loadChristmas() {
       ? `All ${num(n)} Christmas orders (${usd(d.value)}) reach their stores by ${eve}.`
       : `${num(d.byChristmasEve)} of ${num(n)} Christmas orders reach their stores by ${eve}; ${num(n - d.byChristmasEve)} would miss it.`;
     const L = d.lateAgainstAsked || {}, parts = (d.lateParts || []).map(p => p.part).join(", ");
-    const why = [`${num(d.onAskedDate)} land on the day the store asked for`];
+    const why = [`${num(d.onAskedDate)} land by the day the store asked for`];
     if (L.dateGone) why.push(`${num(L.dateGone)} asked for a day a truck can no longer make`);
     if (L.parts) why.push(`${num(L.parts)} ${L.parts === 1 ? "waits" : "wait"} for ${esc(parts) || "parts"}`);
     if (L.queue) why.push(`${num(L.queue)} ${L.queue === 1 ? "waits its" : "wait their"} turn for stock`);

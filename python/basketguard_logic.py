@@ -465,7 +465,7 @@ def christmas(q, as_of, window_days=21, eve="2026-12-24"):
             arrives = ships + timedelta(days=t)
             row.update(ships=ships.isoformat(), arrives=arrives.isoformat())
             if arrives <= want.date():
-                row["status"] = "on the asked date"
+                row["status"] = "by the asked date"
             else:
                 row["status"] = "by Christmas Eve" if arrives <= last else "after Christmas Eve"
                 if want.date() < now.date() + timedelta(days=t):
@@ -481,12 +481,12 @@ def christmas(q, as_of, window_days=21, eve="2026-12-24"):
                     row["why"] = "waits its turn for stock"
                     reasons["queue"] += 1
         stores[o["store"]]["orders"] += 1
-        if row["status"] != "on the asked date":
+        if row["status"] != "by the asked date":
             stores[o["store"]]["late"] += 1
         rows.append(row)
     n = len(rows)
-    by_eve = sum(1 for r in rows if r["status"] in ("on the asked date", "by Christmas Eve"))
-    on_date = sum(1 for r in rows if r["status"] == "on the asked date")
+    by_eve = sum(1 for r in rows if r["status"] in ("by the asked date", "by Christmas Eve"))
+    on_date = sum(1 for r in rows if r["status"] == "by the asked date")
     days = []
     for i in range(max(days_left, 0) + 1):
         d = (now.date() + timedelta(days=i)).isoformat()
