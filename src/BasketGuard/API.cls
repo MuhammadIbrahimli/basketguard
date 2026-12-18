@@ -344,7 +344,7 @@ ClassMethod LiveDecide(uid As %String) As %Status [ Private ]
     quit $$$OK
 }
 
-/// GET /decisions/{uid}/documents/{docId} — download an unsent 850-style purchase or 856-style dispatch draft; Undo cancels it.
+/// GET /decisions/{uid}/documents/{docId}?format=ubl — download an unsent draft as JSON (default) or UBL 2.1 XML; Undo cancels it.
 ClassMethod DecisionDocument(uid As %String, docId As %String) As %Status
 {
     do %response.SetHeader("Cache-Control", "no-store")
@@ -359,6 +359,20 @@ ClassMethod DecisionDocument(uid As %String, docId As %String) As %Status
         write {"error": "No live draft for this decision."}.%ToJSON()
         quit $$$OK
     }
+    set format = $get(%request.Data("format", 1))
+    if format = "ubl" {
+        if 'doc.%IsDefined("ublXml") {
+            set %response.Status = "404 Not Found"
+            write {"error": "No UBL draft for this decision. The JSON planning receipt may still be available."}.%ToJSON()
+            quit $$$OK
+        }
+        set %response.ContentType = "application/xml"
+        do %response.SetHeader("Content-Disposition", "attachment; filename="""_docId_"-DRAFT.xml""")
+        write doc.ublXml
+        quit $$$OK
+    }
+    if (format '= "") && (format '= "json") quit ..BadRequest("Use format=json or format=ubl.")
+    if doc.%IsDefined("ublXml") do doc.%Remove("ublXml")
     do %response.SetHeader("Content-Disposition", "attachment; filename="""_docId_".json""")
     write doc.%ToJSON()
     quit $$$OK

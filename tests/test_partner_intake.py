@@ -3,6 +3,7 @@ import base64
 from pathlib import Path
 import json
 import os
+import secrets
 import subprocess
 from queue import Queue, Empty
 from threading import Thread
@@ -20,11 +21,11 @@ CREATED = "BG-INBOUND-FROM-PARTNER-001"
 BASE = "http://localhost:" + os.environ.get("BASKETGUARD_PORT", "42773") + "/api/basketguard"
 
 
-def iris(command):
+def iris(command, allow_platform_refusal=False):
     p = subprocess.run(["docker", "compose", "exec", "-T", "sco", "iris", "session", "IRIS", "-U", "SC"],
                        cwd=ROOT, text=True, input=command + '\nwrite !,"BG_TEST_DONE",!\nhalt\n',
                        capture_output=True, check=True, timeout=90)
-    assert "BG_TEST_DONE" in p.stdout and "<" not in p.stdout, p.stdout + p.stderr
+    assert "BG_TEST_DONE" in p.stdout and ("<" not in p.stdout or (allow_platform_refusal and "<PROTECT>" in p.stdout)), p.stdout + p.stderr
     return p.stdout
 
 
@@ -54,7 +55,7 @@ halt
         seen = Queue()
         def wait_ready():
             for line in test.stdout:
-                if line.strip().startswith("LOCKREADY:"):
+                if "LOCKREADY:" in line and line.strip().startswith("LOCKREADY:"):
                     seen.put(line.strip())
         reader = Thread(target=wait_ready, daemon=True)
         reader.start()
@@ -118,8 +119,22 @@ print("PASS public app has no partner upload or arbitrary sample payload")
 refused(cli("preview", revise, allow_failure=True), "disabled")
 iris('set ^BasketGuard("partnerIntakeEnabled")=1,^BasketGuard("partnerIntakeBuyer")="CRUNCHCO-DEMO",^BasketGuard("asOf")="2026-12-15 08:00:00"')
 try:
-    no_role = iris('new $roles set $roles="" set r=##class(BasketGuard.PartnerIntake).Run("show","") write !,"ROLE:",r.error,!')
-    assert "authenticated local IRIS operator" in no_role, no_role
+    account = "BasketGuardIntakeReader"
+    password = "Z1!" + secrets.token_urlsafe(16)
+    created = iris('zn "%SYS" set sc=##class(Security.Users).Create("' + account +
+                   '","%Developer","' + password + '","Disposable intake check","SC","","",0,1) write !,"CREATED:",sc,!')
+    assert "CREATED:1" in created, "Could not provision the test-only reader."
+    try:
+        who = iris('new $roles set sc=$SYSTEM.Security.Login("' + account +
+                   '") write !,"LIMITED:",sc,"|",$username,"|",$listfind($listfromstring($roles),"%All"),! ' +
+                   'if sc set r=##class(BasketGuard.PartnerIntake).Run("show","") write !,"REFUSED:",r.error,!',
+                   allow_platform_refusal=True)
+        assert "LIMITED:1|" + account + "|0" in who, who
+        assert "authenticated local IRIS operator" in who or "<PROTECT>" in who, who
+        print("PASS authenticated reader cannot invoke privileged intake")
+    finally:
+        iri = iris('zn "%SYS" set sc=##class(Security.Users).Delete("' + account + '") write !,"REMOVED:",sc,!')
+        assert "REMOVED:1" in iri, iri
     iris('set ^BasketGuard("demo")=1')
     refused(cli("preview", revise, allow_failure=True), "disabled")
 finally:

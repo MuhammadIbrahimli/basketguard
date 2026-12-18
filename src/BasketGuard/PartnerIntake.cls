@@ -4,14 +4,14 @@ Class BasketGuard.PartnerIntake
 {
 ClassMethod Run(action As %String, payload As %String = "", proof As %String = "") As %DynamicObject
 {
+    if '..Authenticated() {
+        quit {"state":"refused", "error":"An authenticated local IRIS operator is required."}
+    }
     if ##class(BasketGuard.Demo).Enabled() || '$get(^BasketGuard("partnerIntakeEnabled")) {
         quit {"state":"refused", "error":"Local operator intake is disabled in this namespace."}
     }
     set buyer = $get(^BasketGuard("partnerIntakeBuyer"))
     if buyer = "" quit {"state":"refused", "error":"Configure the exact buyer ID for this local namespace first."}
-    if '..Authenticated() {
-        quit {"state":"refused", "error":"An authenticated local IRIS operator is required."}
-    }
     lock +^BasketGuard("decisions"):10
     else  quit {"state":"refused", "error":"Another SCO decision is in progress."}
     set level = $tlevel
