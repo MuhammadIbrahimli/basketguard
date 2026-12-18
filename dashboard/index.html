@@ -708,7 +708,7 @@ function showPartnerSample(d) {
     + (d.active ? "Recorded in SCO. " : "Preview only. ") + d.changed + " store orders change their modeled ready date. "
     + "On the Dec 14 replay, store orders projected to miss their ship date (late ones included): " + d.missedBefore + " → " + d.missedAfter + ". "
     + "The \"Store orders past ship date\" tile above counts only orders already late today, so it does not change.";
-  $("partnerSampleDetails").innerHTML = !d.active && !sampleProof ? "" :
+  $("partnerSampleDetails").innerHTML = !d.active && !proof ? "" :
     "<p>Native shipment " + esc(d.shipment) + " · " + esc(d.quantity) + " units · ETA " + esc(d.estimatedArrival) + " · PO " + esc(d.purchaseOrder) + (d.own ? " · your document" : " · sample only") + "</p>"
     + "<details><summary>See changed store orders</summary><ul>" + d.orders.map(o => "<li>"
       + esc(o.store) + " · " + esc(o.order) + ": " + esc(o.before || "not covered") + " → " + esc(o.after || "not covered")
