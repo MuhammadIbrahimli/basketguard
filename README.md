@@ -59,6 +59,18 @@ Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` 
 
 In the read-only snapshot the buttons that change data are switched off; the live demo and a local install have them all. On the live demo, your first change makes one of its three warehouses yours for 20 minutes; if all three are in use, use the read-only snapshot until one frees up, and press **Reset demo** when you start if earlier decisions are still shown.
 
+## Where to look, by what judges check
+
+| What you are judging | Where to see it | How long |
+|---|---|---|
+| **Uses SCO itself, not a copy of its data** | Live demo, **Do this first**: each card is a real SCO issue waiting in SCO workflow. Decide, then open **Changed fields** to see the native SCO records it wrote; **Undo** restores them and SCO reopens a linked issue. Field-by-field list: [Every write](#every-write-field-by-field-read-back-through-scos-data-api) | 1 min |
+| **Supplier documents in, native SCO records out** | Live demo, **Preview a new supplier despatch**: preview the UBL 2.1 sample, record it, Undo. Then **Paste your own UBL despatch** and edit the quantity or dates: the same strict checks run on your document | 2 min |
+| **Analytics and KPIs** | The five tiles under **Do this first** are SCO Business KPIs (names under each tile); four SCO analytics cubes back them; [Power BI report](https://github.com/MuhammadIbrahimli/basketguard/tree/main/bi) | 1 min |
+| **Real problem, real decision** | The first line of the dashboard: the day in dollars, three priced options per problem, humidity forecast turned into a zone-by-zone move plan from our own [logger dataset](https://github.com/MuhammadIbrahimli/basketguard/blob/main/data/own/README.md) | 30 s |
+| **Easy to install and verify** | [One command](#see-it-in-60-seconds) with Docker, then `tests/test_api.py`; the badge above runs the same clean install on every push. On the live demo, **Check everything** runs the checks on the server | 3 min |
+| **Developer experience** | [Interactive API docs](https://basketguard.developer.iris-cloud.app/api/basketguard/docs) generated from the code (Community idea DPI-I-767), `zpm "install basketguard"`, embedded Python inside IRIS | 1 min |
+| **Safe to try** | Three separate SCO warehouses on the live demo, **Undo** on every write, **Reset demo**, and a [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) when all three are busy | — |
+
 ## What's new in 1.4.2
 
 - The live demo holds three separate SCO warehouses, so visitors who come at the same time each get their own; a visitor whose copy is busy is sent to a free one.
