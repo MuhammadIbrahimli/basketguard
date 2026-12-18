@@ -232,8 +232,10 @@ code, d = call(A + "/decisions")
 check("decisions answer", code == 200 and "open" in d, (code, str(d)[:200]))
 kinds = {c["kind"] for c in d.get("open", [])}
 check("damp air, the short part and spoiling stock each have an open SCO issue", kinds == {"zone", "shortage", "expiry"}, kinds)
-check("headline leads with the zone plan and the cost of doing nothing",
-      d["headline"].startswith("Move ") and "Doing nothing" in d["headline"] and d["costOfDoingNothing"] > d["recommendedSaves"] > 0, d.get("headline"))
+check("headline is one decision: the short part, at no extra cost, and no summed savings figure",
+      "store orders wait for" in d["headline"] and "nothing extra" in d["headline"] and "save" not in d["headline"]
+      and "more problems below" in d["headline"] and d["costOfDoingNothing"] > d["recommendedSaves"] > 0
+      and "50%" in d.get("estimateNote", "") and "synthetic" in d.get("estimateNote", ""), d.get("headline"))
 for _ in range(40):
     if not d.get("pending"):
         break
@@ -242,6 +244,8 @@ for _ in range(40):
 check("SCO's issue analysis fills in the options for every issue", not d.get("pending") and all(c["analysis"]["status"] == "ready" for c in d["open"]),
       [(c["uid"], c["analysis"]["status"]) for c in d["open"]])
 by = {c["kind"]: c for c in d["open"]}
+check("the damp-air issue says its zone readings are sample data",
+      "synthetic" in by["zone"]["analysis"]["rootCause"], by["zone"]["analysis"]["rootCause"])
 code, iss = call("/api/SC/scdata/v1/issues")
 items = iss if isinstance(iss, list) else (iss.get("issues") or iss.get("items") or iss.get("data") or [])
 sco_uids = {i.get("uid") for i in items}

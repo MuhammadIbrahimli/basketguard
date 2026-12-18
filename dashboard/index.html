@@ -213,7 +213,8 @@
       <h2 id="xmasLede">Loading…</h2>
       <p id="xmasWhy"></p>
       <div class="days" id="xmasDaysStrip"></div>
-      <p class="xkey"><i style="border:1px solid var(--muted)"></i>store asked for delivery that day<i style="background:var(--pine)"></i>lands at the store that day</p>
+      <p class="xkey"><i style="border:1px solid var(--muted)"></i>orders the stores asked to get that day<i style="background:var(--pine)"></i>orders that land that day</p>
+      <p class="muted" style="font-size:13px">Orders whose day has already passed go on the first truck, so the first delivery days carry more orders than were asked for them.</p>
       <p id="xmasStores"></p>
       <p class="src" id="xmasDef"></p>
       <p class="src">Source: <a data-src="/christmas">GET /christmas</a> · SC_Data.SalesOrder, SalesOrderLine, SalesShipment, BOM, ProductInventory, SupplyShipment, PurchaseOrderLine</p>
@@ -418,18 +419,23 @@ async function loadChristmas() {
     $("xmasLede").textContent = d.byChristmasEve === n
       ? `All ${num(n)} Christmas orders (${usd(d.value)}) reach their stores by ${eve}.`
       : `${num(d.byChristmasEve)} of ${num(n)} Christmas orders reach their stores by ${eve}; ${num(n - d.byChristmasEve)} would miss it.`;
+    // Two separate questions, answered apart so they don't read as a contradiction:
+    // does the order make Christmas Eve, and does it land on the exact day the store asked for?
     const L = d.lateAgainstAsked || {}, parts = (d.lateParts || []).map(p => p.part).join(", ");
-    const why = [`${num(d.onAskedDate)} land by the day the store asked for`];
-    if (L.dateGone) why.push(`${num(L.dateGone)} asked for a day a truck can no longer make`);
+    const late = (L.dateGone || 0) + (L.parts || 0) + (L.queue || 0);
+    const why = [];
+    if (L.dateGone) why.push(`${num(L.dateGone)} asked for a day that has passed or that a truck can no longer reach`);
     if (L.parts) why.push(`${num(L.parts)} ${L.parts === 1 ? "waits" : "wait"} for ${esc(parts) || "parts"}`);
     if (L.queue) why.push(`${num(L.queue)} ${L.queue === 1 ? "waits its" : "wait their"} turn for stock`);
-    if (d.noStock) why.push(`${num(d.noStock)} ${d.noStock === 1 ? "has" : "have"} no stock coming`);
-    $("xmasWhy").innerHTML = why.join("; ") + ".";
+    let whyText = `${num(d.onAskedDate)} land on the exact day the store asked for.`;
+    if (late) whyText += ` ${num(late)} land later than that day${d.byChristmasEve === n ? ", but still before Christmas Eve" : ""}: ${why.join("; ")}.`;
+    if (d.noStock) whyText += ` ${num(d.noStock)} ${d.noStock === 1 ? "has" : "have"} no stock coming.`;
+    $("xmasWhy").innerHTML = whyText;
     const days = d.days || [], top = Math.max(1, ...days.map(x => Math.max(x.arrive, x.wanted)));
     if ($("xmasDaysStrip").style) $("xmasDaysStrip").style.gridTemplateColumns = `repeat(${Math.max(1, days.length)},minmax(0,1fr))`;
-    $("xmasDaysStrip").innerHTML = days.map(x => `<div class="d${x.date === d.christmasEve ? " eve" : ""}" title="${esc(fmtDay(x.date))}: ${x.wanted} asked for, ${x.arrive} land">
+    $("xmasDaysStrip").innerHTML = days.map(x => `<div class="d${x.date === d.christmasEve ? " eve" : ""}" title="${esc(fmtDay(x.date))}: stores asked for ${x.wanted}, ${x.arrive} land">
       <div class="col"><span class="want" style="height:${(x.wanted / top * 100).toFixed(1)}%"></span><span class="land" style="height:${(x.arrive / top * 100).toFixed(1)}%"></span></div>
-      <span>${esc(fmtDay(x.date).replace(/^\w+, /, ""))}</span><span class="muted">${x.arrive}/${x.wanted}</span></div>`).join("");
+      <span>${esc(fmtDay(x.date).replace(/^\w+, /, ""))}</span><span class="muted">asked ${x.wanted}<br>land ${x.arrive}</span></div>`).join("");
     const stores = (d.stores || []).filter(s => s.late).slice(0, 3);
     $("xmasStores").innerHTML = stores.length ? "Stores to call first, because their orders land after the day they asked for: " + stores.map(s => `<b>${esc(s.store)}</b> (${s.late} of ${s.orders})`).join(", ") + "." : "Every Christmas order lands on the day its store asked for.";
     $("xmasDef").textContent = d.definition || "";
@@ -512,20 +518,20 @@ async function loadZones() {
     const f = d.forecast;
     if (f.peakOutdoorRH == null) { $("zones").innerHTML = `<p>${esc(d.headline)}</p>`; return; }
     const zc = v => v >= 75 ? "var(--brick)" : v >= 65 ? "var(--ink)" : "var(--pine)";
-    let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Outside peak ${f.peakOutdoorRH}% (${esc(sourceName(f.source))}). Each zone's line is learned from two weeks of its own logger readings.</span></p>`;
+    let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Outside peak ${f.peakOutdoorRH}% (${esc(sourceName(f.source))}). Each zone's line is learned from two weeks of logger readings.</span><br>${tag("warn", "Sample data")} <span class="muted">The zone loggers are synthetic, made for this demo; the outside forecast is real.</span></p>`;
     h += `<table><tr><th>Zone</th><th style="width:30%">Expected peak inside</th><th class="n">Reacts to outside air</th><th class="n">Training fit (R²)</th><th class="n">Stock above its limit</th></tr>` +
       d.zones.map(z => `<tr><td><b>${esc(z.zoneId)}</b><br><span class="muted">${esc(z.name)}</span></td><td><div class="bar"><span style="width:${z.predictedPeakRH}%;background:${zc(z.predictedPeakRH)}"></span></div><span class="muted">${z.predictedPeakRH}%</span></td><td class="n">${Math.round(z.gain * 100)}%</td><td class="n">${z.r2}</td><td class="n">${z.unitsAtRisk ? `${num(z.unitsAtRisk)} units, ${z.productsAtRisk} items` : "none"}</td></tr>`).join("") + "</table>";
     if (d.moves.length) h += `<table style="margin-top:28px"><tr><th>Move</th><th class="n">Units</th><th class="n">Value</th><th>From</th><th>To</th><th>Why</th></tr>` +
       d.moves.map(m => `<tr><td>${esc(m.name)}</td><td class="n">${num(m.unitsToMove)}</td><td class="n">${usd(m.value)}</td><td>${esc(m.fromZoneName || m.fromZone)} <span class="muted">${m.fromPeakRH}%</span></td><td>${esc(m.toZoneName || m.toZone)} <span class="muted">${m.toPeakRH}%</span></td><td class="muted">${esc(m.whatGoesWrong)} above ${m.limitRH}%${m.confidenceNote ? `<br>${tag("warn", m.confidence === "low" ? "Low confidence" : "Not checked")} ${esc(m.confidenceNote)}` : ""}</td></tr>`).join("") + "</table>";
     if (d.unmoved.length) h += `<p class="err">No dry zone has room for ${num(d.unmoved.reduce((a, u) => a + u.unitsLeft, 0))} more units: close the bay doors and run the dehumidifiers.</p>`;
-    h += `<p class="muted">Own dataset: warehouse zones and logger readings (data/own). API: GET ${esc(API)}/zones?outdoorPeak=95</p>`;
+    h += `<p class="muted">Sample dataset (synthetic): warehouse zones and logger readings in data/own. API: GET ${esc(API)}/zones?outdoorPeak=95</p>`;
     $("zones").innerHTML = h;
   } catch (e) { $("zones").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   finally { await loadZoneAccuracy(); }
 }
 
 let LEDE = "", pollTimer = null;
-const KINDS = {zone: ["bad", "Damp air"], shortage: ["bad", "Short part"], expiry: ["warn", "Spoiling stock"]};
+const KINDS = {zone: ["bad", "Damp air (sample sensor data)"], shortage: ["bad", "Short part"], expiry: ["warn", "Spoiling stock"]};
 const hours = h => h == null || h === "" ? "" : h < 1 ? "under 1 h" : Math.round(h) + " h";
 function workflowNote(w) {
   if (!w || !w.message) return "";
@@ -644,7 +650,8 @@ async function loadDecisions() {
     const d = await get("/decisions");
     LEDE = d.headline;
     $("lede").textContent = d.headline;
-    $("stake").innerHTML = d.open.length ? `<span><b>${usd(d.costOfDoingNothing)}</b>cost of doing nothing</span><span><b class="good">${usd(d.recommendedSaves)}</b>saved by the recommended options</span>` : "";
+    // No summed "savings" figure up here: each option shows its own dollars and the assumption behind them.
+    $("stake").innerHTML = d.open.length ? `<span style="text-transform:none;letter-spacing:0;font:13px var(--sans)">Dollar figures are estimates from the contest data, not measured savings. Each option says what it assumes.</span>` : "";
     const cases = $("cases"), drafts = decisionDrafts(cases);
     cases.innerHTML = d.open.length ? d.open.map(c => {
       const k = KINDS[c.kind] || ["plain", c.kind], a = c.analysis;

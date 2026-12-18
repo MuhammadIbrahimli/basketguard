@@ -1,33 +1,24 @@
 # BasketGuard
 
-[![Clean install and tests](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml/badge.svg)](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml) Every push is installed from scratch on a clean GitHub runner with `scripts/install.sh`, then checked by the unit tests inside IRIS, the end-to-end API tests and both UI smoke tests.
+[![Clean install and tests](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml/badge.svg)](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml) A clean install and all tests run on every push.
 
-**One decision in Supply Chain Orchestrator lets all 304 store orders due in the next two weeks ship.** On Monday, December 14, 23 of them are blocked by 50 missing Candy Canes. BasketGuard opens an SCO issue, SCO's issue analysis prices three ways out, and Sam picks the one that costs nothing: pull Golden Oven Bakery's open delivery forward a day. SCO records the change field by field, and **Undo** puts it back. The same morning, two more SCO issues price what to do with $388,444 of stock that can no longer ship and with damp air over Dock A.
+**TL;DR:** BasketGuard turns InterSystems Supply Chain Orchestrator into Sam's Monday-morning shipping sheet. Each problem becomes a real SCO issue, SCO's issue analysis prices the options, and Sam's choice is carried out field by field with **Undo**. The first decision on Monday, December 14: 23 store orders wait for 50 more Candy Canes, and moving Golden Oven Bakery's delivery to that Monday costs nothing extra.
 
 [![One decision in five steps: open the live demo with no login, SCO prices the options, decide in SCO and 23 blocked store orders are back on track, every write field by field, Undo](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/one-decision.png)](https://basketguard.developer.iris-cloud.app/api/basketguard/)
 
-**TL;DR:** BasketGuard turns CrunchCo's supply chain data into a Monday-morning plan for Sam, the warehouse manager. One command sets up InterSystems Supply Chain Orchestrator with the contest data. It adds four SCO analytics cubes, five SCO Business KPIs, a next-lot REST API, an hourly humidity feed that opens SCO issues, a zone-by-zone plan that says which stock to move before a damp spell (from our own warehouse-sensor dataset), interactive API docs generated from the code, and a one-page dashboard that starts with **"Do this first"**. Each problem there is a real SCO issue with two or three options priced in dollars: Sam picks one, BasketGuard carries it out (moves the stock, pulls the lots, updates an arrival or creates an unsent purchase order) and closes the issue in SCO with who decided, when and why.
+**Try it in 60 seconds** on the [live demo](https://basketguard.developer.iris-cloud.app/) (no login, every button works):
 
-## See it in 60 seconds
+1. Under **Do this first**, on the **Candy Canes (12 ct) short** card, keep **Plan a faster arrival from Golden Oven Bakery**, write why, and press **Decide and close the issue**.
+2. Under **Done today**, open **Changed fields** to see what SCO recorded. Press **Undo**: the date goes back and SCO opens a linked issue again.
+3. Press **Check everything** to see every check pass, then **Reset demo**.
 
-1. Open the [live demo](https://basketguard.developer.iris-cloud.app/). Under **Do this first: decide in SCO**, find the **Candy Canes (12 ct) short** card: 50 units are missing.
-2. Select **Plan a faster arrival from Golden Oven Bakery** or **Buy 50 units extra from Cocoa Ridge Chocolatiers**. Add a reason in **Why**, then press **Decide and close the issue**.
-3. In **Done today**, open **Changed fields**. Compare the old and new arrival date, or check the new unsent purchase order. Nothing is sent to a supplier. The same records are in SCO's own Data API, see [Every write, field by field](#every-write-field-by-field-read-back-through-scos-data-api).
-4. Press **Undo** on that decision. The date goes back or the draft order is removed. A linked SCO issue opens again.
+[Demo video](https://youtu.be/S-8VVTNGVic) · [Read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) · [Install with one command](#run-it-locally) · [Where to look, by what judges check](#where-to-look-by-what-judges-check)
 
-The live demo has three separate SCO warehouses, so another visitor's decisions don't get in your way. If all three are in use, the page says when one frees up; meanwhile the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) shows every screen.
+Dollar figures are estimates from the contest data, not measured savings; each option says what it assumes. The zone humidity readings are a synthetic sample dataset made for this demo; the outside forecast is live.
 
-[Watch the demo video](https://youtu.be/S-8VVTNGVic).
+## Run it locally
 
 **Needs Supply Chain Orchestrator, not plain IRIS.** BasketGuard reads SCO's own tables (`SC_Data`), adds SCO Business KPIs and opens SCO issues, so it does not run on a plain InterSystems IRIS instance. The supported way to try it is the one-command Docker install below: `scripts/install.sh` pulls the free SCO Community image (`supplychainorchestrator-community:2026.1-1.7.3`) and sets everything up. To see it working, open the dashboard at http://localhost:42773/api/basketguard/ and run `tests/test_api.py`. IPM install also needs an SCO instance, see [Install with IPM](#install-with-ipm).
-
-**[Live demo (no login, every button works)](https://basketguard.developer.iris-cloud.app/api/basketguard/)** on InterSystems Developer Cloud.
-
-[Static snapshot (read-only)](https://muhammadibrahimli.github.io/basketguard/).
-
-**Articles** on the InterSystems Developer Community: [Sam's Monday in Supply Chain Orchestrator: KPIs, an issue from the weather, and a plan you can act on](https://community.intersystems.com/node/591573) ([Spanish translation](https://es.community.intersystems.com/post/el-lunes-de-sam-en-supply-chain-orchestrator-kpi-una-incidencia-por-el-tiempo-y-un-plan-para)) and [From a to-do list to a closed issue: letting Sam decide inside Supply Chain Orchestrator](https://community.intersystems.com/post/do-list-closed-issue-letting-sam-decide-inside-supply-chain-orchestrator).
-
-[![The BasketGuard dashboard: the day in one sentence and the "Do this first" block](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/dashboard.png)](https://basketguard.developer.iris-cloud.app/api/basketguard/)
 
 **Run it** (about 3 minutes on the first run, plus the image download). You need Docker Desktop or Docker with Compose, Git, and Python 3; Node.js only for the two optional browser-free UI tests.
 
@@ -53,15 +44,7 @@ Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` 
 
 **Planning boundary.** The contest SCO image has requested and committed store ship dates, not a separate planned ship date. BasketGuard does not overwrite a customer's request or promise. The contest dataset has no local-sales customer/destination, so lots marked for local sales are not turned into a native shipment with invented data. Draft JSON is for review, not a standards-validated X12 envelope; nothing is sent.
 
-## 3-minute tour for judges
-
-1. **Open the dashboard**: the [live demo](https://basketguard.developer.iris-cloud.app/) (no login), the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/), or http://localhost:42773/api/basketguard/ after the install below. The first line is the day in dollars. The saved snapshot, for example, says: *Move 12,441 units to Mezzanine C before the peak: it protects $70,542 of stock. Doing nothing on these 3 problems would cost $460,980; the recommended options save $249,498.* These dollar figures are estimates from the contest dataset, not measured savings or losses.
-2. **Pick the short part.** Under **Do this first**, look for **Waiting for BasketGuard Planner in SCO workflow**. Pick a priced option, write why, and press **Decide and close the issue**. On a local install, the same task is visible in the SC namespace Workflow Inbox.
-3. **See what changed.** Open **Changed fields** under **Done today**. SCO records who made the choice. A purchase stays in SCO; nothing goes to a supplier. The Monday plan and the shortage what-if both read the updated inbound data.
-4. **Press Undo.** The original values come back. SCO opens a new issue linked to the old one and analyses it again. Wait for the new card and decide again.
-5. **Press Check everything**, then **Reset demo**. Reset also restores supplier orders changed by the demo. The interactive API docs are at `/api/basketguard/docs`.
-
-In the read-only snapshot the buttons that change data are switched off; the live demo and a local install have them all. On the live demo, your first change makes one of its three warehouses yours for 20 minutes; if all three are in use, use the read-only snapshot until one frees up, and press **Reset demo** when you start if earlier decisions are still shown.
+**Articles** on the InterSystems Developer Community: [Sam's Monday in Supply Chain Orchestrator: KPIs, an issue from the weather, and a plan you can act on](https://community.intersystems.com/node/591573) ([Spanish translation](https://es.community.intersystems.com/post/el-lunes-de-sam-en-supply-chain-orchestrator-kpi-una-incidencia-por-el-tiempo-y-un-plan-para)) and [From a to-do list to a closed issue: letting Sam decide inside Supply Chain Orchestrator](https://community.intersystems.com/post/do-list-closed-issue-letting-sam-decide-inside-supply-chain-orchestrator).
 
 ## Where to look, by what judges check
 
@@ -70,8 +53,8 @@ In the read-only snapshot the buttons that change data are switched off; the liv
 | **Uses SCO itself, not a copy of its data** | Live demo, **Do this first**: each card is a real SCO issue waiting in SCO workflow. Decide, then open **Changed fields** to see the native SCO records it wrote; **Undo** restores them and SCO reopens a linked issue. Field-by-field list: [Every write](#every-write-field-by-field-read-back-through-scos-data-api) | 1 min |
 | **Supplier documents in, native SCO records out** | Live demo, **Preview a new supplier despatch**: preview the UBL 2.1 sample, record it, Undo. Then **Paste your own UBL despatch** and edit the quantity or dates: the same strict checks run on your document | 2 min |
 | **Analytics and KPIs** | The five tiles under **Do this first** are SCO Business KPIs (names under each tile); four SCO analytics cubes back them; [Power BI report](https://github.com/MuhammadIbrahimli/basketguard/tree/main/bi) | 1 min |
-| **Real problem, real decision** | The first line of the dashboard: the day in dollars, three priced options per problem, humidity forecast turned into a zone-by-zone move plan from our own [logger dataset](https://github.com/MuhammadIbrahimli/basketguard/blob/main/data/own/README.md) | 30 s |
-| **Easy to install and verify** | [One command](#see-it-in-60-seconds) with Docker, then `tests/test_api.py`; the badge above runs the same clean install on every push. On the live demo, **Check everything** runs the checks on the server | 3 min |
+| **Real problem, real decision** | The first line of the dashboard: one decision in Sam's words, then three priced options per problem; the humidity forecast is turned into a zone-by-zone move plan using our synthetic sample [logger dataset](https://github.com/MuhammadIbrahimli/basketguard/blob/main/data/own/README.md) | 30 s |
+| **Easy to install and verify** | [One command](#run-it-locally) with Docker, then `tests/test_api.py`; the badge above runs the same clean install on every push. On the live demo, **Check everything** runs the checks on the server | 3 min |
 | **Developer experience** | [Interactive API docs](https://basketguard.developer.iris-cloud.app/api/basketguard/docs) generated from the code (Community idea DPI-I-767), `zpm "install basketguard"`, embedded Python inside IRIS | 1 min |
 | **Safe to try** | Three separate SCO warehouses on the live demo, **Undo** on every write, **Reset demo**, and a [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) when all three are busy | — |
 
@@ -105,10 +88,12 @@ In the read-only snapshot the buttons that change data are switched off; the liv
 
 ## What Sam sees on Monday morning
 
+[![The BasketGuard dashboard: the day in one sentence and the "Do this first" block](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/dashboard.png)](https://basketguard.developer.iris-cloud.app/api/basketguard/)
+
 As of Monday, December 14, 2026 (the contest snapshot), the dashboard opens with:
 
-1. **The day in one sentence**, in large type: *23 store orders are at risk: Candy Canes (12 ct) is 50 units short.* Under it, the totals: 304 store orders ($26,895) due in the next 14 days, 23 of them ($1,995) at risk.
-2. **Do this first: decide in SCO**, the largest block on the page. Above it, what is at stake: the cost of doing nothing and what the recommended options save. Then one card per open SCO issue, each with its options, the dollars left at risk after each option, and a button that carries the choice out and closes the issue. For the damp spell: *Move 12,441 units to Mezzanine C* (protects $70,542), *move only the worst items*, or *leave the stock where it is*. For the short part: *ask Golden Oven Bakery to speed up the open PO due 2026-12-15*, or *buy the missing units from the supplier with the best on-time record*, or *wait for the regular deliveries*. For the lots that can no longer ship: *pull the expired lots and sell the rest locally*, *pull only the expired lots*, or *leave them in the racks*. **Done today** lists what was decided, by whom and why. Under it, the store orders already past their ship date, with the store that has the most waiting.
+1. **One decision**, in large type: *23 store orders wait for 50 more Candy Canes (12 ct). Move Golden Oven Bakery's delivery to Mon, Dec 14: it costs nothing extra. 2 more problems below.* Under it, the totals: 304 store orders ($26,895) due in the next 14 days, 23 of them ($1,995) at risk.
+2. **Do this first: decide in SCO**, the largest block on the page. There is no summed "savings" figure: each option shows the dollars still at risk after it, and the option for lots near expiry says it assumes a local sale brings back about 50% of cost. Then one card per open SCO issue, each with its options, the dollars left at risk after each option, and a button that carries the choice out and closes the issue. For the damp spell: *Move 12,441 units to Mezzanine C* (protects $70,542), *move only the worst items*, or *leave the stock where it is*. For the short part: *ask Golden Oven Bakery to speed up the open PO due 2026-12-15*, or *buy the missing units from the supplier with the best on-time record*, or *wait for the regular deliveries*. For the lots that can no longer ship: *pull the expired lots and sell the rest locally*, *pull only the expired lots*, or *leave them in the racks*. **Done today** lists what was decided, by whom and why. Under it, the store orders already past their ship date, with the store that has the most waiting.
 3. **Five SCO Business KPIs** in one ruled row: supplier on-time %, % of stock that can no longer ship, late store orders, value of those orders, and peak humidity over the next 48 hours.
 4. **Baskets at risk.** Each short part, the orders and dollars it blocks, and the next delivery. Delivery dates are *likely* dates: the supplier's promise plus that supplier's average delay so far. Under it, **What if more arrive?**: pick the part, how many units and the day they land, and see which store orders can then ship and which still wait. With the 50 Candy Canes the plan says are short arriving today, all 23 waiting orders ($1,995) can ship; with 20, ten of them can.
 5. **Humidity** for the next 72 hours with the alert line. The SCO issue the feed opened is shown under the chart.
@@ -158,7 +143,7 @@ Every changed field goes into the decision's change log with its old and new val
 
 SCO's Data API then shows the same records: `GET /api/SC/scdata/v1/purchaseorders/{uid}` for a new order, `GET /api/SC/scdata/v1/salesshipments/{uid}` for a planned dispatch (status `Planned`), and `GET /api/SC/scdata/v1/issues` for the closed issue with who decided and why. The end-to-end tests read every new record back this way. **Undo** compares each field with the logged new value first and puts back the old values and removes the records it created. If a later edit exists, undo stops and says so.
 
-## Zone-by-zone humidity plan (our own dataset)
+## Zone-by-zone humidity plan (our own synthetic sample dataset)
 
 The contest data has one humidity number for the whole warehouse, but the dock bays get damp long before a dehumidified mezzanine does. BasketGuard ships its own dataset in [`data/own/`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/data/own/README.md): four storage zones, where each part is slotted, the humidity limit of each product family, and two weeks of hourly indoor readings from a logger in each zone next to a rooftop logger outside (1,344 rows, synthetic, made by `scripts/make_zone_dataset.py` from a fixed seed).
 
@@ -209,7 +194,7 @@ You need Docker with Compose, Git (Git Bash on Windows) and Python 3. Node.js is
 git clone https://github.com/MuhammadIbrahimli/basketguard && cd basketguard
 ./scripts/install.sh
 ./scripts/unit_tests.sh        # %UnitTest classes in tests/unit, run inside IRIS
-python3 tests/test_api.py      # 282 end-to-end checks, standard library only (Windows: python)
+python3 tests/test_api.py      # 284 end-to-end checks, standard library only (Windows: python)
 node tests/dashboard_smoke.js  # optional: runs the dashboard script against the live API
 node tests/docs_smoke.js       # optional: the API explorer lists every route and "Try it" works
 ```
