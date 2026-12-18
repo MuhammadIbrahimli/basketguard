@@ -420,3 +420,90 @@ def whatif(q, as_of, part, units, arrives, horizon_days=14, window_days=21):
                                 for when, units, src in L["inbound"].get(part, []) if when <= horizon][:30],
             "before": b, "after": a, "ordersFreed": len(freed), "valueFreed": money(sum(r["value"] for r in freed)),
             "summary": text, "orders": rows[:60]}
+
+
+def transit_days(q, share=0.8):
+    """Usual truck time to each store, in whole days: the time that 4 of 5 past deliveries
+    to that store took or beat (shipped -> arrived, from SCO's own sales shipments)."""
+    seen = defaultdict(list)
+    for cust, shipped, arrived in q("SELECT customerId, actualShipDate, actualTimeOfArrival FROM SC_Data.SalesShipment "
+                                    "WHERE actualShipDate IS NOT NULL AND actualTimeOfArrival IS NOT NULL"):
+        s, a = dt(shipped), dt(arrived)
+        if s and a and a >= s:
+            seen[cust].append((a.date() - s.date()).days)
+    return {c: sorted(v)[int(share * (len(v) - 1))] for c, v in seen.items() if v}
+
+
+def christmas(q, as_of, window_days=21, eve="2026-12-24"):
+    """Christmas Eve countdown: every open store order whose store asked for delivery by
+    Christmas Eve, when it can ship (same first-come, first-served plan as the Monday sheet),
+    when it lands at the store (usual truck time to that store), and why it is late if it is."""
+    now = dt(as_of)
+    last = dt(eve + " 00:00:00").date()
+    days_left = (last - now.date()).days
+    horizon = max(now + timedelta(days=14), dt(eve + " 00:00:00") + timedelta(days=7))
+    L = _ledger(q, now, horizon, window_days, as_of)
+    ready = ship_dates(L, now)
+    wanted = {o: dt(r) for o, r in q("SELECT uid, requestedDeliveryDate FROM SC_Data.SalesOrder "
+                                    "WHERE %EXACT(orderStatus) IN ('Open','PartialShip')")}
+    transit = transit_days(q)
+    default_transit = max(transit.values()) if transit else 3
+    rows, reasons, parts_late, stores = [], defaultdict(int), defaultdict(int), defaultdict(lambda: {"late": 0, "orders": 0})
+    for o in sorted(L["orders"].values(), key=lambda o: (o["shipBy"], o["order"])):
+        want = wanted.get(o["order"])
+        if not want or want.date() > last:
+            continue
+        t = transit.get(o["storeId"], default_transit)
+        when, late_parts = ready[o["order"]]
+        row = {"order": o["order"], "store": o["store"], "storeId": o["storeId"], "value": money(o["value"]),
+               "wanted": day(want), "truckDays": t}
+        if when is None:
+            row.update(ships=None, arrives=None, status="no stock", why="no stock or delivery covers " + ", ".join(sorted(L["products"].get(p, p) for p in late_parts)))
+            reasons["noStock"] += 1
+        else:
+            ships = max(when, now).date()
+            arrives = ships + timedelta(days=t)
+            row.update(ships=ships.isoformat(), arrives=arrives.isoformat())
+            if arrives <= want.date():
+                row["status"] = "on the asked date"
+            else:
+                row["status"] = "by Christmas Eve" if arrives <= last else "after Christmas Eve"
+                if want.date() < now.date() + timedelta(days=t):
+                    row["why"] = "the asked date is closer than a truck can make it"
+                    reasons["dateGone"] += 1
+                elif late_parts:
+                    names = sorted(L["products"].get(p, p) for p in late_parts)
+                    row["why"] = "waits for " + ", ".join(names)
+                    reasons["parts"] += 1
+                    for p in late_parts:
+                        parts_late[L["products"].get(p, p)] += 1
+                else:
+                    row["why"] = "waits its turn for stock"
+                    reasons["queue"] += 1
+        stores[o["store"]]["orders"] += 1
+        if row["status"] != "on the asked date":
+            stores[o["store"]]["late"] += 1
+        rows.append(row)
+    n = len(rows)
+    by_eve = sum(1 for r in rows if r["status"] in ("on the asked date", "by Christmas Eve"))
+    on_date = sum(1 for r in rows if r["status"] == "on the asked date")
+    days = []
+    for i in range(max(days_left, 0) + 1):
+        d = (now.date() + timedelta(days=i)).isoformat()
+        days.append({"date": d, "arrive": sum(1 for r in rows if r["arrives"] == d),
+                     "wanted": sum(1 for r in rows if r["wanted"] == d)})
+    return {
+        "asOf": as_of, "christmasEve": last.isoformat(), "daysLeft": days_left,
+        "definition": "Christmas orders: open store orders whose store asked for delivery by Christmas Eve. "
+                      "Ship date from the same first-come, first-served plan as the Monday sheet; arrival adds the "
+                      "truck time that 4 of 5 past deliveries to that store took or beat.",
+        "orders": n, "value": money(sum(r["value"] for r in rows)),
+        "byChristmasEve": by_eve, "onAskedDate": on_date, "afterChristmasEve": n - by_eve - reasons["noStock"],
+        "noStock": reasons["noStock"],
+        "lateAgainstAsked": {"dateGone": reasons["dateGone"], "parts": reasons["parts"], "queue": reasons["queue"]},
+        "lateParts": [{"part": k, "orders": v} for k, v in sorted(parts_late.items(), key=lambda x: -x[1])],
+        "truckDays": transit,
+        "days": days,
+        "stores": sorted(({"store": k, **v} for k, v in stores.items()), key=lambda s: (-s["late"], s["store"])),
+        "list": rows,
+    }

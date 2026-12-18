@@ -81,6 +81,8 @@ In the read-only snapshot the buttons that change data are switched off; the liv
 
 ## What's new in 1.4.2
 
+- **Christmas Eve countdown.** For every store order that asked for delivery by December 24: the day it ships, the day it lands at the store (truck time from that store's past deliveries), and, when it lands after the day the store asked for, the reason: the date is closer than a truck can make it, a missing part, or waiting its turn for stock. Decide in SCO and the countdown changes with the plan. API: `GET /christmas`.
+- **Where each number comes from.** Under every dashboard section, a link opens the exact API answer it was drawn from and names the SCO tables behind it.
 - The live demo holds three separate SCO warehouses, so visitors who come at the same time each get their own; a visitor whose copy is busy is sent to a free one.
 - [Every write, field by field](#every-write-field-by-field-read-back-through-scos-data-api): each write a decision makes, the change log it keeps, and the SCO Data API calls that show the result.
 
@@ -268,6 +270,7 @@ All routes are under `/api/basketguard` and use IRIS password authentication. An
 |---|---|
 | `GET /` | the dashboard |
 | `GET /monday` | the plan: headline numbers, actions, shortages, orders at risk, late orders by store, expiring lots, suppliers |
+| `GET /christmas` | Christmas Eve countdown: each open store order asked for by Dec 24, when it ships, when it lands at the store, and why it is late against the asked date |
 | `GET /lots/next/{item}` | next lot to pick, with the skipped lots |
 | `GET /suppliers/ontime` | supplier scorecard |
 | `GET /humidity` · `POST /humidity/poll` | readings and open issues · fetch now (`?source=file` uses the sample) |

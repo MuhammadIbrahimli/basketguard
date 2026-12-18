@@ -18,6 +18,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/lots/next/:item" Method="GET" Call="NextLot"/>
   <Route Url="/suppliers/ontime" Method="GET" Call="SupplierOnTime"/>
   <Route Url="/monday" Method="GET" Call="Monday"/>
+  <Route Url="/christmas" Method="GET" Call="Christmas"/>
   <Route Url="/humidity" Method="GET" Call="Humidity"/>
   <Route Url="/humidity/poll" Method="POST" Call="HumidityPoll"/>
   <Route Url="/zones/accuracy" Method="GET" Call="ZoneAccuracy"/>
@@ -178,6 +179,18 @@ ClassMethod Monday() As %Status
 ClassMethod LiveMonday() As %Status [ Private ]
 {
     write ##class(BasketGuard.Monday).Brief().%ToJSON()
+    quit $$$OK
+}
+
+/// GET /christmas — Christmas Eve countdown: every open store order whose store asked for delivery by Dec 24, when it ships, when it lands at the store, and why it is late against the asked date.
+ClassMethod Christmas() As %Status
+{
+    quit ..LeaseRoute("LiveChristmas", "read")
+}
+
+ClassMethod LiveChristmas() As %Status [ Private ]
+{
+    write ##class(BasketGuard.Monday).ChristmasJSON(##class(BasketGuard.Util).AsOf(), ##class(BasketGuard.Util).#SHIPWINDOWDAYS)
     quit $$$OK
 }
 

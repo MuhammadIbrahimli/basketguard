@@ -86,7 +86,7 @@ def main():
         return
     shutil.rmtree(os.path.join(OUT, "data"), ignore_errors=True)
     os.makedirs(os.path.join(OUT, "data"))
-    paths = ["/asof", "/items", "/monday", "/humidity", "/revenue", "/zones", "/zones/accuracy", "/decisions", "/selftest"] + ["/kpi/" + k for k in KPIS] + ["/kpi/BG_SupplierOnTime?expandDimension=supplier"]
+    paths = ["/asof", "/items", "/monday", "/christmas", "/humidity", "/revenue", "/zones", "/zones/accuracy", "/decisions", "/selftest"] + ["/kpi/" + k for k in KPIS] + ["/kpi/BG_SupplierOnTime?expandDimension=supplier"]
     for p in paths:
         save(p, get(p))
     items = get("/items")

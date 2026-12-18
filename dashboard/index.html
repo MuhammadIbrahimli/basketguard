@@ -76,6 +76,19 @@
 
   .grid { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:44px 40px; margin-top:36px; }
   .block { min-width:0; overflow-x:auto; }
+  .xmas { margin-top:30px; padding:20px 0 4px; border-top:1px solid var(--ink); }
+  .xmas h2 { margin:0 0 4px; font:400 30px/1.2 var(--serif); }
+  .xmas .days { display:grid; grid-template-columns:repeat(11,minmax(0,1fr)); gap:6px; align-items:end; margin:18px 0 6px; }
+  .xmas .d { display:flex; flex-direction:column; align-items:stretch; font-family:var(--mono); font-size:10.5px; text-align:center; }
+  .xmas .col { position:relative; height:84px; border-bottom:1px solid var(--ink); }
+  .xmas .want, .xmas .land { position:absolute; bottom:0; width:42%; }
+  .xmas .want { left:6%; border:1px solid var(--muted); border-bottom:0; }
+  .xmas .land { right:6%; background:var(--pine); }
+  .xmas .eve .col { border-bottom:3px solid var(--brick); }
+  .xmas .key { font-size:11px; color:var(--muted); font-family:var(--mono); }
+  .xmas .key i { display:inline-block; width:10px; height:10px; margin:0 4px 0 10px; vertical-align:-1px; }
+  .src { margin:8px 0 0; font:400 10.5px/1.6 var(--mono); color:var(--muted); }
+  .src a { color:var(--muted); }
   .span12{grid-column:span 12}.span7{grid-column:span 7}.span5{grid-column:span 5}
 
   table { width:100%; border-collapse:collapse; font-size:13px; }
@@ -185,7 +198,7 @@
   <section class="checks" id="checks" hidden></section>
   <main id="warehouse">
     <section class="first"><h2 class="sec">Do this first: decide in SCO</h2>
-      <div class="stake" id="stake"></div>
+      <div class="stake" id="stake"></div><p class="src">Source: <a data-src="/decisions">GET /decisions</a> · SC_Data.Issue and the options SCO's issue analysis wrote for each issue</p>
       <div class="cases" id="cases"><p class="muted">Loading…</p></div>
       <ul class="also" id="actions"></ul>
       <div class="done" id="done" hidden></div>
@@ -193,9 +206,21 @@
     </section>
 
     <section class="ledger" id="tiles"></section>
+    <p class="src">Source: SCO Business KPIs, read through <a data-src="/kpi/BG_LateStoreOrders">GET /kpi/{name}</a> (SCO's KPI API)</p>
+
+    <section class="xmas" id="xmas">
+      <p class="date" id="xmasDays">Christmas Eve countdown</p>
+      <h2 id="xmasLede">Loading…</h2>
+      <p id="xmasWhy"></p>
+      <div class="days" id="xmasDaysStrip"></div>
+      <p class="key"><i style="border:1px solid var(--muted)"></i>store asked for delivery that day<i style="background:var(--pine)"></i>lands at the store that day</p>
+      <p id="xmasStores"></p>
+      <p class="src" id="xmasDef"></p>
+      <p class="src">Source: <a data-src="/christmas">GET /christmas</a> · SC_Data.SalesOrder, SalesOrderLine, SalesShipment, BOM, ProductInventory, SupplyShipment, PurchaseOrderLine</p>
+    </section>
 
     <div class="grid">
-      <section class="block span7"><h2 class="sec">Baskets at risk from short parts</h2><div id="shortages" class="muted">Loading…</div>
+      <section class="block span7"><h2 class="sec">Baskets at risk from short parts</h2><div id="shortages" class="muted">Loading…</div><p class="src">Source: <a data-src="/monday">GET /monday</a> · SC_Data.SalesOrderLine, BOM, ProductInventory, SupplyShipment, PurchaseOrderLine</p>
         <div id="whatif" class="whatif" hidden>
           <h3>What if more arrive?</h3>
           <div class="wirow"><select id="wiPart" aria-label="Short part"></select>
@@ -203,7 +228,7 @@
             <input id="wiDate" type="date" aria-label="Arrives on"><button id="wiTry">Try it</button></div>
           <div id="wiOut" class="muted">Pick a part, how many units and the day they land: see which store orders can ship.</div>
         </div></section>
-      <section class="block span5"><h2 class="sec">Humidity at the warehouse</h2><div id="humidity" class="muted">Loading…</div></section>
+      <section class="block span5"><h2 class="sec">Humidity at the warehouse</h2><div id="humidity" class="muted">Loading…</div><p class="src">Source: <a data-src="/humidity">GET /humidity</a> · Open-Meteo forecast, SC_Data.Issue</p></section>
 
       <section class="block span12" id="inboundDemo" hidden>
         <h2 class="sec">Try a supplier delay notice</h2>
@@ -229,15 +254,15 @@
         <p id="partnerSampleResult" role="status"></p>
         <div id="partnerSampleDetails"></div>
       </section>
-      <section class="block span7"><h2 class="sec">Supplier on-time delivery</h2><div id="suppliers" class="muted">Loading…</div></section>
+      <section class="block span7"><h2 class="sec">Supplier on-time delivery</h2><div id="suppliers" class="muted">Loading…</div><p class="src">Source: <a data-src="/kpi/BG_SupplierOnTime?expandDimension=supplier">GET /kpi/BG_SupplierOnTime</a> · SCO KPI over SC_Data.SupplyShipment</p></section>
       <section class="block span5"><h2 class="sec">Next lot to pick</h2>
         <div><select id="item" aria-label="Item"></select><button id="findLot">Find lot</button></div>
         <div id="lot" class="muted" style="margin-top:8px">Pick an item to see which lot to pack first.</div>
       </section>
 
-      <section class="block span12"><h2 class="sec">Move before the damp spell (zone by zone)</h2><div id="zones" class="muted">Loading…</div><div id="zone-accuracy" class="muted" aria-live="polite"></div></section>
-      <section class="block span7"><h2 class="sec">Stock that cannot ship (expired or inside 21 days)</h2><div id="expiring" class="muted">Loading…</div></section>
-      <section class="block span5"><h2 class="sec">Revenue by basket</h2><div id="revenue" class="muted">Loading…</div></section>
+      <section class="block span12"><h2 class="sec">Move before the damp spell (zone by zone)</h2><div id="zones" class="muted">Loading…</div><p class="src">Source: <a data-src="/zones">GET /zones</a> · own logger dataset (data/own), SC_Data.ProductInventory</p><div id="zone-accuracy" class="muted" aria-live="polite"></div></section>
+      <section class="block span7"><h2 class="sec">Stock that cannot ship (expired or inside 21 days)</h2><div id="expiring" class="muted">Loading…</div><p class="src">Source: <a data-src="/monday">GET /monday</a> · SC_Data.ProductInventory, PurchaseOrderLine (unit cost)</p></section>
+      <section class="block span5"><h2 class="sec">Revenue by basket</h2><div id="revenue" class="muted">Loading…</div><p class="src">Source: <a data-src="/revenue">GET /revenue</a> · SCO analytics cube</p></section>
     </div>
   </main>
 </div>
@@ -370,6 +395,37 @@ async function loadHumidity() {
   } catch (e) { $("humidity").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
+// Christmas Eve countdown: every open store order whose store asked for delivery by Dec 24.
+async function loadChristmas() {
+  try {
+    const d = await get("/christmas");
+    const n = d.orders, eve = fmtDay(d.christmasEve);
+    $("xmasDays").textContent = d.daysLeft > 0 ? `Christmas Eve countdown · ${d.daysLeft} day${d.daysLeft === 1 ? "" : "s"} left` : "Christmas Eve countdown";
+    if (!n) { $("xmasLede").textContent = "No open store orders ask for delivery by Christmas Eve."; $("xmasWhy").textContent = ""; $("xmasDaysStrip").innerHTML = ""; $("xmasStores").textContent = ""; $("xmasDef").textContent = d.definition || ""; return; }
+    $("xmasLede").textContent = d.byChristmasEve === n
+      ? `All ${num(n)} Christmas orders (${usd(d.value)}) reach their stores by ${eve}.`
+      : `${num(d.byChristmasEve)} of ${num(n)} Christmas orders reach their stores by ${eve}; ${num(n - d.byChristmasEve)} would miss it.`;
+    const L = d.lateAgainstAsked || {}, parts = (d.lateParts || []).map(p => p.part).join(", ");
+    const why = [`${num(d.onAskedDate)} land on the day the store asked for`];
+    if (L.dateGone) why.push(`${num(L.dateGone)} asked for a day a truck can no longer make`);
+    if (L.parts) why.push(`${num(L.parts)} wait for ${esc(parts) || "parts"}`);
+    if (L.queue) why.push(`${num(L.queue)} wait their turn for stock`);
+    if (d.noStock) why.push(`${num(d.noStock)} have no stock coming`);
+    $("xmasWhy").innerHTML = why.join("; ") + ".";
+    const days = d.days || [], top = Math.max(1, ...days.map(x => Math.max(x.arrive, x.wanted)));
+    if ($("xmasDaysStrip").style) $("xmasDaysStrip").style.gridTemplateColumns = `repeat(${Math.max(1, days.length)},minmax(0,1fr))`;
+    $("xmasDaysStrip").innerHTML = days.map(x => `<div class="d${x.date === d.christmasEve ? " eve" : ""}" title="${esc(fmtDay(x.date))}: ${x.wanted} asked for, ${x.arrive} land">
+      <div class="col"><span class="want" style="height:${(x.wanted / top * 100).toFixed(1)}%"></span><span class="land" style="height:${(x.arrive / top * 100).toFixed(1)}%"></span></div>
+      <span>${esc(fmtDay(x.date).replace(/^\w+, /, ""))}</span><span class="muted">${x.arrive}/${x.wanted}</span></div>`).join("");
+    const stores = (d.stores || []).filter(s => s.late).slice(0, 3);
+    $("xmasStores").innerHTML = stores.length ? "Stores to call first, because their orders land after the day they asked for: " + stores.map(s => `<b>${esc(s.store)}</b> (${s.late} of ${s.orders})`).join(", ") + "." : "Every Christmas order lands on the day its store asked for.";
+    $("xmasDef").textContent = d.definition || "";
+  } catch (e) { $("xmasLede").textContent = "Couldn't load the countdown: " + e.message; }
+}
+// "Where does this number come from": every section links to the exact API answer it was drawn from.
+function wireSources() {
+  document.querySelectorAll("a[data-src]").forEach(a => { a.href = STATIC ? staticFile(a.dataset.src) : API + a.dataset.src; a.target = "_blank"; a.rel = "noopener"; });
+}
 async function loadRevenue() {
   try {
     const d = await get("/revenue");
@@ -721,7 +777,7 @@ async function loadPartnerSample() {
   try { showPartnerSample(await get("/demo/partner-sample")); }
   catch (_) { $("previewPartnerSample").hidden = true; $("ownDespatch").hidden = true; }
 }
-async function loadAll() { await Promise.all([loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
+async function loadAll() { wireSources(); await Promise.all([loadChristmas(), loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
 $("findLot").onclick = findLot;
 $("wiTry").onclick = whatIf;
 $("wiPart").onchange = () => { const o = document.querySelector("#wiPart option:checked"); if (o) $("wiUnits").value = o.dataset.units; };

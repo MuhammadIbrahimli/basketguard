@@ -1,7 +1,7 @@
 """End-to-end checks against a running BasketGuard (after scripts/install.sh).
 Usage: python3 tests/test_api.py [base_url]   (stdlib only)"""
 from collections import Counter
-import base64, json, os, re, sys, urllib.request
+import base64, datetime, json, os, re, sys, urllib.request
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:" + os.environ.get("BASKETGUARD_PORT", "42773")).rstrip("/")
 from decimal import Decimal
@@ -137,8 +137,8 @@ check("what-if: dry air means nothing to move", code == 200 and not dry["moves"]
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented, including Undo and the inbound sample", len(ops) == 36 and
-      {("get", "/demo/inbound-notice"), ("post", "/demo/inbound-notice"),
+check("every UrlMap route is documented, including Undo and the inbound sample", len(ops) == 37 and
+      {("get", "/christmas"), ("get", "/demo/inbound-notice"), ("post", "/demo/inbound-notice"),
        ("get", "/demo/partner-sample"), ("get", "/demo/partner-sample/preview"),
        ("post", "/demo/partner-sample/apply/{proof}"), ("post", "/demo/partner-sample/undo"),
        ("get", "/demo/partner-despatch/sample"), ("post", "/demo/partner-despatch/preview"),
@@ -155,6 +155,18 @@ code, bad = call(A + "/openapi.json?class=No.Such.Class")
 check("unknown class gives 404", code == 404, code)
 code, html = call(A + "/docs")
 check("API explorer page is served", code == 200 and "Try it" in html, code)
+
+# Christmas Eve countdown: the store orders that asked for delivery by Dec 24
+code, x = call(A + "/christmas")
+check("Christmas countdown answers", code == 200 and x.get("orders", 0) > 0 and x["christmasEve"] == "2026-12-24", code)
+check("every Christmas order is counted once",
+      x["orders"] == len(x["list"]) == x["byChristmasEve"] + x["afterChristmasEve"] + x["noStock"], x and {k: x[k] for k in ("orders", "byChristmasEve", "afterChristmasEve", "noStock")})
+check("late-against-asked reasons add up",
+      sum(x["lateAgainstAsked"].values()) == x["byChristmasEve"] + x["afterChristmasEve"] - x["onAskedDate"], (x["lateAgainstAsked"], x["onAskedDate"]))
+check("one day per day left, and every asked date is on or before Christmas Eve",
+      len(x["days"]) == x["daysLeft"] + 1 and all(r["wanted"] <= x["christmasEve"] for r in x["list"]), x["daysLeft"])
+check("arrival is the ship date plus that store's truck days",
+      all(r["arrives"] is None or (datetime.date.fromisoformat(r["arrives"]) - datetime.date.fromisoformat(r["ships"])).days == r["truckDays"] for r in x["list"]), "")
 
 # Task 4: dashboard KPIs and the Monday plan agree
 code, m = call(A + "/monday")

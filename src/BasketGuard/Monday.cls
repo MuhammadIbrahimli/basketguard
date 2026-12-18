@@ -51,4 +51,16 @@ ClassMethod WhatIfJSON(asOf As %String, part As %String, units As %Numeric, arri
     return json.dumps(bl.whatif(q, asOf, part, float(units), arrives, int(horizonDays), int(windowDays)), default=str)
 }
 
+/// Christmas Eve countdown for the store orders that asked for delivery by Dec 24.
+ClassMethod ChristmasJSON(asOf As %String, windowDays As %Integer) As %String [ Language = python ]
+{
+    import sys, json, iris
+    path = iris.gref("^BasketGuard")["home"] + "/python"
+    if path not in sys.path:
+        sys.path.insert(0, path)
+    import basketguard_logic as bl
+    q = lambda sql, *args: [tuple(r) for r in iris.sql.exec(sql, *args)]
+    return json.dumps(bl.christmas(q, asOf, int(windowDays)), default=str)
+}
+
 }
