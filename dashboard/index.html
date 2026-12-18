@@ -199,6 +199,14 @@
         <button id="undoInbound" type="button" class="ghost" hidden>Undo sample notice</button>
         <p id="inboundResult" role="status"></p>
         <div id="inboundDetails"></div>
+        <hr>
+        <h3>Preview a new supplier despatch</h3>
+        <p>Replay the warehouse at Dec 14, 08:00. A sample UBL notice explains that 60 Candy Canes have left the supplier. Preview first: it does not edit the warehouse or change its current date.</p>
+        <button id="previewPartnerSample" type="button">Preview despatch</button>
+        <button id="applyPartnerSample" type="button" hidden>Record despatch in SCO</button>
+        <button id="undoPartnerSample" type="button" class="ghost" hidden>Undo despatch</button>
+        <p id="partnerSampleResult" role="status"></p>
+        <div id="partnerSampleDetails"></div>
       </section>
       <section class="block span7"><h2 class="sec">Supplier on-time delivery</h2><div id="suppliers" class="muted">Loading…</div></section>
       <section class="block span5"><h2 class="sec">Next lot to pick</h2>
@@ -663,7 +671,27 @@ async function loadInbound() {
         " (ship by " + esc(o.shipBy) + ")</li>").join("") + "</ul></details>";
   } catch (_) { $("inboundDemo").hidden = true; }
 }
-async function loadAll() { await Promise.all([loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState(), loadInbound()]); }
+let sampleProof = "";
+function showPartnerSample(d) {
+  sampleProof = d.confirmation || "";
+  $("previewPartnerSample").hidden = !!d.active;
+  $("applyPartnerSample").hidden = !sampleProof || !!d.active;
+  $("undoPartnerSample").hidden = !d.active;
+  $("partnerSampleResult").textContent = !d.active && !sampleProof ? "No sample despatch recorded." :
+    (d.active ? "Recorded in SCO. " : "Preview only. ") + d.changed + " store orders change their modeled ready date. "
+    + "Projected orders missing their ship date: " + d.missedBefore + " → " + d.missedAfter + ".";
+  $("partnerSampleDetails").innerHTML = !d.active && !sampleProof ? "" :
+    "<p>Native shipment " + esc(d.shipment) + " · " + esc(d.quantity) + " units · ETA " + esc(d.estimatedArrival) + " · PO " + esc(d.purchaseOrder) + " · sample only</p>"
+    + "<details><summary>See changed store orders</summary><ul>" + d.orders.map(o => "<li>"
+      + esc(o.store) + " · " + esc(o.order) + ": " + esc(o.before || "not covered") + " → " + esc(o.after || "not covered")
+      + " (ship by " + esc(o.due) + ")</li>").join("") + "</ul></details>";
+}
+async function loadPartnerSample() {
+  if (STATIC || demoBusy) return;
+  try { showPartnerSample(await get("/demo/partner-sample")); }
+  catch (_) { $("previewPartnerSample").hidden = true; }
+}
+async function loadAll() { await Promise.all([loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
 $("findLot").onclick = findLot;
 $("wiTry").onclick = whatIf;
 $("wiPart").onchange = () => { const o = document.querySelector("#wiPart option:checked"); if (o) $("wiUnits").value = o.dataset.units; };
@@ -691,6 +719,19 @@ $("undoInbound").onclick = () => run("undoInbound", async () => {
   await loadAll();
   $("inboundResult").textContent = "Previous native SCO estimated arrival restored. The plan date is still Dec 15.";
 }, why => $("inboundResult").textContent = why);
+$("previewPartnerSample").onclick = () => run("previewPartnerSample", async () => {
+  showPartnerSample(await get("/demo/partner-sample/preview"));
+}, why => $("partnerSampleResult").textContent = why);
+$("applyPartnerSample").onclick = () => run("applyPartnerSample", async () => {
+  if (!sampleProof) throw new Error("Run a fresh preview first.");
+  await get("/demo/partner-sample/apply/" + encodeURIComponent(sampleProof), {method: "POST"});
+  await loadAll();
+}, why => { sampleProof = ""; $("applyPartnerSample").hidden = true; $("partnerSampleResult").textContent = why; });
+$("undoPartnerSample").onclick = () => run("undoPartnerSample", async () => {
+  await get("/demo/partner-sample/undo", {method: "POST"});
+  await loadAll();
+  $("partnerSampleResult").textContent = "Native SCO shipment and linked line restored to their prior state.";
+}, why => $("partnerSampleResult").textContent = why);
 $("pollWeather").onclick = () => run("pollWeather", async () => {
   $("humidity").textContent = "Checking the forecast…";
   await get("/humidity/poll", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});

@@ -67,6 +67,10 @@ let staticInboundCalls = 0;
 const staticLoadInbound = new Function("STATIC", "demoBusy", "$", "get", inboundSource + "\nreturn loadInbound;")(
   true, false, () => staticElement, () => { staticInboundCalls++; return {}; });
 staticLoadInbound().then(() => { assert.equal(staticInboundCalls, 0); assert.equal(staticElement.hidden, true); });
+const partnerSource = script.slice(script.indexOf("async function loadPartnerSample("), script.indexOf("async function loadAll("));
+const staticPartner = new Function("STATIC", "demoBusy", "get", partnerSource + "\nreturn loadPartnerSample;")(
+  true, false, () => { throw new Error("Static snapshot tried to preview the public partner despatch"); });
+staticPartner().catch(e => { console.error(e); process.exitCode = 1; });
 const realFetch = fetch;
 global.fetch = (url, opts = {}) => realFetch(new URL(url, base).href, Object.assign({}, opts, { headers: Object.assign({ Authorization: auth }, opts.headers || {}) }));
 global.window = global;

@@ -28,6 +28,10 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/items" Method="GET" Call="Items"/>
   <Route Url="/asof" Method="GET" Call="GetAsOf"/>
   <Route Url="/asof" Method="PUT" Call="SetAsOf"/>
+  <Route Url="/demo/partner-sample" Method="GET" Call="PartnerSampleState"/>
+  <Route Url="/demo/partner-sample/preview" Method="GET" Call="PartnerSamplePreview"/>
+  <Route Url="/demo/partner-sample/apply/:proof" Method="POST" Call="ApplyPartnerSample"/>
+  <Route Url="/demo/partner-sample/undo" Method="POST" Call="UndoPartnerSample"/>
   <Route Url="/demo/inbound-notice" Method="GET" Call="InboundNoticeState"/>
   <Route Url="/demo/inbound-notice" Method="POST" Call="ApplyInboundNotice"/>
   <Route Url="/demo/inbound-notice/undo" Method="POST" Call="UndoInboundNotice"/>
@@ -433,6 +437,44 @@ ClassMethod LiveInboundNotice(action As %String) As %Status [ Private ]
     }
     write out.%ToJSON()
     quit $$$OK
+}
+
+/// GET /demo/partner-sample — active receipt for the fixed partner despatch sample in this warehouse.
+ClassMethod PartnerSampleState() As %Status
+{
+    quit ..LeaseRoute("LivePartnerSample", "read", "state")
+}
+
+/// GET /demo/partner-sample/preview — preview native fields and planning impact without writing anything.
+ClassMethod PartnerSamplePreview() As %Status
+{
+    quit ..LeaseRoute("LivePartnerSample", "read", "preview")
+}
+
+/// POST /demo/partner-sample/apply/{proof} — save only the bundled despatch after a matching warehouse preview.
+ClassMethod ApplyPartnerSample(proof As %String) As %Status
+{
+    if '$match(proof, "[a-f0-9]{64}") quit ..BadRequest("Run a fresh sample preview before applying.")
+    quit ..LeaseRoute("LivePartnerSample", "write", proof)
+}
+
+/// POST /demo/partner-sample/undo — restore the native warehouse after the fixed despatch sample.
+ClassMethod UndoPartnerSample() As %Status
+{
+    quit ..LeaseRoute("LivePartnerSample", "write", "undo")
+}
+
+ClassMethod LivePartnerSample(action As %String) As %Status [ Private ]
+{
+    if $isobject(%request.Content) && (%request.Content.Size > 0) quit ..BadRequest("No documents can be uploaded to this sample.")
+    set r = $select((action = "state") || (action = "preview") || (action = "undo"): ##class(BasketGuard.PartnerSample).Run(action),
+                    1: ##class(BasketGuard.PartnerSample).Run("apply", action))
+    if r.%IsDefined("httpStatus") {
+        set %response.Status = r.httpStatus
+        do r.%Remove("httpStatus")
+    }
+    write r.%ToJSON()
+    quit $$OK
 }
 
 /// GET /demo/state — shared-demo idle window and its most recent change; never resets.
