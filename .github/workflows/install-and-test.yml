@@ -39,3 +39,38 @@ jobs:
         run: |
           docker compose logs --tail=200
           ./scripts/show_errors.sh
+
+  cloud-warehouses:
+    # The live demo image: three separate SCO warehouses in 2 GB, four visitors at once.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the Developer Cloud image
+        run: docker build -t basketguard-cloud .
+
+      - name: Start it with 2 GB, as on Developer Cloud
+        run: |
+          docker run -d --name bgc --memory=2g --memory-swap=2g -p 52773:52773 basketguard-cloud
+          for i in $(seq 1 60); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:52773/api/basketguard/health)" = "200" ] && break
+            sleep 5
+          done
+          # The Developer Cloud init method, then plain-HTTP cookies for this test only.
+          docker exec -i bgc iris session IRIS -U SC <<'OS'
+          set sc=##class(BasketGuard.Installer).CloudStart() write !,"START:",sc,!
+          for ns="SC","SC2","SC3" { set ^|ns|BasketGuard("demoAllowHttpCookie")=1 }
+          halt
+          OS
+
+      - name: Four visitors on three warehouses
+        run: python3 tests/test_warehouses.py http://localhost:52773
+
+      - name: Memory used
+        if: always()
+        run: docker stats --no-stream bgc
+
+      - name: Container log on failure
+        if: failure()
+        run: docker logs --tail=200 bgc

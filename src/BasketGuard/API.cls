@@ -420,6 +420,13 @@ ClassMethod Dashboard() As %Status
 {
     if ##class(BasketGuard.Demo).Enabled() {
         do %response.SetHeader("Cache-Control", "no-store")
+        // Live demo with warehouse copies: go to your own warehouse, or a free one.
+        set target = ##class(BasketGuard.Slots).Target(..VisitorKey(1))
+        if target '= "" {
+            set %response.Status = "302 Found"
+            do %response.SetHeader("Location", target)
+            quit $$$OK
+        }
         do ..LeaseRoute("", "page")
     }
     quit ..ServeFile("/dashboard/index.html")
@@ -522,6 +529,7 @@ ClassMethod LeaseLocked(handler As %String, mode As %String, arg As %String, vis
         } else {
             set status = ##class(BasketGuard.Demo).Status()
             set status.heldByYou = (lease '= ""), status.secondsRemaining = $select(lease = "": 0, 1: expires - ##class(BasketGuard.Demo).Now())
+            if $listlength(##class(BasketGuard.Slots).List()) > 1 set status.warehouse = ##class(BasketGuard.Slots).Which()
             write status.%ToJSON()
         }
         quit $$$OK
@@ -547,7 +555,8 @@ ClassMethod LeaseNotice(lease As %String) As %DynamicObject [ Private ]
     quit {"shared": true, "blocked": true, "idleSeconds": (##class(BasketGuard.Demo).IdleSeconds()),
           "expiresUnix": ($select(expires > 0: expires - (47117 * 86400), 1: 0)),
           "secondsRemaining": ($select(expires > now: expires - now, 1: 0)),
-          "snapshotUrl": "https://muhammadibrahimli.github.io/basketguard/"}
+          "snapshotUrl": "https://muhammadibrahimli.github.io/basketguard/",
+          "freeUrl": (##class(BasketGuard.Slots).FreeUrl())}
 }
 
 ClassMethod LeaseBlocked(lease As %String) As %Status [ Private ]

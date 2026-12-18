@@ -19,4 +19,22 @@ set sc=##class(BasketGuard.Installer).CloudSetup() write !,"CLOUD:",sc,! if 'sc 
 halt
 OS
 grep -q "CLOUD:1" /tmp/bg-cloud.log
+# Separate SCO warehouses for concurrent visitors: copy the SC database while IRIS is
+# stopped, then register each copy as its own namespace with its own production.
+iris session IRIS -U SC <<'OS' | tee /tmp/bg-plan.log
+set sc=##class(BasketGuard.Slots).Plan("/tmp/bg-slots.txt") write !,"PLAN:",sc,! if 'sc do $system.Status.DisplayError(sc)
+halt
+OS
+grep -q "PLAN:1" /tmp/bg-plan.log
+iris stop IRIS quietly
+while read -r src dst; do
+  mkdir -p "$(dirname "$dst")"
+  cp -p "$src" "$dst"
+done < /tmp/bg-slots.txt
+iris start IRIS quietly
+iris session IRIS -U SC <<'OS' | tee /tmp/bg-copies.log
+set sc=##class(BasketGuard.Slots).Prepare() write !,"COPIES:",sc,! if 'sc do $system.Status.DisplayError(sc)
+halt
+OS
+grep -q "COPIES:1" /tmp/bg-copies.log
 iris stop IRIS quietly
