@@ -90,7 +90,7 @@ ClassMethod Health() As %Status
     quit $$$OK
 }
 
-/// GET /lots/next/{item}?location=LOC-WARE-001&asOf=2026-12-14&windowDays=21 — next lot to pick (first expiring lot that still clears the ship window), with every skipped lot and why.
+/// GET /lots/next/{item}?location=LOC-WARE-001&asOf=2026-12-11&windowDays=21 — next lot to pick (first expiring lot that still clears the ship window), with every skipped lot and why. asOf defaults to the contest day, 2026-12-11; days are whole calendar days.
 ClassMethod NextLot(item As %String) As %Status
 {
     quit ..LeaseRoute("LiveNextLot", "read", item)
@@ -576,13 +576,15 @@ ClassMethod Dashboard() As %Status
     if ##class(BasketGuard.Demo).Enabled() {
         do %response.SetHeader("Cache-Control", "no-store")
         // Live demo with warehouse copies: go to your own warehouse, or a free one.
-        set target = ##class(BasketGuard.Slots).Target(..VisitorKey(1))
+        // One visitor cookie per answer: the redirect check and the lease share it.
+        set visitor = ..VisitorKey(1)
+        set target = ##class(BasketGuard.Slots).Target(visitor)
         if target '= "" {
             set %response.Status = "302 Found"
             do %response.SetHeader("Location", target)
             quit $$$OK
         }
-        do ..LeaseRoute("", "page")
+        do ..LeaseRoute("", "page", , , visitor)
     }
     quit ..ServeFile("/dashboard/index.html")
 }
@@ -625,7 +627,7 @@ ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue A
 
 /// Serialize reads and edits while the shared demo has a visitor. This wrapper
 /// does not take the decisions lock; native SCO workflow workers can still finish.
-ClassMethod LeaseRoute(handler As %String, mode As %String, arg As %String = "", docId As %String = "") As %Status [ Private ]
+ClassMethod LeaseRoute(handler As %String, mode As %String, arg As %String = "", docId As %String = "", knownVisitor As %String = "") As %Status [ Private ]
 {
     if '##class(BasketGuard.Demo).Enabled() {
         if mode = "state" {
@@ -634,12 +636,12 @@ ClassMethod LeaseRoute(handler As %String, mode As %String, arg As %String = "",
         }
         quit ..LeaseInvoke(handler, arg, docId)
     }
-    do %response.SetHeader("Cache-Control", "no-store")
+    if %response.GetHeader("Cache-Control") '= "no-store" do %response.SetHeader("Cache-Control", "no-store")
     lock +^BasketGuard("demoLeaseGate"):10
     else  quit $select(mode = "page": $$$OK, 1: ..LeaseBlocked(""))
     set sc = $$$OK
     try {
-        set visitor = ..VisitorKey((mode = "page") || (mode = "state"))
+        set visitor = $select(knownVisitor '= "": knownVisitor, 1: ..VisitorKey((mode = "page") || (mode = "state")))
         set sc = ..LeaseLocked(handler, mode, arg, visitor, docId)
     } catch ex {
         set sc = ex.AsStatus()

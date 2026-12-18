@@ -127,7 +127,7 @@ The page is laid out like a printed shipping sheet: paper, ink, one green for wh
 | Task | What BasketGuard adds | SCO / IRIS features used |
 |---|---|---|
 | 1. Supplier performance KPI | Cube `BGSupplierDelivery` over `SC_Data.SupplyShipment` (on time = arrived on or before the committed day). KPI **BG_SupplierOnTime** (percentage, breaks down by `supplier`). `GET /api/basketguard/suppliers/ontime` adds average days late, shipments in transit past their promise, and open POs per supplier. | Analytics cube, Business KPI (`/api/SC/scbi/v1/kpi`) |
-| 2. Next-expiring lot API | `GET /api/basketguard/lots/next/{item}?location=&asOf=&windowDays=21` returns the in-stock lot that expires next. It skips expired lots and lots expiring within the ship window, and lists each skipped lot with its reason. It returns 404 when there is no stock. | SCO inventory data (`SC_Data.ProductInventory`), IRIS REST (`%CSP.REST`) |
+| 2. Next-expiring lot API | `GET /api/basketguard/lots/next/{item}?location=&asOf=&windowDays=21` returns the in-stock lot that expires next. It skips expired lots and lots expiring within the ship window, and lists each skipped lot with its reason. It returns 404 when there is no stock. Days are whole calendar days counted from the contest day, Friday December 11 (`asOf` changes it): a lot that expires that day or earlier is expired, and a lot with fewer than 21 days left cannot ship. | SCO inventory data (`SC_Data.ProductInventory`), IRIS REST (`%CSP.REST`) |
 | 3. Humidity alerts | Business service **BasketGuard.Weather** is added to SCO's production and runs every hour. It pulls the Open-Meteo hourly forecast for the warehouse's coordinates, stores readings in `BasketGuard_Data.HumidityReading` and feeds cube `BGHumidity`. When the 48-hour peak reaches the threshold (80%), it opens one SCO **Issue** (category *Humidity*, severity by peak level, urgency by hours to peak) with the soft-goods stock at risk. It never opens duplicates. KPI **BG_WarehouseHumidity** has watch and warning thresholds. | Data Integration (interoperability production), Business KPI, Issue Management (`SC_Data.Issue`, visible in `/api/SC/scdata/v1/issues`) |
 | Decisions and undo | The BPL saves priced scenarios, then sends a task to **BasketGuard Planner**. A dashboard answer uses `completeissueworkflow`; the native Inbox also feeds the same decision process. The card identifies the direct SCO fallback when workflow is unavailable. Undo restores the saved fields and reruns analysis on a replacement issue linked to the original. | Issue Management, Workflow Inbox, Interoperability BPL |
 | Planned store dispatch and drafts | When an earlier receipt makes a store order ready today, BasketGuard creates a `Planned` SCO sales shipment linked to the store order lines, with zero actual shipped units and no carrier notification. Buy saves an 850-style JSON purchase draft; a planned dispatch saves an 856-style JSON draft. Download them from the **Documents** line under **Done today**; **Changed fields** groups the records by type. Undo removes the planned records and cancels the downloads. | Native SalesShipment and SalesShipmentLine; IRIS decision journal |
@@ -138,7 +138,7 @@ The five KPIs are ordinary SCO Business KPIs, so they also appear in SCO's own K
 
 ## Every write, field by field, read back through SCO's Data API
 
-A decision changes only the fields below, in SCO's own `SC_Data` tables, inside one IRIS transaction with the decision record. These are the tables behind SCO's Data API (`/api/SC/scdata/v1`), so SCO's own API and UI see the change at once. BasketGuard writes them from Embedded Python, not by REST calls to itself.
+A decision changes only the fields below, in SCO's own `SC_Data` tables, inside one IRIS transaction with the decision record. These are the tables behind SCO's Data API (`/api/SC/scdata/v1`), so SCO's own API and UI see the change at once. BasketGuard writes them from Embedded Python, not by REST calls to itself. SCO issues are the exception: BasketGuard creates and changes them only through SCO's own Issue API (`datamodelAPI` `CreateIssue` and `UpdateIssue`, the code behind `/api/SC/scdata/v1/issues`), and runs, closes and completes them through `scbiAPI` (`RunIssueAnalysis`, `CloseIssue`, `CompleteWorkflow`), so SCO validates every issue write. A test (`tests/test_sco_api_usage.py`) fails the build if code saves an issue directly or names an internal SCO class.
 
 | Decision | SCO table | What changes |
 |---|---|---|
@@ -209,7 +209,7 @@ You need Docker with Compose, Git (Git Bash on Windows) and Python 3. Node.js is
 git clone https://github.com/MuhammadIbrahimli/basketguard && cd basketguard
 ./scripts/install.sh
 ./scripts/unit_tests.sh        # %UnitTest classes in tests/unit, run inside IRIS
-python3 tests/test_api.py      # 64 end-to-end checks, standard library only (Windows: python)
+python3 tests/test_api.py      # 282 end-to-end checks, standard library only (Windows: python)
 node tests/dashboard_smoke.js  # optional: runs the dashboard script against the live API
 node tests/docs_smoke.js       # optional: the API explorer lists every route and "Try it" works
 ```
@@ -254,11 +254,11 @@ The package compiles the classes, copies the data, KPI and dashboard files to `<
 
 To check that it worked:
 
-1. `zpm "list"` shows `basketguard` (1.3.0 from this repository), and the install log ends with `[SC|basketguard] Activate SUCCESS` after five `KPI BG_...: ok` lines.
+1. `zpm "list"` shows `basketguard` (the version in `module.xml`, 1.4.2 at the time of writing), and the install log ends with `[SC|basketguard] Activate SUCCESS` after five `KPI BG_...: ok` lines.
 2. `curl -u superuser:SYS http://localhost:52773/api/basketguard/health` (your SCO's own web port, 52773 in the contest image) answers 200 with `"status":"ok"`.
 3. `curl -u superuser:SYS http://localhost:52773/api/SC/scbi/v1/kpi/values/BG_SupplierOnTime` returns a value (60% on the contest data).
 4. http://localhost:52773/api/basketguard/ opens the dashboard.
-5. `zpm "basketguard test -only"` runs the `%UnitTest` classes in `tests/unit` (the freshness window, lot choice, the zone plan and the priced decisions) and ends with `Methods: 14 total, 14 passed, 0 failed` and `Test SUCCESS`.
+5. `zpm "basketguard test -only"` runs the `%UnitTest` classes in `tests/unit` (the freshness window, lot choice, the zone plan and the priced decisions) and ends with `Methods: 19 total, 19 passed, 0 failed` and `Test SUCCESS`.
 
 We tested this on a fresh `supplychainorchestrator-community:2026.1-1.7.3` container with IPM 0.10.11: `zpm "install basketguard"` from the public registry, and `zpm "load"` of version 1.2.0 from this repository with no extra settings, then `zpm "basketguard test -only"` (14 of 14 passed). Then we ran the test scripts above against it (`BASKETGUARD_PORT=52773`).
 

@@ -54,4 +54,17 @@ Method TestUnknownItem()
     do $$$AssertEquals(r.skipped.%Size(), 0)
 }
 
+/// Task 2 is set on the contest day: the default "today" is 2026-12-11 and days are whole days.
+Method TestContestDayAndWholeDays()
+{
+    set r = ##class(BasketGuard.Lots).NextLot("PART003")
+    do $$$AssertEquals(r.asOf, "2026-12-11", "the API counts from the contest day by default")
+    set whole = 1, it = r.skipped.%GetIterator()
+    while it.%GetNext(, .s) { if (s.daysToExpiry '= "") && (s.daysToExpiry '= (s.daysToExpiry \ 1)) set whole = 0 }
+    if $isobject(r.nextLot) && (r.nextLot.daysToExpiry '= "") && (r.nextLot.daysToExpiry '= (r.nextLot.daysToExpiry \ 1)) set whole = 0
+    do $$$AssertTrue(whole, "days to expiry are whole calendar days")
+    set r = ##class(BasketGuard.Lots).NextLot("PART003", "", "2026-12-14 08:00:00")
+    do $$$AssertEquals(r.asOf, "2026-12-14", "a passed date is used as the day")
+}
+
 }

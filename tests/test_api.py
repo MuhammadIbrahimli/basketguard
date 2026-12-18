@@ -83,6 +83,10 @@ check("scorecard has 6 suppliers, worst first", code == 200 and len(sc["supplier
 code, lot = call(A + "/lots/next/PART003")
 check("next lot found for PART003", code == 200 and lot["found"], lot)
 check("next lot is outside the 3-week window", lot["nextLot"]["daysToExpiry"] >= lot["shipWindowDays"], lot.get("nextLot"))
+check("next lot is counted from the contest day, Dec 11, in whole days",
+      lot["asOf"] == "2026-12-11" and all(isinstance(x["daysToExpiry"], int) for x in [lot["nextLot"]] + lot["skipped"] if x.get("expirationDate")), (lot["asOf"], lot.get("nextLot")))
+code, lot14 = call(A + "/lots/next/PART003?asOf=2026-12-14")
+check("next lot follows the asOf the dashboard passes", code == 200 and lot14["asOf"] == "2026-12-14", lot14.get("asOf"))
 check("expired and too-soon lots are skipped with a reason",
       all(s["reason"] for s in lot["skipped"]) and lot["summary"]["expiredLots"] + lot["summary"]["tooSoonLots"] == len(lot["skipped"]), lot["summary"])
 check("skipped lots all expire before the chosen lot",

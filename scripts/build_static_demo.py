@@ -90,9 +90,11 @@ def main():
     for p in paths:
         save(p, get(p))
     items = get("/items")
+    # The page asks for the next lot as of its own date; the snapshot keeps that answer.
+    asof = get("/asof")["asOf"][:10]
     for it in items:
         try:
-            save("/lots/next/" + it["id"], get("/lots/next/" + it["id"]))
+            save("/lots/next/" + it["id"], get("/lots/next/" + it["id"] + "?asOf=" + asof))
         except urllib.error.HTTPError as e:   # 404: no stock, still a valid answer
             save("/lots/next/" + it["id"], json.loads(e.read().decode("utf-8")))
     saved = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")

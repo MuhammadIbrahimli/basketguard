@@ -159,9 +159,8 @@ ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObj
         // An issue opened from the bundled sample feed is not real: once the live forecast
         // stays dry, close it so the dashboard and SCO show the real weather again.
         if $isobject(issue) && (issue.triggerObjectId = "sample-file") && (source = "open-meteo") {
-            set issue.status = "closed", issue.closeTime = $zdatetime($ztimestamp, 3)
-            set issue.resolutionNote = "Opened from the bundled sample forecast; the live forecast stays below "_thr_"%."
-            set sc = issue.%Save()
+            set sc = ##class(BasketGuard.IssueApi).Update(openUid, {"status": "closed", "closeTime": (##class(BasketGuard.IssueApi).Time()),
+                "resolutionNote": ("Opened from the bundled sample forecast; the live forecast stays below "_thr_"%.")})
             if $$$ISOK(sc) quit {"peak": (peak), "issue": "", "action": ("Closed sample-data issue "_openUid_": the live forecast stays below "_thr_"%.")}
         }
         quit {"peak": (peak), "issue": ($select(hasOpen: openUid, 1: "")), "action": ("Humidity stays below "_thr_"% for the next 48 hours.")}
@@ -170,36 +169,38 @@ ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObj
     // Sam already chose what to do about this damp spell: no second issue for the same spell.
     set decided = $select(isNew: ##class(BasketGuard.Decisions).DecidedRecently("zone", loc), 1: "")
     if decided '= "" quit {"peak": (peak), "issue": "", "action": ("Sam already decided on this damp spell (issue "_decided_"); no new issue for "_##class(BasketGuard.Decisions).#QUIETHOURS_" hours.")}
+    // Every write goes through SCO's Issue API (BasketGuard.IssueApi).
     if isNew {
-        set issue = ##class(SC.Data.Issue).%New()
-        set issue.uid = "BG-HUM-"_$translate($zdatetime($horolog, 8), ": ", "")
-        set issue.issueCategory = cat, issue.impactedObjectType = "Location", issue.impactedObjectId = loc
-        set issue.triggerType = "externalEvent", issue.source = "BasketGuard"
-        set issue.status = "open"
+        set uid = "BG-HUM-"_$translate($zdatetime($horolog, 8), ": ", "")
+        set body = {"uid": (uid), "issueCategory": (cat), "impactedObjectType": "Location", "impactedObjectId": (loc),
+                    "triggerType": "externalEvent", "source": "BasketGuard", "status": "open"}
+    } else {
+        set uid = issue.uid, body = {}
     }
     // A new forecast refreshes the open issue, so its text always matches the latest peak.
     set reopened = ""
-    if issue.triggerObjectId = "BasketGuard.Undo" {
+    if 'isNew && (issue.triggerObjectId = "BasketGuard.Undo") {
         try { set reopened = {}.%FromJSON(issue.issueData).reopenedFrom } catch { }
     } else {
-        set issue.triggerObjectId = $select(source '= "": source, 1: "weather")
+        set body.triggerObjectId = $select(source '= "": source, 1: "weather")
     }
     // SCO's issue analysis runs BasketGuard's decision process, which offers Sam the options.
-    set issue.processName = ##class(BasketGuard.Decisions).#PROCESS
-    set issue.description = $extract("Humidity "_(+rh)_"% forecast at the warehouse, "_$extract(at, 6, 16)_" UTC. Protect cookies.", 1, 128)
-    set issue.severity = $select(rh >= 90: 1, 1: 2)
+    set body.processName = ##class(BasketGuard.Decisions).#PROCESS
+    set description = $extract("Humidity "_(+rh)_"% forecast at the warehouse, "_$extract(at, 6, 16)_" UTC. Protect cookies.", 1, 128)
+    set body.description = description
+    set body.severity = $select(rh >= 90: 1, 1: 2)
     set hours = ##class(BasketGuard.Util).DaysBetween(now, at) * 24
-    set issue.urgency = $select(hours < 12: 1, hours < 24: 2, 1: 3)
+    set body.urgency = $select(hours < 12: 1, hours < 24: 2, 1: 3)
     set data = {"peakHumidity": (+rh), "peakAt": (at), "threshold": (thr), "softGoodsUnits": (..SoftGoodsUnits()),
         "advice": "Move cookies and gingerbread away from dock doors, close bay doors, run dehumidifiers."}
     if reopened '= "" do data.%Set("reopenedFrom", reopened)
     set note = ##class(BasketGuard.Zones).IssueNote()
     set:note'="" data.zonePlan = note
-    set issue.issueData = $extract(data.%ToJSON(), 1, 512)
-    set sc = issue.%Save()
+    set body.issueData = $extract(data.%ToJSON(), 1, 512)
+    set sc = $select(isNew: ##class(BasketGuard.IssueApi).Create(body), 1: ##class(BasketGuard.IssueApi).Update(uid, body))
     if $$$ISERR(sc) quit {"peak": (peak), "issue": ($select(isNew: null, 1: openUid)), "action": ("Could not save issue: "_$system.Status.GetErrorText(sc))}
-    if 'isNew quit {"peak": (peak), "issue": (issue.uid), "action": ("Updated open issue "_issue.uid_" to the latest forecast: "_issue.description)}
-    quit {"peak": (peak), "issue": (issue.uid), "action": ("Opened issue "_issue.uid_": "_issue.description)}
+    if 'isNew quit {"peak": (peak), "issue": (uid), "action": ("Updated open issue "_uid_" to the latest forecast: "_description)}
+    quit {"peak": (peak), "issue": (uid), "action": ("Opened issue "_uid_": "_description)}
 }
 
 /// Units of soft goods (cookies) in the warehouse that damp air spoils first.

@@ -4,12 +4,18 @@
 Class BasketGuard.Lots
 {
 
+/// Task 2 is set on the day of the contest snapshot, Friday 2026-12-11, so that is the API's
+/// default "today". The dashboard passes its own as-of date.
+Parameter TASKDATE = "2026-12-11";
+
 /// Returns the in-stock lot of <var>item</var> that expires next and can still ship.
-/// <var>asOf</var> defaults to BasketGuard.Util.AsOf(); <var>windowDays</var> to 21.
+/// <var>asOf</var> defaults to TASKDATE; <var>windowDays</var> to 21. Days count whole calendar
+/// days: a lot that expires on the as-of day or earlier is expired, and a lot with fewer than
+/// <var>windowDays</var> days left expires inside the ship window and cannot go to stores.
 ClassMethod NextLot(item As %String, location As %String = "", asOf As %String = "", windowDays As %Integer = "") As %DynamicObject
 {
-    if asOf = "" set asOf = ##class(BasketGuard.Util).AsOf()
-    if $length(asOf) = 10 set asOf = asOf_" 00:00:00"
+    if asOf = "" set asOf = ..#TASKDATE
+    set asOf = $extract(asOf, 1, 10), today = $zdateh(asOf, 3)
     if windowDays = "" set windowDays = ##class(BasketGuard.Util).#SHIPWINDOWDAYS
     set result = {"item": (item), "itemName": (##class(BasketGuard.Util).ProductName(item)), "asOf": (asOf), "shipWindowDays": (windowDays)}
     set skipped = [], next = "", expired = 0, tooSoon = 0, usableUnits = 0, usableLots = 0
@@ -20,10 +26,10 @@ ClassMethod NextLot(item As %String, location As %String = "", asOf As %String =
     if rs.%SQLCODE < 0 quit {"error": (rs.%Message)}
     while rs.%Next() {
         set exp = rs.expirationDate
-        set days = $select(exp = "": "", 1: ##class(BasketGuard.Util).DaysBetween(asOf, exp))
+        set days = $select(exp = "": "", 1: $zdateh($extract(exp, 1, 10), 3) - today)
         set lot = {"lot": (rs.lotNumber), "inventoryId": (rs.uid), "location": (rs.siteLocationId),
                    "quantity": (+rs.quantity), "uom": (rs.quantityUom), "expirationDate": (exp),
-                   "daysToExpiry": ($select(days = "": "", 1: $normalize(days, 1)))}
+                   "daysToExpiry": (days)}
         if (exp '= "") && (days <= 0) {
             set expired = expired + 1, lot.reason = "expired"
             do skipped.%Push(lot)

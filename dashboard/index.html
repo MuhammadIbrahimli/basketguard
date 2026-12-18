@@ -444,7 +444,7 @@ async function findLot() {
   const id = $("item").value;
   if (!id) return;
   try {
-    const d = await get("/lots/next/" + encodeURIComponent(id));
+    const d = await get("/lots/next/" + encodeURIComponent(id) + (!STATIC && $("asof").value ? "?asOf=" + encodeURIComponent($("asof").value) : ""));
     let h = d.found
       ? `<div class="lotpick">Pick lot <b>${esc(d.nextLot.lot.slice(0, 8))}…</b>: ${num(d.nextLot.quantity)} ${esc(d.nextLot.uom)}, expires ${fmtDay(d.nextLot.expirationDate)} (${Math.floor(d.nextLot.daysToExpiry)} days left)</div>`
       : `<div class="lotpick err">${esc(d.message)}</div>`;
