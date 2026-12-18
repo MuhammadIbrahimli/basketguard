@@ -2,6 +2,10 @@
 
 [![Clean install and tests](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml/badge.svg)](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml) Every push is installed from scratch on a clean GitHub runner with `scripts/install.sh`, then checked by the unit tests inside IRIS, the end-to-end API tests and both UI smoke tests.
 
+**One decision in Supply Chain Orchestrator lets all 304 store orders due in the next two weeks ship.** On Monday, December 14, 23 of them are blocked by 50 missing Candy Canes. BasketGuard opens an SCO issue, SCO's issue analysis prices three ways out, and Sam picks the one that costs nothing: pull Golden Oven Bakery's open delivery forward a day. SCO records the change field by field, and **Undo** puts it back. The same morning, two more SCO issues price what to do with $388,444 of stock that can no longer ship and with damp air over Dock A.
+
+[![One decision in five steps: open the live demo with no login, SCO prices the options, decide in SCO and 23 blocked store orders are back on track, every write field by field, Undo](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/one-decision.png)](https://basketguard.developer.iris-cloud.app/api/basketguard/)
+
 **TL;DR:** BasketGuard turns CrunchCo's supply chain data into a Monday-morning plan for Sam, the warehouse manager. One command sets up InterSystems Supply Chain Orchestrator with the contest data. It adds four SCO analytics cubes, five SCO Business KPIs, a next-lot REST API, an hourly humidity feed that opens SCO issues, a zone-by-zone plan that says which stock to move before a damp spell (from our own warehouse-sensor dataset), interactive API docs generated from the code, and a one-page dashboard that starts with **"Do this first"**. Each problem there is a real SCO issue with two or three options priced in dollars: Sam picks one, BasketGuard carries it out (moves the stock, pulls the lots, updates an arrival or creates an unsent purchase order) and closes the issue in SCO with who decided, when and why.
 
 ## See it in 60 seconds
