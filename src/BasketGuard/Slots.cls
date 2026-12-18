@@ -118,13 +118,21 @@ ClassMethod PrepareOne(ns As %String, dir As %String, webapp As %String) As %Sta
         // SCO's scheduled tasks run per namespace.
         set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM %SYS.Task WHERE NameSpace = 'SC'")
         while rs.%Next() {
-            // A run-once task can finish and go away between the query and the open.
-            set t = ##class(%SYS.Task).%OpenId(rs.ID)
-            continue:'$isobject(t)
+            // Open without a lock: the Task Manager holds one on SC_MasterTask while it runs
+            // (every minute), and a locked open returns no object.
+            set t = ##class(%SYS.Task).%OpenId(rs.ID, 0, .sc)
+            $$$ThrowOnError(sc)
             set name = $replace(t.Name, "SC_", ns_"_")
             continue:##class(%SYS.Task).FindId(name)'=""
             set c = t.%ConstructClone(), c.NameSpace = ns, c.Name = name, c.JobGUID = ""
             $$$ThrowOnError(c.%Save())
+        }
+        // Every SCO task must exist in the copy too, or its issues are never analysed.
+        set want = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM %SYS.Task WHERE NameSpace = 'SC'")
+        set have = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM %SYS.Task WHERE NameSpace = ?", ns)
+        do want.%Next(), have.%Next()
+        if have.n < want.n {
+            $$$ThrowStatus($$$ERROR($$$GeneralError, ns_" has "_have.n_" of "_want.n_" SCO tasks"))
         }
         new $namespace
         set $namespace = ns
