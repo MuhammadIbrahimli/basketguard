@@ -41,10 +41,17 @@ def check(name, ok, info=""):
     fails += not ok
 
 
-def decide(op, app, kind):
+def decision_state(op, app):
+    code, _, body = call(op, app + "/decisions")
+    if code != 200:
+        raise RuntimeError(f"{app}/decisions returned {code}: {body[:300]}")
+    return json.loads(body)
+
+
+def decide(op, app, kind, reason):
     """Choose option 1 on the open issue of this kind and wait for SCO's workflow to finish it."""
     for _ in range(60):
-        state = json.loads(call(op, app + "/decisions")[2])
+        state = decision_state(op, app)
         issues = [i for i in state.get("open", []) if i.get("kind") == kind]
         if issues and issues[0].get("workflow", {}).get("status") == "waiting":
             break
@@ -52,11 +59,16 @@ def decide(op, app, kind):
     else:
         return None, "the issue never reached the Workflow Inbox"
     uid = issues[0]["uid"]
-    code, _, body = call(op, app + "/decisions/" + uid, "POST", {"option": "1", "why": "warehouse test"})
+    code, _, body = call(op, app + "/decisions/" + uid, "POST", {"option": "1", "why": reason})
+    if code != 202:
+        return None, f"expected native acceptance (202), got {code}: {body[:300]}"
     for _ in range(60):
-        state = json.loads(call(op, app + "/decisions")[2])
-        if any(d.get("issue") == uid for d in state.get("done", [])):
-            return uid, code
+        state = decision_state(op, app)
+        receipt = next((d for d in state.get("done", []) if d.get("issue") == uid), None)
+        if receipt is not None:
+            if receipt.get("path") != "workflow" or receipt.get("why") != reason or not receipt.get("changes"):
+                return None, f"expected native workflow receipt with submitted reason and changes: {str(receipt)[:400]}"
+            return uid, receipt.get("path")
         time.sleep(3)
     return None, (code, body[:300])
 
@@ -64,7 +76,8 @@ def decide(op, app, kind):
 A, B, C, D = visitor(), visitor(), visitor(), visitor()
 code, loc, _ = call(A, "/api/basketguard/")
 check("A opens the first warehouse", code == 200, (code, loc))
-uid_a, info = decide(A, "/api/basketguard", "shortage")
+reason_a, reason_b, reason_c = "warehouse test A", "warehouse test B", "warehouse test C"
+uid_a, info = decide(A, "/api/basketguard", "shortage", reason_a)
 check("A decides through SCO workflow in the first warehouse", uid_a is not None, info)
 code, loc, _ = call(A, "/api/basketguard/")
 check("A stays in its warehouse", code == 200, (code, loc))
@@ -72,15 +85,17 @@ code, loc, _ = call(B, "/api/basketguard/")
 check("B is sent to a free copy", code == 302 and loc == "/api/basketguard-2/", (code, loc))
 state = json.loads(call(B, "/api/basketguard-2/demo/state")[2])
 check("copy 2 is free and says which copy it is", not state.get("blocked") and state.get("warehouse") == {"number": 2, "of": 3}, state)
-uid_b, info = decide(B, "/api/basketguard-2", "shortage")
+check("copy 2 starts without A's decision", not decision_state(B, "/api/basketguard-2").get("done"))
+uid_b, info = decide(B, "/api/basketguard-2", "shortage", reason_b)
 check("B decides through SCO workflow in copy 2", uid_b is not None, info)
-done_a = [d["issue"] for d in json.loads(call(A, "/api/basketguard/decisions")[2])["done"]]
-check("A's warehouse has only A's decision", done_a == [uid_a], done_a)
+done_a = [(d["issue"], d["why"]) for d in decision_state(A, "/api/basketguard").get("done", [])]
+check("A's warehouse has only A's decision", done_a == [(uid_a, reason_a)], done_a)
 code, loc, _ = call(B, "/api/basketguard/")
 check("B back at the front door goes to its own copy", code == 302 and loc == "/api/basketguard-2/", (code, loc))
 code, loc, _ = call(C, "/api/basketguard/")
 check("C is sent to copy 3", code == 302 and loc == "/api/basketguard-3/", (code, loc))
-uid_c, info = decide(C, "/api/basketguard-3", "expiry")
+check("copy 3 starts without the other decisions", not decision_state(C, "/api/basketguard-3").get("done"))
+uid_c, info = decide(C, "/api/basketguard-3", "expiry", reason_c)
 check("C decides through SCO workflow in copy 3", uid_c is not None, info)
 code, loc, _ = call(D, "/api/basketguard/")
 check("D, with every copy in use, stays on the page", code == 200, (code, loc))
@@ -88,6 +103,19 @@ state = json.loads(call(D, "/api/basketguard/demo/state")[2])
 check("D sees when a copy frees up and no free copy", state.get("blocked") and state.get("freeUrl") == "" and state.get("secondsRemaining", 0) > 0, state)
 code, _, _ = call(D, "/api/basketguard-2/decisions")
 check("D cannot read B's warehouse", code == 423, code)
+
+if uid_b:
+    status, _, body = call(B, "/api/basketguard-2/decisions/" + uid_b + "/undo", "POST", {})
+    undo = json.loads(body) if status == 200 else {}
+    check("B's Undo reopens a distinct linked issue in copy 2",
+          status == 200 and undo.get("undone") and bool(undo.get("reopenedIssue"))
+          and undo.get("reopenedIssue") != uid_b, (status, body[:300]))
+    done_b = decision_state(B, "/api/basketguard-2").get("done", [])
+    check("copy 2 records the undo on B's own receipt",
+          any(r.get("issue") == uid_b and r.get("why") == reason_b and r.get("undoneAt") for r in done_b), done_b)
+for op, app, expected in ((A, "/api/basketguard", reason_a), (C, "/api/basketguard-3", reason_c)):
+    receipts = [(r.get("why"), bool(r.get("undoneAt"))) for r in decision_state(op, app).get("done", [])]
+    check(f"{app} keeps its own decision unchanged after B's Undo", receipts == [(expected, False)], receipts)
 
 print(f"\n{fails} FAILED" if fails else "\nAll warehouse checks passed.")
 sys.exit(1 if fails else 0)
