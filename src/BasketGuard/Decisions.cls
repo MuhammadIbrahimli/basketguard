@@ -168,8 +168,10 @@ ClassMethod Document(uid As %String, docId As %String) As %DynamicObject
 ClassMethod FillAnalysis(context As SC.Core.BP.IssueContext, issueUid As %String, analysisId As %Integer) As %Status
 {
     set context.issueId = issueUid
-    set analysis = ##class(SC.Core.Data.Internal.IssueAnalysis).%OpenId(analysisId)
-    if '$isobject(analysis) quit $$$ERROR($$$GeneralError, "Analysis "_analysisId_" not found")
+    // The run that SCO's analysis job queued is the issue's latest analysis: take it from the
+    // public Issue class, so the options land on the run SCO shows, not on a new empty one.
+    set analysis = $select($isobject(context.issue): context.issue.getLatestAnalysis(0), 1: "")
+    if '$isobject(analysis) || (analysis.%Id() '= analysisId) quit $$$ERROR($$$GeneralError, "Analysis "_analysisId_" is not the latest run of issue "_issueUid)
     set context.analysis = analysis
     set case = ..CaseFor(context.issue)
     if '$isobject(case) {
@@ -280,32 +282,41 @@ ClassMethod OpenIssueFor(c As %DynamicObject) As SC.Data.Issue
 {
     set cat = c.category, obj = c.objectId
     &sql(SELECT TOP 1 ID INTO :id FROM SC_Data.Issue WHERE issueCategory = :cat AND impactedObjectId = :obj AND status IN ('open','workflow','workflow action triggered','workflow action error') ORDER BY ID DESC)
-    if SQLCODE = 0 {
+    set body = {}, found = (SQLCODE = 0)
+    if found {
         set issue = ##class(SC.Data.Issue).%OpenId(id)
+        if issue.status '= "open" quit issue
+        set uid = issue.uid, reopened = (issue.triggerObjectId = "BasketGuard.Undo")
+        if issue.processName '= ..#PROCESS set body.processName = ..#PROCESS
     } else {
         if ..DecidedRecently(c.kind, obj) '= "" quit ""
-        set issue = ##class(SC.Data.Issue).%New()
-        set issue.uid = "BG-"_$case(c.kind, "zone": "HUM", "shortage": "SHT", : "EXP")_"-"_$translate($zdatetime($ztimestamp, 8, 1), ": ", "")_"-"_$increment(^BasketGuard("issueSequence"))
-        set issue.issueCategory = cat, issue.impactedObjectType = c.objectType, issue.impactedObjectId = obj
-        set issue.triggerType = "externalEvent", issue.triggerObjectId = "BasketGuard.Decisions", issue.source = "BasketGuard", issue.status = "open"
-        set issue.severity = $select(c.atStake >= 10000: 1, 1: 2), issue.urgency = $select(c.kind = "expiry": 2, 1: 1)
+        set uid = "BG-"_$case(c.kind, "zone": "HUM", "shortage": "SHT", : "EXP")_"-"_$translate($zdatetime($ztimestamp, 8, 1), ": ", "")_"-"_$increment(^BasketGuard("issueSequence"))
+        set body = {"uid": (uid), "issueCategory": (cat), "impactedObjectType": (c.objectType), "impactedObjectId": (obj),
+                    "triggerType": "externalEvent", "triggerObjectId": "BasketGuard.Decisions", "source": "BasketGuard", "status": "open",
+                    "severity": ($select(c.atStake >= 10000: 1, 1: 2)), "urgency": ($select(c.kind = "expiry": 2, 1: 1)), "processName": (..#PROCESS)}
+        set reopened = 0
     }
-    if issue.status '= "open" quit issue
-    if issue.processName '= ..#PROCESS set issue.processName = ..#PROCESS
     // A humidity issue keeps the weather monitor's text; the others follow the case.
-    if (c.kind '= "zone") && (issue.triggerObjectId '= "BasketGuard.Undo") {
-        set issue.description = $extract(c.title, 1, 128)
-        set issue.issueData = $extract({"atStake": (c.atStake), "currency": "USD", "recommendation": (c.recommendation)}.%ToJSON(), 1, 512)
+    if (c.kind '= "zone") && 'reopened {
+        set body.description = $extract(c.title, 1, 128)
+        set body.issueData = $extract({"atStake": (c.atStake), "currency": "USD", "recommendation": (c.recommendation)}.%ToJSON(), 1, 512)
     }
-    set sc = issue.%Save()
-    quit $select($$$ISOK(sc): issue, 1: "")
+    // Every write goes through SCO's Issue API (BasketGuard.IssueApi).
+    if found {
+        if body.%Size() {
+            if $$$ISERR(##class(BasketGuard.IssueApi).Update(uid, body)) quit ""
+            do issue.%Reload()
+        }
+        quit issue
+    }
+    if $$$ISERR(##class(BasketGuard.IssueApi).Create(body)) quit ""
+    &sql(SELECT ID INTO :id FROM SC_Data.Issue WHERE uid = :uid)
+    quit $select(SQLCODE = 0: ##class(SC.Data.Issue).%OpenId(id), 1: "")
 }
 
-ClassMethod LatestAnalysis(issue As SC.Data.Issue) As SC.Core.Data.Internal.IssueAnalysis
+ClassMethod LatestAnalysis(issue As SC.Data.Issue) As %Persistent
 {
-    set iid = issue.%Id()
-    &sql(SELECT TOP 1 ID INTO :aid FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = :iid ORDER BY runSequence DESC, ID DESC)
-    quit $select(SQLCODE = 0: ##class(SC.Core.Data.Internal.IssueAnalysis).%OpenId(aid), 1: "")
+    quit issue.getLatestAnalysis(0)
 }
 
 /// SCO's analysis as the dashboard shows it: the options are read back from SCO's scenarios.
@@ -451,8 +462,7 @@ ClassMethod ReconcileWorkflowNotes()
             continue:(issue.status'="closed")||(issue.resolutionUser'=rs.planner)||(rs.reason="")
             continue:issue.resolutionNote[rs.reason
             set suffix = " Why: "_rs.reason
-            set issue.resolutionNote = $extract(issue.resolutionNote,1,512-$length(suffix))_suffix
-            do issue.%Save()
+            do ##class(BasketGuard.IssueApi).Update(issue.uid, {"resolutionNote": ($extract(issue.resolutionNote,1,512-$length(suffix))_suffix)})
         }
     } catch { }
     lock -^BasketGuard("decisions")
@@ -496,10 +506,8 @@ ClassMethod RecordDecision(uid, c, a, opt, nothing, why, user, path) As %Dynamic
                 // The Inbox already delivered the authenticated TaskResponse, so do not
                 // resubmit it. Start the native workflow action transition inside this
                 // transaction, then let SCO's WorkflowActionStatus complete it.
-                set native = ##class(SC.Data.Issue).%OpenId(nativeId)
-                set native.status = "workflow action triggered"
-                $$$ThrowOnError(native.%Save())
-                set nowStatus = native.status
+                $$$ThrowOnError(##class(BasketGuard.IssueApi).Update(uid, {"status": "workflow action triggered"}))
+                set nowStatus = "workflow action triggered"
             }
             if nowStatus = "workflow action triggered" {
                 $$$ThrowOnError(##class(SC.Core.Util.IssueUtil).WorkflowActionStatus(uid, $$$OK))
@@ -537,9 +545,9 @@ ClassMethod Stamp(uid As %String, type As %String, note As %String, user As %Str
     &sql(SELECT ID INTO :id FROM SC_Data.Issue WHERE uid = :uid)
     if SQLCODE '= 0 quit $$$ERROR($$$GeneralError, "No issue "_uid)
     set issue = ##class(SC.Data.Issue).%OpenId(id)
-    set issue.resolutionType = $extract(type, 1, 50), issue.resolutionNote = $extract(note, 1, 512), issue.resolutionUser = $extract(user, 1, 64)
-    set:issue.closeTime="" issue.closeTime = $zdatetime($ztimestamp, 3)
-    quit issue.%Save()
+    set body = {"resolutionType": ($extract(type, 1, 50)), "resolutionNote": ($extract(note, 1, 512)), "resolutionUser": ($extract(user, 1, 64))}
+    if issue.closeTime = "" set body.closeTime = ##class(BasketGuard.IssueApi).Time()
+    quit ##class(BasketGuard.IssueApi).Update(uid, body)
 }
 
 /// Call SCO's issue API (the code behind /api/SC/scbi/v1/runissueanalysis and /closeissue).
@@ -607,14 +615,15 @@ ClassMethod UndoLocked(uid, why, user) As %DynamicObject [ Private ]
     tstart
     do ..RestoreJSON(json)
     // The published Issue API has no reopen operation. Preserve the closed record.
-    set issue = ##class(SC.Data.Issue).%New()
-    set issue.uid = "BG-UNDO-"_$translate($zdatetime($ztimestamp, 8, 1), ": ", "")_"-"_$increment(^BasketGuard("undoSequence"))
-    set issue.issueCategory = old.issueCategory, issue.impactedObjectType = old.impactedObjectType, issue.impactedObjectId = old.impactedObjectId
-    set issue.source = "BasketGuard", issue.status = "open", issue.triggerType = "externalEvent", issue.triggerObjectId = "BasketGuard.Undo"
-    set issue.severity = old.severity, issue.urgency = old.urgency, issue.processName = ..#PROCESS
-    set issue.description = $extract("Reopened after undo of "_uid_": "_old.description, 1, 128)
-    set issue.issueData = $extract({"reopenedFrom": (uid)}.%ToJSON(), 1, 512)
-    $$$ThrowOnError(issue.%Save())
+    set newUid = "BG-UNDO-"_$translate($zdatetime($ztimestamp, 8, 1), ": ", "")_"-"_$increment(^BasketGuard("undoSequence"))
+    set body = {"uid": (newUid), "issueCategory": (old.issueCategory),
+        "impactedObjectType": (old.impactedObjectType), "impactedObjectId": (old.impactedObjectId),
+        "source": "BasketGuard", "status": "open", "triggerType": "externalEvent", "triggerObjectId": "BasketGuard.Undo",
+        "severity": (old.severity), "urgency": (old.urgency), "processName": (..#PROCESS),
+        "description": ($extract("Reopened after undo of "_uid_": "_old.description, 1, 128)),
+        "issueData": ($extract({"reopenedFrom": (uid)}.%ToJSON(), 1, 512))}
+    $$$ThrowOnError(##class(BasketGuard.IssueApi).Create(body))
+    set issue = {"uid": (newUid)}
     set d.undoneBy = $extract(user, 1, 64), d.undoneAt = $zdatetime($ztimestamp, 3), d.undoReason = $extract($zstrip(why, "<>W"), 1, 512)
     set d.reopenedIssue = issue.uid
     $$$ThrowOnError(d.%Save())

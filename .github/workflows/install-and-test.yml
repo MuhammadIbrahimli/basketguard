@@ -23,6 +23,7 @@ jobs:
         run: |
           python3 tests/test_action_chain_plan.py
           python3 tests/test_christmas.py
+          python3 tests/test_sco_api_usage.py
           python3 tests/test_journal.py
           python3 tests/test_ubl_drafts.py
 

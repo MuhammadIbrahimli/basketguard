@@ -48,7 +48,7 @@ ClassMethod LinkTask(context As SC.Core.BP.IssueContext, uid As %String, aid As 
     quit context.saveWorkflowAnalysisToIssue()
 }
 
-ClassMethod Actions(a As SC.Core.Data.Internal.IssueAnalysis) As %String
+ClassMethod Actions(a As %Persistent) As %String
 {
     set actions = ""
     for i = 1:1:a.scenarios.Count() {
@@ -57,7 +57,7 @@ ClassMethod Actions(a As SC.Core.Data.Internal.IssueAnalysis) As %String
     quit actions
 }
 
-ClassMethod Instructions(a As SC.Core.Data.Internal.IssueAnalysis) As %String
+ClassMethod Instructions(a As %Persistent) As %String
 {
     set s = a.rootCauseAnalysis_$char(13,10), n = a.scenarios.Count()
     for i = 1:1:n {
