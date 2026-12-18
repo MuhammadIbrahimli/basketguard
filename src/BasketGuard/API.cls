@@ -588,7 +588,7 @@ ClassMethod LeaseLocked(handler As %String, mode As %String, arg As %String, vis
         quit $$$OK
     }
     if blocked quit ..LeaseBlocked(lease)
-    if mode = "read" quit ..LeaseInvoke(handler, arg)
+    if mode = "read" quit ..LeaseInvoke(handler, arg, docId)
     if visitor = "" {
         set %response.Status = "409 Conflict"
         write {"error": "Open the demo page with cookies enabled before making a change."}.%ToJSON()

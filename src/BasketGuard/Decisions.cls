@@ -671,9 +671,9 @@ ClassMethod Reset() As %DynamicObject
         set ^BasketGuard("asOf") = ##class(BasketGuard.Util).#DEFAULTASOF
         tcommit
         $$$ThrowOnError(##class(BasketGuard.Installer).BuildCubes())
-        set poll = ##class(BasketGuard.Weather.Monitor).Poll()
+        set poll = ##class(BasketGuard.Weather.Monitor).Poll("cached")
         do ##class(BasketGuard.Demo).MarkClean()
-        set out = {"reset": true, "asOf": (##class(BasketGuard.Util).AsOf()), "lotsRestored": (lots), "weather": (poll.action)}
+        set out = {"reset": true, "asOf": (##class(BasketGuard.Util).AsOf()), "lotsRestored": (lots), "weather": (poll.action), "weatherSource": (poll.source)}
     } catch ex {
         while $tlevel > transaction { trollback 1 }
         set out = {"reset": false, "error": ($system.Status.GetErrorText(ex.AsStatus()))}
