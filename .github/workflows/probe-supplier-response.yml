@@ -1,0 +1,27 @@
+name: Diagnose supplier OrderResponse native date -- do not merge
+on:
+  push:
+    branches: [probe/supplier-response-ubl]
+permissions:
+  contents: read
+jobs:
+  supplier-date:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start pinned SCO and load BasketGuard fixtures
+        run: ./scripts/install.sh
+      - name: Probe separate native PO-line field and journal rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose exec -T sco iris session IRIS -U SC <<'OS' | tee /tmp/bg-supplier-schema.log
+          set sc=$system.OBJ.Load("/opt/basketguard/tests/probes/SupplierResponse.cls","ck")
+          write !,"COMPILE:",sc,!
+          if sc do ##class(BasketGuard.Probe.SupplierResponse).Run()
+          if 'sc do $system.Status.DisplayError(sc)
+          halt
+          OS
+          grep -q 'COMPILE:1' /tmp/bg-supplier-schema.log
+          grep -qE 'SUPPLIER_DATE_PROBE:(PASS|STOP)' /tmp/bg-supplier-schema.log
