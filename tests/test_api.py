@@ -527,6 +527,23 @@ check("reset before inbound notice example", call(A + "/demo/reset", "POST")[0] 
 check("sample does not affect the default Monday scenario", call(notice, "POST")[0] == 409)
 check("sample uses December 15", call(A + "/asof", "PUT", {"asOf": "2026-12-15"})[0] == 200)
 check("sample rejects caller-supplied uploads", call(notice, "POST", {"xml": "<not-supported/>"})[0] == 400)
+if "iris_demo" in globals():
+    # CI-only writes exercise the native conflict guards. No public fault injection.
+    target = "99571a54-2447-4517-bc51-04cd31d803c3"
+    def set_sample_eta(ts):
+        iris_demo('set r=##class(%SQL.Statement).%ExecDirect(,"UPDATE SC_Data.SupplyShipment SET estimatedTimeOfArrival = ? WHERE uid = ?", "'+ts+'","'+target+'")')
+    def set_sample_part(part):
+        iris_demo('set r=##class(%SQL.Statement).%ExecDirect(,"UPDATE SC_Data.SupplyShipmentLine SET productId = ? WHERE supplyShipmentId = ?", "'+part+'","'+target+'")')
+    try:
+        set_sample_eta("2026-12-16 09:00:00")
+        check("sample refuses stale native ETA", call(notice, "POST")[0] == 409 and not call(notice)[1].get("active"))
+    finally:
+        set_sample_eta("2026-12-15 09:00:00")
+    try:
+        set_sample_part("PART005")
+        check("sample refuses incorrect shipment line identity", call(notice, "POST")[0] == 409 and not call(notice)[1].get("active"))
+    finally:
+        set_sample_part("PART004")
 code, sample = call(notice, "POST")
 row_id = (sample.get("journal") or [{}])[0].get("id") if isinstance(sample, dict) else None
 if row_id is None:
@@ -543,6 +560,14 @@ check("sample replay is idempotent", code == 200 and replay.get("repeated") == 1
 def native_sample_restored():
     restored = sample_shipment(row_id)
     return restored["EstimatedArrival"].startswith("2026-12-15") and same_shipment_except_eta(restored, written_shipment)
+if "iris_demo" in globals():
+    try:
+        set_sample_eta("2026-12-23 09:00:00")
+        code, _ = call(notice + "/undo", "POST")
+        check("stale Undo does not overwrite a later native ETA", code == 409 and
+              sample_shipment(row_id)["EstimatedArrival"].startswith("2026-12-23") and call(notice)[1].get("active"))
+    finally:
+        set_sample_eta("2026-12-22 09:00:00")
 code, undo = call(notice + "/undo", "POST")
 check("sample Undo restores native ETA and clears active receipt",
       code == 200 and undo.get("restored") is True and native_sample_restored() and
