@@ -6,10 +6,40 @@ const auth = "Basic " + Buffer.from(process.argv[3] || "superuser:SYS").toString
 const html = fs.readFileSync(__dirname + "/../dashboard/index.html", "utf8");
 const script = html.split("<script>")[1].split("</script>")[0];
 const els = {};
-const el = id => els[id] || (els[id] = { id, innerHTML: "", textContent: "", value: "", onclick: null });
+const el = id => els[id] || (els[id] = { id, innerHTML: "", textContent: "", value: "", onclick: null, querySelectorAll: () => [] });
 global.document = { getElementById: el, querySelectorAll: () => [], querySelector: () => null, createElement: () => ({}) };
 global.CSS = { escape: s => s };
 global.location = { pathname: new URL(base).pathname + "/", hash: "" };
+const assert = require("node:assert/strict");
+// Simulate SCO updating one card while a judge is typing in another.
+const draftHelpers = script.slice(script.indexOf("function decisionDrafts("), script.indexOf("const submittedDecisions"));
+const { decisionDrafts, restoreDecisionDrafts } = new Function(draftHelpers + "\nreturn { decisionDrafts, restoreDecisionDrafts };")();
+function draftCard(uid, why, options, selected) {
+  const reason = { value: why, selectionStart: 2, selectionEnd: 5, selectionDirection: "forward",
+    focus(opts) { this.focusOptions = opts; }, setSelectionRange(...range) { this.restoredRange = range; } };
+  const radios = options.map(value => ({value, checked: value === selected}));
+  return {dataset: {issue: uid}, reason, radios, querySelector: selector =>
+    selector === ".decide input" ? reason : radios.find(radio => radio.checked),
+    querySelectorAll: () => radios};
+}
+const prior = draftCard("shortage-1", "Use the earlier receipt", ["1", "2"], "2");
+document.activeElement = prior.reason;
+const drafts = decisionDrafts({querySelectorAll: () => [prior]});
+const same = draftCard("shortage-1", "", ["1", "2"], "1");
+const newIssue = draftCard("shortage-2", "", ["1", "2"], "1");
+restoreDecisionDrafts({querySelectorAll: () => [same, newIssue]}, drafts);
+assert.equal(same.reason.value, "Use the earlier receipt");
+assert.equal(same.radios[1].checked, true);
+assert.deepEqual(same.reason.focusOptions, {preventScroll: true});
+assert.deepEqual(same.reason.restoredRange, [2, 5, "forward"]);
+assert.equal(newIssue.reason.value, "");
+assert.equal(newIssue.radios[1].checked, false);
+const optionRemoved = draftCard("shortage-1", "", ["1"], "1");
+restoreDecisionDrafts({querySelectorAll: () => [optionRemoved]}, drafts);
+assert.equal(optionRemoved.radios[0].checked, true);
+assert.equal(optionRemoved.reason.value, "Use the earlier receipt");
+delete document.activeElement;
+console.log("DECISION DRAFTS OK");
 const realFetch = fetch;
 global.fetch = (url, opts = {}) => realFetch(new URL(url, base).href, Object.assign({}, opts, { headers: Object.assign({ Authorization: auth }, opts.headers || {}) }));
 global.window = global;
