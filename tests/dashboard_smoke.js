@@ -82,6 +82,8 @@ setTimeout(() => {
   for (const k of need) console.log(k.padEnd(10), (els[k] ? els[k].innerHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "").slice(0, 160));
   console.log("header    ", el("asofText").textContent);
   console.log("lede      ", el("lede").textContent);
+  console.log("christmas ", el("xmasLede").textContent, "|", el("xmasWhy").innerHTML);
+  if (!/Christmas orders|No open store orders ask/.test(el("xmasLede").textContent)) { console.error("FAIL: Christmas Eve countdown missing:", el("xmasLede").textContent); process.exit(1); }
   if (errors.length || empty.length) { console.error("FAIL errors:", errors.map(e => e.id), "empty:", empty); process.exit(1); }
   // a refused date must be explained on the page, and the button must work again
   (async () => {
