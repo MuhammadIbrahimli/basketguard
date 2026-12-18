@@ -11,6 +11,13 @@ global.document = { getElementById: el, querySelectorAll: () => [], querySelecto
 global.CSS = { escape: s => s };
 global.location = { pathname: new URL(base).pathname + "/", hash: "" };
 const assert = require("node:assert/strict");
+// Two overlapping refreshes: only the newer one may draw its panel.
+const seqHelpers = script.slice(script.indexOf("const loadSeq = {};"), script.indexOf("async function loadTiles()"));
+const latestOnlyFixture = new Function(seqHelpers + "\nreturn latestOnly;")();
+const olderLoad = latestOnlyFixture("christmas"), newerLoad = latestOnlyFixture("christmas");
+assert.equal(olderLoad(), false, "an older refresh must not draw over a newer one");
+assert.equal(newerLoad(), true, "the newest refresh draws");
+assert.equal(latestOnlyFixture("monday")(), true, "panels are counted separately");
 // Simulate SCO updating one card while a judge is typing in another.
 const draftHelpers = script.slice(script.indexOf("function decisionDrafts("), script.indexOf("const submittedDecisions"));
 const { decisionDrafts: captureDraftFixture, restoreDecisionDrafts: restoreDraftFixture } = new Function(draftHelpers + "\nreturn { decisionDrafts, restoreDecisionDrafts };")();

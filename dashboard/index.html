@@ -310,9 +310,16 @@ function tile(label, value, cls, kpiName, badWord) {
   return `<div class="kpi"><div class="l">${esc(label)}</div><div class="v">${value}</div>${word ? tag(cls, word) : ""}<div class="k">SCO Business KPI <span>${esc(kpiName)}</span></div></div>`;
 }
 
+// Two refreshes can overlap (the page load and the one after a decision).
+// Only the newest request of each panel may draw, so an older, slower answer
+// never paints yesterday's numbers over the new ones.
+const loadSeq = {};
+function latestOnly(name) { const n = (loadSeq[name] = (loadSeq[name] || 0) + 1); return () => loadSeq[name] === n; }
 async function loadTiles() {
+  const isLatest = latestOnly("tiles");
   try {
     const [ot, us, lo, lv, hu] = await Promise.all(["BG_SupplierOnTime","BG_UnshippableStock","BG_LateStoreOrders","BG_LateOrderValue","BG_WarehouseHumidity"].map(k => kpi(k)));
+    if (!isLatest()) return;
     const v = a => a[0] ? a[0].value : null;
     const h = v(hu);
     const none = x => x == null || x === "";
@@ -328,8 +335,10 @@ async function loadTiles() {
 }
 
 async function loadMonday() {
+  const isLatest = latestOnly("monday");
   try {
     const d = await get("/monday");
+    if (!isLatest()) return;
     const h = d.headline;
     $("today").textContent = "Sam's shipping sheet · " + fmtLong(d.asOf);
     const s0 = d.shortages[0];
@@ -369,8 +378,10 @@ async function loadMonday() {
 }
 
 async function loadHumidity() {
+  const isLatest = latestOnly("humidity");
   try {
     const d = await get("/humidity");
+    if (!isLatest()) return;
     const hrs = d.hours;
     if (!hrs.length) { $("humidity").innerHTML = "<p>No readings yet. Press “Check weather now”.</p>"; return; }
     const W = 520, H = 190, pad = 36, t0 = Date.parse(hrs[0].time.replace(" ", "T") + "Z"), t1 = Date.parse(hrs[hrs.length - 1].time.replace(" ", "T") + "Z");
@@ -397,8 +408,10 @@ async function loadHumidity() {
 
 // Christmas Eve countdown: every open store order whose store asked for delivery by Dec 24.
 async function loadChristmas() {
+  const isLatest = latestOnly("christmas");
   try {
     const d = await get("/christmas");
+    if (!isLatest()) return;
     const n = d.orders, eve = fmtDay(d.christmasEve);
     $("xmasDays").textContent = d.daysLeft > 0 ? `Christmas Eve countdown · ${d.daysLeft} day${d.daysLeft === 1 ? "" : "s"} left` : "Christmas Eve countdown";
     if (!n) { $("xmasLede").textContent = "No open store orders ask for delivery by Christmas Eve."; $("xmasWhy").textContent = ""; $("xmasDaysStrip").innerHTML = ""; $("xmasStores").textContent = ""; $("xmasDef").textContent = d.definition || ""; return; }
@@ -427,8 +440,10 @@ function wireSources() {
   document.querySelectorAll("a[data-src]").forEach(a => { a.href = STATIC ? staticFile(a.dataset.src) : API + a.dataset.src; a.target = "_blank"; a.rel = "noopener"; });
 }
 async function loadRevenue() {
+  const isLatest = latestOnly("revenue");
   try {
     const d = await get("/revenue");
+    if (!isLatest()) return;
     const max = Math.max(...d.products.map(p => p.shippedRevenue + p.openRevenue));
     $("revenue").innerHTML = `<table><tr><th>Basket</th><th style="width:30%"><span class="key" style="background:var(--pine)"></span>shipped <span class="key" style="background:var(--pine-soft);margin-left:6px"></span>open</th><th class="n">Shipped</th><th class="n">Open</th></tr>` +
       d.products.map(p => `<tr><td>${esc(p.name)}</td><td><div class="bar" style="display:flex"><span style="width:${p.shippedRevenue / max * 100}%;background:var(--pine)"></span><span style="width:${p.openRevenue / max * 100}%;background:var(--pine-soft)"></span></div></td><td class="n">${usd(p.shippedRevenue)}</td><td class="n">${usd(p.openRevenue)}</td></tr>`).join("") + "</table>";
@@ -490,8 +505,10 @@ async function loadZoneAccuracy() {
 }
 
 async function loadZones() {
+  const isLatest = latestOnly("zones");
   try {
     const d = await get("/zones");
+    if (!isLatest()) return;
     const f = d.forecast;
     if (f.peakOutdoorRH == null) { $("zones").innerHTML = `<p>${esc(d.headline)}</p>`; return; }
     const zc = v => v >= 75 ? "var(--brick)" : v >= 65 ? "var(--ink)" : "var(--pine)";
