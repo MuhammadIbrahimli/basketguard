@@ -1,0 +1,75 @@
+name: Clean IPM install
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ipm-smoke.yml'
+      - 'module.xml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipm:
+    name: IPM install (${{ matrix.source }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [checkout, registry]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start fresh SCO and web gateway without running install.sh
+        run: |
+          mkdir -p .iris-data
+          chmod 777 .iris-data
+          docker compose up -d --wait --wait-timeout 600
+      - name: Install pinned InterSystems IPM 0.10.11
+        run: |
+          curl -fsSL --retry 3 --max-time 120 \
+            https://github.com/intersystems/ipm/releases/download/v0.10.11/zpm-0.10.11.xml \
+            -o /tmp/basketguard-zpm.xml
+          echo '9dcb6a893183e70ad4d128921ef356adece9994c0773bef595de541e7e9599a4  /tmp/basketguard-zpm.xml' | sha256sum -c
+          docker compose cp /tmp/basketguard-zpm.xml sco:/tmp/basketguard-zpm.xml
+          docker compose exec -T sco iris session IRIS -U %SYS <<'OS' | tee /tmp/basketguard-ipm-bootstrap.log
+          do ##class(Security.Users).Get("SuperUser",.p) set p("ChangePassword")=0,p("PasswordNeverExpires")=1 do ##class(Security.Users).Modify("SuperUser",.p)
+          set sc=$system.OBJ.Load("/tmp/basketguard-zpm.xml","ck") write !,"IPM LOAD:",sc,! if 'sc do $system.Status.DisplayError(sc)
+          zpm "enable -map -globally"
+          halt
+          OS
+          grep -Eq '^IPM LOAD:1[[:space:]]*$' /tmp/basketguard-ipm-bootstrap.log
+      - name: Activate BasketGuard with IPM
+        env:
+          SOURCE: ${{ matrix.source }}
+        run: |
+          if [[ "$SOURCE" == checkout ]]; then
+            commands='zpm "load /opt/basketguard"'
+          else
+            commands=$'zpm "repo -reset-defaults"\nzpm "install basketguard"'
+          fi
+          printf '%s\n' "$commands" 'zpm "list"' 'halt' |
+            docker compose exec -T sco iris session IRIS -U SC | tee /tmp/basketguard-ipm.log
+          grep -F 'BasketGuard set up.' /tmp/basketguard-ipm.log
+          grep -Ei 'basketguard[[:space:]]+[0-9]+\.[0-9]+\.[0-9]+' /tmp/basketguard-ipm.log
+          if [[ "$SOURCE" == checkout ]]; then
+            version=$(python3 -c 'import xml.etree.ElementTree as E;print(E.parse("module.xml").findtext(".//Version"))')
+            awk -v version="$version" '$1 == "basketguard" && $2 == version { matched=1 } END { exit !matched }' /tmp/basketguard-ipm.log
+          fi
+      - name: Verify the installed package serves the app, data and KPI
+        run: |
+          base=http://localhost:42773/api/basketguard
+          for i in $(seq 1 40); do
+            curl -fsS --max-time 5 -u superuser:SYS "$base/health" -o /tmp/bg-health.json && break
+            sleep 3
+          done
+          python3 -c 'import json; assert json.load(open("/tmp/bg-health.json"))["status"] == "ok"'
+          curl -fsS -u superuser:SYS "$base/" -o /tmp/bg-dashboard.html
+          grep -F "Sam's shipping sheet" /tmp/bg-dashboard.html
+          curl -fsS -u superuser:SYS "$base/monday" -o /tmp/bg-monday.json
+          python3 -c 'import json; assert json.load(open("/tmp/bg-monday.json"))["headline"]["openOrdersDue"] > 0'
+          curl -fsS -u superuser:SYS "$base/kpi/BG_SupplierOnTime" -o /tmp/bg-kpi.json
+          python3 -c 'import json; assert json.load(open("/tmp/bg-kpi.json"))["values"]'
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose logs --tail=120
