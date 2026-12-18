@@ -82,6 +82,19 @@
 
   .grid { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:44px 40px; margin-top:36px; }
   .block { min-width:0; overflow-x:auto; }
+  .xmas { margin-top:30px; padding:20px 0 4px; border-top:1px solid var(--ink); }
+  .xmas h2 { margin:0 0 4px; font:400 30px/1.2 var(--serif); }
+  .xmas .days { display:grid; grid-template-columns:repeat(11,minmax(0,1fr)); gap:6px; align-items:end; margin:18px 0 6px; }
+  .xmas .d { display:flex; flex-direction:column; align-items:stretch; font-family:var(--mono); font-size:10.5px; text-align:center; }
+  .xmas .col { position:relative; height:84px; border-bottom:1px solid var(--ink); }
+  .xmas .want, .xmas .land { position:absolute; bottom:0; width:42%; }
+  .xmas .want { left:6%; border:1px solid var(--muted); border-bottom:0; }
+  .xmas .land { right:6%; background:var(--pine); }
+  .xmas .eve .col { border-bottom:3px solid var(--brick); }
+  .xmas .xkey { font-size:11px; color:var(--muted); font-family:var(--mono); }
+  .xmas .xkey i { display:inline-block; width:10px; height:10px; margin:0 4px 0 10px; vertical-align:-1px; }
+  .src { margin:8px 0 0; font:400 10.5px/1.6 var(--mono); color:var(--muted); }
+  .src a { color:var(--muted); }
   .span12{grid-column:span 12}.span7{grid-column:span 7}.span5{grid-column:span 5}
 
   table { width:100%; border-collapse:collapse; font-size:13px; }
@@ -94,6 +107,11 @@
   .key { display:inline-block; width:14px; height:4px; margin:0 5px 2px 0; }
   .lotpick { font:400 20px/1.4 var(--serif); margin:16px 0 4px; } .lotpick b { font-family:var(--mono); font-size:17px; font-weight:500; }
   .muted { color:var(--muted); } .err { color:var(--brick); }
+  .judgepath { border:1px solid var(--ink); padding:12px 20px; margin:0 0 18px; }
+  .own { margin:12px 0; } .own summary { cursor:pointer; font-weight:600; }
+  .own textarea { width:100%; box-sizing:border-box; font:12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+  .judgepath h2 { font-size:15px; margin:0 0 6px; }
+  .judgepath ol { margin:0; padding-left:22px; } .judgepath li { margin:3px 0; }
   select { max-width:100%; margin-right:8px; }
   .whatif { margin-top:22px; padding-top:14px; border-top:1px solid var(--ink); }
   .whatif h3 { font:500 10.5px var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin:0 0 10px; }
@@ -170,14 +188,23 @@
       <button class="ghost" id="resetDemo" title="Put the demo back as installed: stock, zones, date">Reset demo</button>
       <div id="sharedDemo" class="muted" hidden>
         <p id="sharedDemoText" role="status"></p>
+        <p id="demoWaitLinks" hidden><a id="freeWarehouse" href="" hidden>Open a free copy of the warehouse</a><span id="freeSep" hidden> · </span><a href="https://muhammadibrahimli.github.io/basketguard/">See the read-only snapshot</a> · <a href="">Reload live demo</a></p>
         <button type="button" class="ghost" id="freshDemo" hidden>Start fresh</button>
       </div>
     </div>
   </section>
+  <section class="judgepath" id="judgePath" hidden>
+    <h2>Judge path, about 3 minutes</h2>
+    <ol>
+      <li>Under <b>Do this first</b>, pick an option on the first SCO issue and press <b>Decide and close the issue</b>. Then <b>Undo</b> it.</li>
+      <li>In <a href="#inboundDemo">Preview a new supplier despatch</a>, preview the UBL 2.1 sample, record it in SCO, then <b>Undo despatch</b>.</li>
+      <li>Press <b>Check everything</b> to see every check pass, then <b>Reset demo</b>.</li>
+    </ol>
+  </section>
   <section class="checks" id="checks" hidden></section>
-  <main>
+  <main id="warehouse">
     <section class="first"><h2 class="sec">Do this first: decide in SCO</h2>
-      <div class="stake" id="stake"></div>
+      <div class="stake" id="stake"></div><p class="src">Source: <a data-src="/decisions">GET /decisions</a> · SC_Data.Issue and the options SCO's issue analysis wrote for each issue</p>
       <div class="cases" id="cases"><p class="muted">Loading…</p></div>
       <ul class="also" id="actions"></ul>
       <div class="done" id="done" hidden></div>
@@ -185,9 +212,22 @@
     </section>
 
     <section class="ledger" id="tiles"></section>
+    <p class="src">Source: SCO Business KPIs, read through <a data-src="/kpi/BG_LateStoreOrders">GET /kpi/{name}</a> (SCO's KPI API)</p>
+
+    <section class="xmas" id="xmas">
+      <p class="date" id="xmasDays">Christmas Eve countdown</p>
+      <h2 id="xmasLede">Loading…</h2>
+      <p id="xmasWhy"></p>
+      <div class="days" id="xmasDaysStrip"></div>
+      <p class="xkey"><i style="border:1px solid var(--muted)"></i>orders the stores asked to get that day<i style="background:var(--pine)"></i>orders that land that day</p>
+      <p class="muted" style="font-size:13px">Orders whose day has already passed go on the first truck, so the first delivery days carry more orders than were asked for them.</p>
+      <p id="xmasStores"></p>
+      <p class="src" id="xmasDef"></p>
+      <p class="src">Source: <a data-src="/christmas">GET /christmas</a> · SC_Data.SalesOrder, SalesOrderLine, SalesShipment, BOM, ProductInventory, SupplyShipment, PurchaseOrderLine</p>
+    </section>
 
     <div class="grid">
-      <section class="block span7"><h2 class="sec">Baskets at risk from short parts</h2><div id="shortages" class="muted">Loading…</div>
+      <section class="block span7"><h2 class="sec">Baskets at risk from short parts</h2><div id="shortages" class="muted">Loading…</div><p class="src">Source: <a data-src="/monday">GET /monday</a> · SC_Data.SalesOrderLine, BOM, ProductInventory, SupplyShipment, PurchaseOrderLine</p>
         <div id="whatif" class="whatif" hidden>
           <h3>What if more arrive?</h3>
           <div class="wirow"><select id="wiPart" aria-label="Short part"></select>
@@ -195,21 +235,45 @@
             <input id="wiDate" type="date" aria-label="Arrives on"><button id="wiTry">Try it</button></div>
           <div id="wiOut" class="muted">Pick a part, how many units and the day they land: see which store orders can ship.</div>
         </div></section>
-      <section class="block span5"><h2 class="sec">Humidity at the warehouse</h2><div id="humidity" class="muted">Loading…</div></section>
+      <section class="block span5"><h2 class="sec">Humidity at the warehouse</h2><div id="humidity" class="muted">Loading…</div><p class="src">Source: <a data-src="/humidity">GET /humidity</a> · Open-Meteo forecast, SC_Data.Issue</p></section>
 
-      <section class="block span7"><h2 class="sec">Supplier on-time delivery</h2><div id="suppliers" class="muted">Loading…</div></section>
+      <section class="block span12" id="inboundDemo" hidden>
+        <h2 class="sec">Try a supplier delay notice</h2>
+        <p>Sample only. Replay a bundled UBL 2.1 document at Dec 15, 08:00 and see how a later SCO arrival changes time to pack. Nothing is sent to a supplier.</p>
+        <button id="applyInbound" type="button">Apply sample notice</button>
+        <button id="undoInbound" type="button" class="ghost" hidden>Undo sample notice</button>
+        <p id="inboundResult" role="status"></p>
+        <div id="inboundDetails"></div>
+        <hr>
+        <h3>Preview a new supplier despatch</h3>
+        <p>Replay the warehouse at Dec 14, 08:00. A sample UBL notice explains that 60 Candy Canes have left the supplier. Preview first: it does not edit the warehouse or change its current date. The missed-date count includes already overdue orders.</p>
+        <button id="previewPartnerSample" type="button">Preview despatch</button>
+        <button id="applyPartnerSample" type="button" hidden>Record despatch in SCO</button>
+        <button id="undoPartnerSample" type="button" class="ghost" hidden>Undo despatch</button>
+        <details id="ownDespatch" class="own" hidden>
+          <summary>Paste your own UBL despatch</summary>
+          <p>Edit the sample or paste your own UBL 2.1 DespatchAdvice, up to 12,000 bytes. BasketGuard checks it against this warehouse: buyer CRUNCHCO-DEMO, a known supplier, carrier and places, open PO lines and units left to ship, despatched by Dec 14, 08:00. A document for a shipment SCO already has revises its arrival estimate. Preview writes nothing.</p>
+          <p><button id="loadOwnSample" type="button" class="ghost">Load the sample to edit</button></p>
+          <textarea id="ownXml" rows="12" spellcheck="false" aria-label="Your UBL 2.1 DespatchAdvice"></textarea>
+          <p><button id="previewOwn" type="button">Preview my despatch</button>
+          <button id="applyOwn" type="button" hidden>Record my despatch in SCO</button></p>
+        </details>
+        <p id="partnerSampleResult" role="status"></p>
+        <div id="partnerSampleDetails"></div>
+      </section>
+      <section class="block span7"><h2 class="sec">Supplier on-time delivery</h2><div id="suppliers" class="muted">Loading…</div><p class="src">Source: <a data-src="/kpi/BG_SupplierOnTime?expandDimension=supplier">GET /kpi/BG_SupplierOnTime</a> · SCO KPI over SC_Data.SupplyShipment</p></section>
       <section class="block span5"><h2 class="sec">Next lot to pick</h2>
         <div><select id="item" aria-label="Item"></select><button id="findLot">Find lot</button></div>
         <div id="lot" class="muted" style="margin-top:8px">Pick an item to see which lot to pack first.</div>
       </section>
 
-      <section class="block span12"><h2 class="sec">Move before the damp spell (zone by zone)</h2><div id="zones" class="muted">Loading…</div><div id="zone-accuracy" class="muted" aria-live="polite"></div></section>
-      <section class="block span7"><h2 class="sec">Stock that cannot ship (expired or inside 21 days)</h2><div id="expiring" class="muted">Loading…</div></section>
-      <section class="block span5"><h2 class="sec">Revenue by basket</h2><div id="revenue" class="muted">Loading…</div></section>
+      <section class="block span12"><h2 class="sec">Move before the damp spell (zone by zone)</h2><div id="zones" class="muted">Loading…</div><p class="src">Source: <a data-src="/zones">GET /zones</a> · own logger dataset (data/own), SC_Data.ProductInventory</p><div id="zone-accuracy" class="muted" aria-live="polite"></div></section>
+      <section class="block span7"><h2 class="sec">Stock that cannot ship (expired or inside 21 days)</h2><div id="expiring" class="muted">Loading…</div><p class="src">Source: <a data-src="/monday">GET /monday</a> · SC_Data.ProductInventory, PurchaseOrderLine (unit cost)</p></section>
+      <section class="block span5"><h2 class="sec">Revenue by basket</h2><div id="revenue" class="muted">Loading…</div><p class="src">Source: <a data-src="/revenue">GET /revenue</a> · SCO analytics cube</p></section>
     </div>
   </main>
 </div>
-<script>window.BG_STATIC = {"savedAt": "2026-12-14 20:00 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-18 22:54 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -223,6 +287,7 @@ const SOURCE = {"open-meteo": "live Open-Meteo forecast", "sample-file": "bundle
 const sourceName = s => SOURCE[s] || s;
 // Online demo: scripts/build_static_demo.py sets window.BG_STATIC and saves every GET answer as a file.
 const STATIC = window.BG_STATIC || null;
+let demoBusy = false;
 const staticFile = path => "data/" + path.replace(/^\//, "").replace(/[^A-Za-z0-9]+/g, "_") + ".json";
 async function get(path, opts) {
   if (STATIC) {
@@ -233,6 +298,11 @@ async function get(path, opts) {
   }
   // cache: "no-store": the plan changes as SCO works (issue analysis, decisions), so never show a saved copy
   const r = await fetch(API + path, Object.assign({credentials:"same-origin", cache:"no-store"}, opts || {}));
+  if (r.status === 423) {
+    const notice = await r.json();
+    showDemoWait(notice);
+    throw new Error(notice.error || "The live demo is reserved.");
+  }
   if (!r.ok && r.status !== 404) {
     const why = await r.json().then(b => b.error || b.summary).catch(() => "");
     throw new Error(why || path + ": HTTP " + r.status);
@@ -248,9 +318,16 @@ function tile(label, value, cls, kpiName, badWord) {
   return `<div class="kpi"><div class="l">${esc(label)}</div><div class="v">${value}</div>${word ? tag(cls, word) : ""}<div class="k">SCO Business KPI <span>${esc(kpiName)}</span></div></div>`;
 }
 
+// Two refreshes can overlap (the page load and the one after a decision).
+// Only the newest request of each panel may draw, so an older, slower answer
+// never paints yesterday's numbers over the new ones.
+const loadSeq = {};
+function latestOnly(name) { const n = (loadSeq[name] = (loadSeq[name] || 0) + 1); return () => loadSeq[name] === n; }
 async function loadTiles() {
+  const isLatest = latestOnly("tiles");
   try {
     const [ot, us, lo, lv, hu] = await Promise.all(["BG_SupplierOnTime","BG_UnshippableStock","BG_LateStoreOrders","BG_LateOrderValue","BG_WarehouseHumidity"].map(k => kpi(k)));
+    if (!isLatest()) return;
     const v = a => a[0] ? a[0].value : null;
     const h = v(hu);
     const none = x => x == null || x === "";
@@ -266,8 +343,10 @@ async function loadTiles() {
 }
 
 async function loadMonday() {
+  const isLatest = latestOnly("monday");
   try {
     const d = await get("/monday");
+    if (!isLatest()) return;
     const h = d.headline;
     $("today").textContent = "Sam's shipping sheet · " + fmtLong(d.asOf);
     const s0 = d.shortages[0];
@@ -307,8 +386,10 @@ async function loadMonday() {
 }
 
 async function loadHumidity() {
+  const isLatest = latestOnly("humidity");
   try {
     const d = await get("/humidity");
+    if (!isLatest()) return;
     const hrs = d.hours;
     if (!hrs.length) { $("humidity").innerHTML = "<p>No readings yet. Press “Check weather now”.</p>"; return; }
     const W = 520, H = 190, pad = 36, t0 = Date.parse(hrs[0].time.replace(" ", "T") + "Z"), t1 = Date.parse(hrs[hrs.length - 1].time.replace(" ", "T") + "Z");
@@ -333,9 +414,49 @@ async function loadHumidity() {
   } catch (e) { $("humidity").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
+// Christmas Eve countdown: every open store order whose store asked for delivery by Dec 24.
+async function loadChristmas() {
+  const isLatest = latestOnly("christmas");
+  try {
+    const d = await get("/christmas");
+    if (!isLatest()) return;
+    const n = d.orders, eve = fmtDay(d.christmasEve);
+    $("xmasDays").textContent = d.daysLeft > 0 ? `Christmas Eve countdown · ${d.daysLeft} day${d.daysLeft === 1 ? "" : "s"} left` : "Christmas Eve countdown";
+    if (!n) { $("xmasLede").textContent = "No open store orders ask for delivery by Christmas Eve."; $("xmasWhy").textContent = ""; $("xmasDaysStrip").innerHTML = ""; $("xmasStores").textContent = ""; $("xmasDef").textContent = d.definition || ""; return; }
+    $("xmasLede").textContent = d.byChristmasEve === n
+      ? `All ${num(n)} Christmas orders (${usd(d.value)}) reach their stores by ${eve}.`
+      : `${num(d.byChristmasEve)} of ${num(n)} Christmas orders reach their stores by ${eve}; ${num(n - d.byChristmasEve)} would miss it.`;
+    // Two separate questions, answered apart so they don't read as a contradiction:
+    // does the order make Christmas Eve, and does it land on the exact day the store asked for?
+    const L = d.lateAgainstAsked || {}, parts = (d.lateParts || []).map(p => p.part).join(", ");
+    const late = (L.dateGone || 0) + (L.parts || 0) + (L.queue || 0);
+    const why = [];
+    if (L.dateGone) why.push(`${num(L.dateGone)} asked for a day that has passed or that a truck can no longer reach`);
+    if (L.parts) why.push(`${num(L.parts)} ${L.parts === 1 ? "waits" : "wait"} for ${esc(parts) || "parts"}`);
+    if (L.queue) why.push(`${num(L.queue)} ${L.queue === 1 ? "waits its" : "wait their"} turn for stock`);
+    let whyText = `${num(d.onAskedDate)} land on the exact day the store asked for.`;
+    if (late) whyText += ` ${num(late)} land later than that day${d.byChristmasEve === n ? ", but still before Christmas Eve" : ""}: ${why.join("; ")}.`;
+    if (d.noStock) whyText += ` ${num(d.noStock)} ${d.noStock === 1 ? "has" : "have"} no stock coming.`;
+    $("xmasWhy").innerHTML = whyText;
+    const days = d.days || [], top = Math.max(1, ...days.map(x => Math.max(x.arrive, x.wanted)));
+    if ($("xmasDaysStrip").style) $("xmasDaysStrip").style.gridTemplateColumns = `repeat(${Math.max(1, days.length)},minmax(0,1fr))`;
+    $("xmasDaysStrip").innerHTML = days.map(x => `<div class="d${x.date === d.christmasEve ? " eve" : ""}" title="${esc(fmtDay(x.date))}: stores asked for ${x.wanted}, ${x.arrive} land">
+      <div class="col"><span class="want" style="height:${(x.wanted / top * 100).toFixed(1)}%"></span><span class="land" style="height:${(x.arrive / top * 100).toFixed(1)}%"></span></div>
+      <span>${esc(fmtDay(x.date).replace(/^\w+, /, ""))}</span><span class="muted">asked ${x.wanted}<br>land ${x.arrive}</span></div>`).join("");
+    const stores = (d.stores || []).filter(s => s.late).slice(0, 3);
+    $("xmasStores").innerHTML = stores.length ? "Stores to call first, because their orders land after the day they asked for: " + stores.map(s => `<b>${esc(s.store)}</b> (${s.late} of ${s.orders})`).join(", ") + "." : "Every Christmas order lands on the day its store asked for.";
+    $("xmasDef").textContent = d.definition || "";
+  } catch (e) { $("xmasLede").textContent = "Couldn't load the countdown: " + e.message; }
+}
+// "Where does this number come from": every section links to the exact API answer it was drawn from.
+function wireSources() {
+  document.querySelectorAll("a[data-src]").forEach(a => { a.href = STATIC ? staticFile(a.dataset.src) : API + a.dataset.src; a.target = "_blank"; a.rel = "noopener"; });
+}
 async function loadRevenue() {
+  const isLatest = latestOnly("revenue");
   try {
     const d = await get("/revenue");
+    if (!isLatest()) return;
     const max = Math.max(...d.products.map(p => p.shippedRevenue + p.openRevenue));
     $("revenue").innerHTML = `<table><tr><th>Basket</th><th style="width:30%"><span class="key" style="background:var(--pine)"></span>shipped <span class="key" style="background:var(--pine-soft);margin-left:6px"></span>open</th><th class="n">Shipped</th><th class="n">Open</th></tr>` +
       d.products.map(p => `<tr><td>${esc(p.name)}</td><td><div class="bar" style="display:flex"><span style="width:${p.shippedRevenue / max * 100}%;background:var(--pine)"></span><span style="width:${p.openRevenue / max * 100}%;background:var(--pine-soft)"></span></div></td><td class="n">${usd(p.shippedRevenue)}</td><td class="n">${usd(p.openRevenue)}</td></tr>`).join("") + "</table>";
@@ -351,7 +472,7 @@ async function findLot() {
   const id = $("item").value;
   if (!id) return;
   try {
-    const d = await get("/lots/next/" + encodeURIComponent(id));
+    const d = await get("/lots/next/" + encodeURIComponent(id) + (!STATIC && $("asof").value ? "?asOf=" + encodeURIComponent($("asof").value) : ""));
     let h = d.found
       ? `<div class="lotpick">Pick lot <b>${esc(d.nextLot.lot.slice(0, 8))}…</b>: ${num(d.nextLot.quantity)} ${esc(d.nextLot.uom)}, expires ${fmtDay(d.nextLot.expirationDate)} (${Math.floor(d.nextLot.daysToExpiry)} days left)</div>`
       : `<div class="lotpick err">${esc(d.message)}</div>`;
@@ -397,40 +518,96 @@ async function loadZoneAccuracy() {
 }
 
 async function loadZones() {
+  const isLatest = latestOnly("zones");
   try {
     const d = await get("/zones");
+    if (!isLatest()) return;
     const f = d.forecast;
     if (f.peakOutdoorRH == null) { $("zones").innerHTML = `<p>${esc(d.headline)}</p>`; return; }
     const zc = v => v >= 75 ? "var(--brick)" : v >= 65 ? "var(--ink)" : "var(--pine)";
-    let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Outside peak ${f.peakOutdoorRH}% (${esc(sourceName(f.source))}). Each zone's line is learned from two weeks of its own logger readings.</span></p>`;
+    let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Outside peak ${f.peakOutdoorRH}% (${esc(sourceName(f.source))}). Each zone's line is learned from two weeks of logger readings.</span><br>${tag("warn", "Sample data")} <span class="muted">The zone loggers are synthetic, made for this demo; the outside forecast is real.</span></p>`;
     h += `<table><tr><th>Zone</th><th style="width:30%">Expected peak inside</th><th class="n">Reacts to outside air</th><th class="n">Training fit (R²)</th><th class="n">Stock above its limit</th></tr>` +
       d.zones.map(z => `<tr><td><b>${esc(z.zoneId)}</b><br><span class="muted">${esc(z.name)}</span></td><td><div class="bar"><span style="width:${z.predictedPeakRH}%;background:${zc(z.predictedPeakRH)}"></span></div><span class="muted">${z.predictedPeakRH}%</span></td><td class="n">${Math.round(z.gain * 100)}%</td><td class="n">${z.r2}</td><td class="n">${z.unitsAtRisk ? `${num(z.unitsAtRisk)} units, ${z.productsAtRisk} items` : "none"}</td></tr>`).join("") + "</table>";
     if (d.moves.length) h += `<table style="margin-top:28px"><tr><th>Move</th><th class="n">Units</th><th class="n">Value</th><th>From</th><th>To</th><th>Why</th></tr>` +
       d.moves.map(m => `<tr><td>${esc(m.name)}</td><td class="n">${num(m.unitsToMove)}</td><td class="n">${usd(m.value)}</td><td>${esc(m.fromZoneName || m.fromZone)} <span class="muted">${m.fromPeakRH}%</span></td><td>${esc(m.toZoneName || m.toZone)} <span class="muted">${m.toPeakRH}%</span></td><td class="muted">${esc(m.whatGoesWrong)} above ${m.limitRH}%${m.confidenceNote ? `<br>${tag("warn", m.confidence === "low" ? "Low confidence" : "Not checked")} ${esc(m.confidenceNote)}` : ""}</td></tr>`).join("") + "</table>";
     if (d.unmoved.length) h += `<p class="err">No dry zone has room for ${num(d.unmoved.reduce((a, u) => a + u.unitsLeft, 0))} more units: close the bay doors and run the dehumidifiers.</p>`;
-    h += `<p class="muted">Own dataset: warehouse zones and logger readings (data/own). API: GET ${esc(API)}/zones?outdoorPeak=95</p>`;
+    h += `<p class="muted">Sample dataset (synthetic): warehouse zones and logger readings in data/own. API: GET ${esc(API)}/zones?outdoorPeak=95</p>`;
     $("zones").innerHTML = h;
   } catch (e) { $("zones").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   finally { await loadZoneAccuracy(); }
 }
 
 let LEDE = "", pollTimer = null;
-const KINDS = {zone: ["bad", "Damp air"], shortage: ["bad", "Short part"], expiry: ["warn", "Spoiling stock"]};
+const KINDS = {zone: ["bad", "Damp air (sample sensor data)"], shortage: ["bad", "Short part"], expiry: ["warn", "Spoiling stock"]};
 const hours = h => h == null || h === "" ? "" : h < 1 ? "under 1 h" : Math.round(h) + " h";
 function workflowNote(w) {
   if (!w || !w.message) return "";
   return `<p class="muted">${esc(w.message)}</p>`;
 }
+// Only use rows recorded by the decision, not promise dates or projections.
+function plannedDispatchProof(changes, undone) {
+  const dispatches = new Map(), lines = new Map();
+  for (const row of changes) {
+    const records = row.table === "SC_Data.SalesShipment" ? dispatches
+      : row.table === "SC_Data.SalesShipmentLine" ? lines : null;
+    if (!records || row.old !== null || !row.id) continue;
+    if (!records.has(row.id)) records.set(row.id, new Map());
+    records.get(row.id).set(row.field, row.new);
+  }
+  const planned = new Set([...dispatches.values()]
+    .filter(row => row.get("status") === "Planned" && row.get("uid"))
+    .map(row => row.get("uid")));
+  if (!planned.size) return "";
+  const orders = new Map();
+  for (const line of lines.values()) {
+    const order = line.get("salesOrderId"), shipment = line.get("salesShipmentId");
+    if (!order || !planned.has(shipment)) continue;
+    if (!orders.has(order)) orders.set(order, new Set());
+    orders.get(order).add(shipment);
+  }
+  if (!orders.size) return "";
+  const orderLabel = orders.size === 1 ? "1 store order" : orders.size + " store orders";
+  return `<details><summary>${undone ? "Undone: " : ""}Planned dispatch recorded for ${orderLabel}</summary>
+    <p>${undone ? "These links were removed by Undo." : "These are native SCO shipment records marked Planned at decision time, not completed shipments."}</p>
+    <ul>${[...orders].map(([order, shipments]) =>
+      `<li>Store order <b>${esc(order)}</b> · SCO shipment ${[...shipments].map(esc).join(", ")}</li>`).join("")}</ul></details>`;
+}
 function decisionRecord(x) {
   const title = x.path === "workflow" ? "Completed in SCO by " : x.path === "fallback" ? "Direct SCO fallback by " : "Decided by ";
   const when = x.decidedAt ? x.decidedAt.slice(11, 16) + " UTC" : "";
   const changes = Array.isArray(x.changes) ? x.changes : [];
-  const detail = changes.length ? '<details><summary>Changed fields (' + changes.length + ')</summary><ul>' +
-    changes.map(v => `<li>${esc(v.table)} · ${esc(v.id)} · ${esc(v.field)}: ${esc(v.old ?? "empty")} → ${esc(v.new ?? "empty")}</li>`).join("") + '</ul></details>' : "";
+  const groups = new Map();
+  const scoRecords = new Set();
+  const type = table => ({
+    "SC_Data.ProductInventory": "Inventory", "BasketGuard_Data.ZoneSlot": "Inventory", "BasketGuard_Data.Zone": "Inventory",
+    "SC_Data.SupplyShipment": "Inbound", "SC_Data.SupplyShipmentLine": "Inbound",
+    "SC_Data.PurchaseOrder": "Purchase order", "SC_Data.PurchaseOrderLine": "Purchase order",
+    "SC_Data.SalesOrder": "Store order", "SC_Data.SalesShipment": "Outbound shipment",
+    "SC_Data.SalesShipmentLine": "Outbound shipment", "BasketGuard.Document": "Document"
+  }[table] || "Other");
+  for (const v of changes) {
+    const group = type(v.table), key = JSON.stringify([v.table, v.id]);
+    if (!groups.has(group)) groups.set(group, {records: new Set(), fields: []});
+    groups.get(group).records.add(key);
+    groups.get(group).fields.push(v);
+    if (v.table.startsWith("SC_Data.")) scoRecords.add(key);
+  }
+  const detail = changes.length ? `<details><summary>Changed fields (${changes.length})</summary>
+    <p>This choice changed ${scoRecords.size} SCO record(s).${x.undoneAt ? " These are the original changes, now undone." : ""}</p>` +
+    [...groups].map(([name, g]) => `<p><b>${esc(name)} (${g.records.size})</b></p><ul>` +
+      g.fields.map(v => `<li>${esc(v.table)} · ${esc(v.id)} · ${esc(v.field)}: ${esc(v.old ?? "empty")} → ${esc(v.new ?? "empty")}</li>`).join("") + "</ul>").join("") + "</details>" : "";
+  const docs = Array.isArray(x.documents) ? x.documents : [];
+  const docLinks = docs.length ? `<p>Documents: ${docs.map(d => {
+    const label = esc(d.id) + " (" + esc(d.status) + ")";
+    const path = API + "/decisions/" + encodeURIComponent(x.issue) + "/documents/" + encodeURIComponent(d.id);
+    if (STATIC || x.undoneAt) return label;
+    const xml = d.hasUBL ? ` · <a href="${esc(path)}?format=ubl" aria-label="Download UBL XML draft for ${esc(d.id)}" download>UBL XML draft</a>` : "";
+    return `<a href="${esc(path)}" download>${label}</a>${xml}`;
+  }).join(", ")}</p>` : "";
   const undo = x.undoneAt ? `<p class="muted">Undone by ${esc(x.undoneBy ?? "")} at ${esc(x.undoneAt)} UTC. New SCO issue: ${esc(x.reopenedIssue ?? "")}.</p>` :
     (!STATIC && x.canUndo ? `<button type="button" class="undoBtn" data-uid="${esc(x.issue)}">Undo</button>` : "");
   return `<li>${tag("good", (KINDS[x.kind] || ["", x.kind])[1])} <b>${esc(x.optionName)}</b>: ${esc(x.summary || "")}
-    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.</span>${detail}${undo}</li>`;
+    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.</span>${plannedDispatchProof(changes, !!x.undoneAt)}${detail}${docLinks}${undo}</li>`;
 }
 async function undoDecision(b) {
   const msg = $("undoStatus");
@@ -446,23 +623,54 @@ async function undoDecision(b) {
     msg.textContent = "Decision reversed. New SCO issue: " + r.reopenedIssue;
   } catch (e) { msg.className = "err"; msg.textContent = e.message; b.disabled = false; }
 }
+// SCO refreshes all cards while it analyses an issue. Keep the judge's draft
+// for any card still present, without carrying it to a different issue.
+function decisionDrafts(container) {
+  const drafts = new Map();
+  for (const card of container.querySelectorAll(".case[data-issue]")) {
+    const reason = card.querySelector(".decide input");
+    if (!reason) continue;
+    const focused = document.activeElement === reason;
+    drafts.set(card.dataset.issue, {
+      why: reason.value, option: card.querySelector(".opt input:checked")?.value,
+      selection: focused ? [reason.selectionStart, reason.selectionEnd, reason.selectionDirection] : null
+    });
+  }
+  return drafts;
+}
+function restoreDecisionDrafts(container, drafts) {
+  for (const card of container.querySelectorAll(".case[data-issue]")) {
+    const draft = drafts.get(card.dataset.issue), reason = card.querySelector(".decide input");
+    if (!draft || !reason) continue;
+    reason.value = draft.why;
+    const radio = Array.from(card.querySelectorAll(".opt input")).find(input => input.value === draft.option);
+    if (radio) radio.checked = true;
+    if (draft.selection) {
+      reason.focus({preventScroll: true});
+      reason.setSelectionRange(...draft.selection);
+    }
+  }
+}
 const submittedDecisions = new Set();
 async function loadDecisions() {
   try {
     const d = await get("/decisions");
     LEDE = d.headline;
     $("lede").textContent = d.headline;
-    $("stake").innerHTML = d.open.length ? `<span><b>${usd(d.costOfDoingNothing)}</b>cost of doing nothing</span><span><b class="good">${usd(d.recommendedSaves)}</b>saved by the recommended options</span>` : "";
-    $("cases").innerHTML = d.open.length ? d.open.map(c => {
+    // No summed "savings" figure up here: each option shows its own dollars and the assumption behind them.
+    $("stake").innerHTML = d.open.length ? `<span style="text-transform:none;letter-spacing:0;font:13px var(--sans)">Dollar figures are estimates from the contest data, not measured savings. Each option says what it assumes.</span>` : "";
+    const cases = $("cases"), drafts = decisionDrafts(cases);
+    cases.innerHTML = d.open.length ? d.open.map(c => {
       const k = KINDS[c.kind] || ["plain", c.kind], a = c.analysis;
       const head = `${tag(k[0], k[1])} ${tag("plain", "SCO issue " + c.uid)}<h3>${esc(c.title)}</h3>`;
       if (a.status !== "ready") return `<div class="case">${head}${workflowNote(c.workflow)}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
       const opts = a.options.map(o => `<label class="opt${o.recommended ? " rec" : ""}"><input type="radio" name="opt-${esc(c.uid)}" value="${esc(o.number)}"${o.recommended ? " checked" : ""}>` +
         `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="Dollars still at risk after this option">${usd(o.costImpact)} left</span><span class="t" title="Work time">${hours(o.timeImpact)}</span><span class="ds">${esc(o.description)}</span></label>`).join("");
-      return `<div class="case">${head}${workflowNote(c.workflow)}<p class="why">${esc(a.rootCause)}</p><div class="opts">${opts}</div>
+      return `<div class="case" data-issue="${esc(c.uid)}">${head}${workflowNote(c.workflow)}<p class="why">${esc(a.rootCause)}</p><div class="opts">${opts}</div>
         <div class="decide"><input type="text" maxlength="400" placeholder="Why this option (saved on the SCO issue)" id="why-${esc(c.uid)}" aria-label="Why">
         <button data-uid="${esc(c.uid)}" class="decideBtn"${["pending", "error"].includes(c.workflow?.status) ? " disabled" : ""}>Decide and close the issue</button></div><p class="muted" id="msg-${esc(c.uid)}"></p></div>`;
     }).join("") : `<p class="lead">${esc(d.headline)}</p>`;
+    restoreDecisionDrafts(cases, drafts);
     document.querySelectorAll(".decideBtn").forEach(b => b.onclick = () => decide(b));
     if (STATIC) document.querySelectorAll(".decideBtn, .decide input, .opt input").forEach(x => x.disabled = true);
     $("done").hidden = !d.done.length;
@@ -473,7 +681,7 @@ async function loadDecisions() {
       if (submittedDecisions.delete(rec.issue)) refresh = true;
     }
     if (refresh && !STATIC) {
-      await Promise.all([loadTiles(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState()]);
+      await Promise.all([loadChristmas(), loadTiles(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState()]);
       findLot();
     }
     clearTimeout(pollTimer);
@@ -510,25 +718,97 @@ function ageLabel(seconds) {
   const h = Math.floor(min / 60);
   return h + (h === 1 ? " hour ago" : " hours ago");
 }
+function showDemoWait(d) {
+  demoBusy = true;
+  $("judgePath").hidden = true;
+  $("sharedDemo").hidden = false;
+  $("demoWaitLinks").hidden = false;
+  $("freshDemo").hidden = true;
+  $("warehouse").style.display = "none";
+  $("checks").hidden = true;
+  ["asof", "applyAsof", "pollWeather", "resetDemo", "selftest"].forEach(id => $(id).disabled = true);
+  const when = Number(d.expiresUnix || 0);
+  const clock = when ? new Date(when * 1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}) : "";
+  $("asofText").textContent = "Live demo is temporarily read-only.";
+  const free = typeof d.freeUrl === "string" && /^\/api\/basketguard(-\d+)?\/$/.test(d.freeUrl) ? d.freeUrl : "";
+  $("freeWarehouse").hidden = $("freeSep").hidden = !free;
+  if (free) $("freeWarehouse").href = free;
+  $("sharedDemoText").textContent = free
+    ? "Someone else is using this copy of the warehouse. Another copy is free for you."
+    : Number(d.secondsRemaining) > 0 && clock
+    ? "Someone is trying the demo right now. It frees up at " + clock + ". Meanwhile, see the read-only snapshot."
+    : "The shared demo is resetting. Try reloading in a moment, or see the read-only snapshot.";
+}
 async function loadDemoState() {
-  if (STATIC) return;
+  if (STATIC || demoBusy) return;
   const box = $("sharedDemo"), fresh = $("freshDemo");
   try {
     const d = await get("/demo/state");
+    if (d.blocked) { showDemoWait(d); return; }
     box.hidden = d.shared !== true;
     fresh.hidden = !d.shared || !d.used;
     if (box.hidden) return;
     const minutes = Math.max(1, Math.ceil(d.idleSeconds / 60));
-    let msg = "Shared demo: it resets itself after " + minutes + " minutes without changes, on the next page load.";
+    const copy = d.warehouse && d.warehouse.of > 1 ? " (copy " + d.warehouse.number + " of " + d.warehouse.of + ")" : "";
+    let msg = d.heldByYou
+      ? "This warehouse" + copy + " is yours for another " + Math.max(1, Math.ceil(d.secondsRemaining / 60)) + " min. It resets for the next visitor."
+      : d.warehouse && d.warehouse.of > 1
+      ? "Live demo: " + d.warehouse.of + " separate SCO warehouses. Your first change makes this one" + copy + " yours for " + minutes + " minutes; other visitors get another copy."
+      : "Shared demo: your first change reserves the warehouse for " + minutes + " minutes.";
     if (d.used && d.lastChange) {
       msg += " Last change: " + ageLabel(d.lastChange.secondsAgo) + " by " + d.lastChange.by + ". This warehouse has already been used.";
     } else {
       msg += " Last change: none since the last reset.";
     }
     $("sharedDemoText").textContent = msg;
-  } catch (_) { box.hidden = true; fresh.hidden = true; }
+  } catch (_) { if (!demoBusy) { box.hidden = true; fresh.hidden = true; } }
 }
-async function loadAll() { await Promise.all([loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState()]); }
+// A separate replay; the ordinary December 14 tour does not change unless you click it.
+async function loadInbound() {
+  if (STATIC || demoBusy) return;
+  try {
+    const d = await get("/demo/inbound-notice");
+    $("inboundDemo").hidden = false;
+    $("applyInbound").hidden = d.active === true;
+    $("undoInbound").hidden = d.active !== true;
+    $("inboundResult").textContent = d.active
+      ? d.ordersReadyLater + " orders ready to pack later; " + d.newMissedShipDates + " newly miss their ship date. SCO estimated arrival for " + d.sampleQuantity + " × " + d.productName + " from " + d.supplierName + ": " + d.oldEta + " → " + d.newEta + "."
+      : "These are modeled packing dates, not completed shipments.";
+    $("inboundDetails").innerHTML = !d.active || !d.examples.length ? "" :
+      "<details><summary>See example store orders</summary><ul>" + d.examples.map(o =>
+        "<li>" + esc(o.store) + " · " + esc(o.order) + ": " + esc(o.readyBefore || "not covered") + " → " + esc(o.readyAfter || "not covered") +
+        " (ship by " + esc(o.shipBy) + ")</li>").join("") + "</ul></details>";
+  } catch (_) { $("inboundDemo").hidden = true; }
+}
+let sampleProof = "", ownProof = "", ownSent = "";
+function showPartnerSample(d) {
+  const proof = d.confirmation || "";
+  sampleProof = d.own ? "" : proof;
+  ownProof = d.own ? proof : "";
+  $("previewPartnerSample").hidden = !!d.active;
+  $("applyPartnerSample").hidden = !sampleProof || !!d.active;
+  $("previewOwn").disabled = !!d.active;
+  $("applyOwn").hidden = !ownProof || !!d.active;
+  $("undoPartnerSample").hidden = !d.active;
+  $("partnerSampleResult").textContent = !d.active && !proof ? "No sample despatch recorded." :
+    (d.own ? "Your document " + d.document + (d.mode === "update" ? " (revised arrival estimate)" : "") + ". " : "")
+    + (d.active ? "Recorded in SCO. " : "Preview only. ") + d.changed + " store orders change their modeled ready date. "
+    + "On the Dec 14 replay, store orders projected to miss their ship date (late ones included): " + d.missedBefore + " → " + d.missedAfter + ". "
+    + "The \"Store orders past ship date\" tile above counts only orders already late today, so it does not change.";
+  $("partnerSampleDetails").innerHTML = !d.active && !proof ? "" :
+    "<p>Native shipment " + esc(d.shipment) + " · " + esc(d.quantity) + " units · ETA " + esc(d.estimatedArrival) + " · PO " + esc(d.purchaseOrder) + (d.own ? " · your document" : " · sample only") + "</p>"
+    + "<details><summary>See changed store orders</summary><ul>" + d.orders.map(o => "<li>"
+      + esc(o.store) + " · " + esc(o.order) + ": " + esc(o.before || "not covered") + " → " + esc(o.after || "not covered")
+      + " (ship by " + esc(o.due) + ")</li>").join("") + "</ul></details>";
+}
+async function loadPartnerSample() {
+  if (STATIC || demoBusy) return;
+  $("judgePath").hidden = false;
+  $("ownDespatch").hidden = false;
+  try { showPartnerSample(await get("/demo/partner-sample")); }
+  catch (_) { $("previewPartnerSample").hidden = true; $("ownDespatch").hidden = true; }
+}
+async function loadAll() { wireSources(); await Promise.all([loadChristmas(), loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
 $("findLot").onclick = findLot;
 $("wiTry").onclick = whatIf;
 $("wiPart").onchange = () => { const o = document.querySelector("#wiPart option:checked"); if (o) $("wiUnits").value = o.dataset.units; };
@@ -537,7 +817,7 @@ async function run(buttonId, action, showError) {
   const b = $(buttonId);
   b.disabled = true;
   try { await action(); } catch (e) { showError(e.message); }
-  b.disabled = false;
+  if (!demoBusy) b.disabled = false;
 }
 $("applyAsof").onclick = () => run("applyAsof", async () => {
   if (!$("asof").value) throw new Error("Pick a date first.");
@@ -545,6 +825,46 @@ $("applyAsof").onclick = () => run("applyAsof", async () => {
   await get("/asof", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({asOf: $("asof").value})});
   await loadAll(); findLot();
 }, why => $("asofText").textContent = "Date not changed: " + why);
+$("applyInbound").onclick = () => run("applyInbound", async () => {
+  if (!window.confirm("Set the plan date to Dec 15 and replay the sample notice? Reset demo returns to Dec 14.")) return;
+  await get("/asof", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({asOf: "2026-12-15"})});
+  await get("/demo/inbound-notice", {method: "POST"});
+  await loadAll();
+}, why => $("inboundResult").textContent = why);
+$("undoInbound").onclick = () => run("undoInbound", async () => {
+  await get("/demo/inbound-notice/undo", {method: "POST"});
+  await loadAll();
+  $("inboundResult").textContent = "Previous native SCO estimated arrival restored. The plan date is still Dec 15.";
+}, why => $("inboundResult").textContent = why);
+$("previewPartnerSample").onclick = () => run("previewPartnerSample", async () => {
+  showPartnerSample(await get("/demo/partner-sample/preview"));
+}, why => $("partnerSampleResult").textContent = why);
+$("applyPartnerSample").onclick = () => run("applyPartnerSample", async () => {
+  if (!sampleProof) throw new Error("Run a fresh preview first.");
+  await get("/demo/partner-sample/apply/" + encodeURIComponent(sampleProof), {method: "POST"});
+  await loadAll();
+}, why => { sampleProof = ""; $("applyPartnerSample").hidden = true; $("partnerSampleResult").textContent = why; });
+$("loadOwnSample").onclick = () => run("loadOwnSample", async () => {
+  $("ownXml").value = (await get("/demo/partner-despatch/sample")).xml;
+}, why => $("partnerSampleResult").textContent = why);
+const sendOwn = (path, xml) => get(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({xml})});
+$("previewOwn").onclick = () => run("previewOwn", async () => {
+  ownProof = ""; $("applyOwn").hidden = true;
+  const xml = $("ownXml").value.trim();
+  if (!xml) throw new Error("Paste a UBL 2.1 DespatchAdvice first, or load the sample to edit.");
+  showPartnerSample(await sendOwn("/demo/partner-despatch/preview", xml));
+  ownSent = xml;
+}, why => { $("partnerSampleResult").textContent = why; $("partnerSampleDetails").innerHTML = ""; });
+$("applyOwn").onclick = () => run("applyOwn", async () => {
+  if (!ownProof || $("ownXml").value.trim() !== ownSent) throw new Error("The document changed since the preview. Preview it again.");
+  await sendOwn("/demo/partner-despatch/apply/" + encodeURIComponent(ownProof), ownSent);
+  await loadAll();
+}, why => { ownProof = ""; $("applyOwn").hidden = true; $("partnerSampleResult").textContent = why; });
+$("undoPartnerSample").onclick = () => run("undoPartnerSample", async () => {
+  await get("/demo/partner-sample/undo", {method: "POST"});
+  await loadAll();
+  $("partnerSampleResult").textContent = "Native SCO shipment records restored to their prior state.";
+}, why => $("partnerSampleResult").textContent = why);
 $("pollWeather").onclick = () => run("pollWeather", async () => {
   $("humidity").textContent = "Checking the forecast…";
   await get("/humidity/poll", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
@@ -559,7 +879,6 @@ const resetWarehouse = id => run(id, async () => {
 }, why => $("asofText").textContent = "Reset failed: " + why);
 $("resetDemo").onclick = () => resetWarehouse("resetDemo");
 $("freshDemo").onclick = () => resetWarehouse("freshDemo");
-if (location.hash === "#check") $("selftest").click();
 (async () => {
   if (STATIC) {
     ["asof", "applyAsof", "pollWeather", "resetDemo", "freshDemo"].forEach(id => $(id).disabled = true);
@@ -572,10 +891,13 @@ if (location.hash === "#check") $("selftest").click();
   try {
     if (!STATIC) $("docsLink").href = API + "/docs";
     else $("docsLink").href = "https://github.com/MuhammadIbrahimli/basketguard#api";
+    await loadDemoState();
+    if (demoBusy) return;
     const a = await get("/asof"); $("asof").value = a.asOf.slice(0, 10);
+    if (location.hash === "#check") $("selftest").click();
     await Promise.all([loadItems().then(findLot).catch(e => $("lot").innerHTML = `<p class="err">${esc(e.message)}</p>`), loadAll()]);
   } catch (e) {
-    $("asofText").textContent = "BasketGuard is not answering (" + e.message + "). Check that the containers are running, then reload.";
+    if (!demoBusy) $("asofText").textContent = "BasketGuard is not answering (" + e.message + "). Check that the containers are running, then reload.";
   }
 })();
 </script>

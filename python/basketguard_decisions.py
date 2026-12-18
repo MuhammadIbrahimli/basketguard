@@ -74,11 +74,12 @@ def zone_case(plan):
     return {"kind": "zone", "category": "Humidity", "objectType": "Location", "objectId": plan["location"],
             "title": "Damp air at %.0f%% outside: %s of stock above its limit" % (peak, usd(total)),
             "atStake": money(total),
-            "root": "Outside humidity peaks at %.0f%% (%s). Each zone follows outside air by its own learned line, so %s go above the limit for the items stored there."
+            "root": "Outside humidity peaks at %.0f%% (%s). Each zone follows outside air by a line learned from our sample logger data (synthetic, made for this demo), so %s go above the limit for the items stored there."
                     % (peak, {"open-meteo": "Open-Meteo forecast", "sample-file": "bundled sample forecast"}.get(plan["forecast"].get("source"), "forecast"), _names(moves + plan["unmoved"], "fromZoneName")),
             "impact": "%s across %s would go %s." % (usd(total), count(len(moves) + len(plan["unmoved"]), "stock slot"),
                                                      "soft, sticky or bloomed") + held_out,
             "recommendation": "Move %s to %s before the peak." % (count(units(moves), "unit"), _names(moves, "toZoneName")),
+            "lead": "Move %s to %s before the damp peak (zone readings are sample data)." % (count(units(moves), "unit"), _names(moves, "toZoneName")),
             "fingerprint": fingerprint(["zone", peak, [(m["productId"], m["fromZone"], m["toZone"], m["unitsToMove"]) for m in moves]]),
             "options": opts}
 
@@ -122,7 +123,16 @@ def shortage_case(brief, costs, lead_days):
                        % (count(s["ordersAtRisk"], "store order"), usd(value), ", ".join(s["baskets"]),
                           ", likely %s" % spoken(inbound["likely"], now) if inbound else "; nothing is on the way"),
                        value, None if not inbound else max(0, (dt(inbound["likely"]) - now).days) * 24, {"type": "wait"}))
+    rec = next((o for o in opts if o["recommended"]), opts[0])
+    wait = "%s wait for %s more %s." % (count(s["ordersAtRisk"], "store order"), format(int(short), ","), s["name"])
+    if rec["action"].get("type") == "expedite":
+        do = "Move %s's delivery to %s: it costs nothing extra." % (rec["action"]["supplier"], spoken(rec["action"]["arrives"], now))
+    elif rec["action"].get("type") == "buy":
+        do = "Buy them from %s for %s." % (rec["action"]["supplier"], usd(rec["costImpact"]))
+    else:
+        do = rec["name"] + "."
     return {"kind": "shortage", "category": "BG-Shortage", "objectType": "Product", "objectId": s["part"],
+            "lead": wait + " " + do,
             "title": "%s short: %s of store orders waiting" % (s["name"], usd(value)), "atStake": money(value),
             "root": "%s is %s short for %s (%s); the first was due %s."
                     % (s["name"], count(short, "unit"), count(s["ordersAtRisk"], "store order"), ", ".join(s["baskets"]), spoken(s["firstShipBy"], now)),
@@ -176,6 +186,7 @@ def expiry_case(lots, costs, window_days):
                     % (count(len(dead), "lot"), count(len(soon), "lot"), window_days),
             "impact": "%s is already lost to expiry; %s more expires unsold unless the lots go to local outlets now." % (usd(dv), usd(sv)),
             "recommendation": opts[0]["name"],
+            "lead": "%s cannot go to stores: %s." % (count(len(dead) + len(soon), "lot"), opts[0]["name"][0].lower() + opts[0]["name"][1:]),
             "fingerprint": fingerprint(["expiry", sorted(x["uid"] for x in dead), sorted(x["uid"] for x in soon)]),
             "options": opts}
 

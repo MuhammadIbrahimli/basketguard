@@ -222,7 +222,7 @@ ClassMethod KindOf(category As %String) As %String
 /// was decided today. Opens issues and asks SCO for a fresh analysis where needed.
 ClassMethod State() As %DynamicObject
 {
-    set cases = ..Cases(), open = [], pending = 0, seen = "", nothing = 0, protect = 0, lead = ""
+    set cases = ..Cases(), open = [], pending = 0, seen = "", nothing = 0, protect = 0, lead = "", leadRank = 9
     lock +^BasketGuard("decisions"):10
     else  quit {"asOf": (cases.asOf), "open": [], "pending": 1, "done": [], "headline": "SCO is saving a decision. Refresh in a moment."}
     try {
@@ -249,7 +249,9 @@ ClassMethod State() As %DynamicObject
             set oi = c.options.%GetIterator()
             while oi.%GetNext(, .o) { set:o.recommended best = o }
             set nothing = nothing + last.costImpact, protect = protect + (last.costImpact - best.costImpact)
-            set:c.kind="zone" lead = $extract(c.recommendation, 1, *-1)_": it protects "_..Usd(last.costImpact - best.costImpact)_" of stock."
+            // The first line is one decision: the short part (real store orders) first, then damp air, then spoiling stock.
+            set rank = $case(c.kind, "shortage": 1, "zone": 2, : 3)
+            if (c.lead '= "") && ((lead = "") || (rank < leadRank)) set lead = c.lead, leadRank = rank
             set row = {"uid": (issue.uid), "kind": (c.kind), "title": (c.title), "atStake": (c.atStake), "severity": (issue.severity),
                        "urgency": (issue.urgency), "opened": (issue.recordCreatedTime), "analysis": (..AnalysisJSON(a, c)), "workflow": (##class(BasketGuard.Workflow).Status(issue,a))}
             if (row.analysis.status '= "ready") || (row.workflow.status = "pending") set pending = pending + 1
@@ -271,8 +273,11 @@ ClassMethod State() As %DynamicObject
     do ..ReconcileWorkflowNotes()
     set n = open.%Size()
     set headline = $select(n = 0: "Nothing waits for a decision right now.",
-        1: lead_$select(lead '= "": " ", 1: "")_"Doing nothing on "_$select(n = 1: "this problem", 1: "these "_n_" problems")_" would cost "_..Usd(nothing)_"; the recommended options save "_..Usd(protect)_".")
+        lead = "": n_" problem"_$select(n = 1: "", 1: "s")_" wait for a decision below.",
+        n = 1: lead,
+        1: lead_" "_(n - 1)_" more problem"_$select(n = 2: "", 1: "s")_" below.")
     quit {"asOf": (cases.asOf), "currency": "USD", "headline": (headline), "costOfDoingNothing": (nothing), "recommendedSaves": (protect),
+          "estimateNote": "Estimates, not measured savings. recommendedSaves assumes local outlets pay back about 50% of cost for lots inside the ship window, and the damp-air plan uses sample (synthetic) zone logger data.",
           "open": (open), "pending": (pending), "done": (..Done()),
           "how": "Each problem is an SCO Issue. The planner chooses one native scenario. The card shows whether SCO Workflow or the direct closing API handled the choice."}
 }
