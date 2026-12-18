@@ -164,7 +164,7 @@
       <button class="ghost" id="resetDemo" title="Put the demo back as installed: stock, zones, date">Reset demo</button>
       <div id="sharedDemo" class="muted" hidden>
         <p id="sharedDemoText" role="status"></p>
-        <p id="demoWaitLinks" hidden><a href="https://muhammadibrahimli.github.io/basketguard/">See the read-only snapshot</a> · <a href="">Reload live demo</a></p>
+        <p id="demoWaitLinks" hidden><a id="freeWarehouse" href="" hidden>Open a free copy of the warehouse</a><span id="freeSep" hidden> · </span><a href="https://muhammadibrahimli.github.io/basketguard/">See the read-only snapshot</a> · <a href="">Reload live demo</a></p>
         <button type="button" class="ghost" id="freshDemo" hidden>Start fresh</button>
       </div>
     </div>
@@ -545,7 +545,12 @@ function showDemoWait(d) {
   const when = Number(d.expiresUnix || 0);
   const clock = when ? new Date(when * 1000).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"}) : "";
   $("asofText").textContent = "Live demo is temporarily read-only.";
-  $("sharedDemoText").textContent = Number(d.secondsRemaining) > 0 && clock
+  const free = typeof d.freeUrl === "string" && /^\/api\/basketguard(-\d+)?\/$/.test(d.freeUrl) ? d.freeUrl : "";
+  $("freeWarehouse").hidden = $("freeSep").hidden = !free;
+  if (free) $("freeWarehouse").href = free;
+  $("sharedDemoText").textContent = free
+    ? "Someone else is using this copy of the warehouse. Another copy is free for you."
+    : Number(d.secondsRemaining) > 0 && clock
     ? "Someone is trying the demo right now. It frees up at " + clock + ". Meanwhile, see the read-only snapshot."
     : "The shared demo is resetting. Try reloading in a moment, or see the read-only snapshot.";
 }
@@ -559,8 +564,11 @@ async function loadDemoState() {
     fresh.hidden = !d.shared || !d.used;
     if (box.hidden) return;
     const minutes = Math.max(1, Math.ceil(d.idleSeconds / 60));
+    const copy = d.warehouse && d.warehouse.of > 1 ? " (copy " + d.warehouse.number + " of " + d.warehouse.of + ")" : "";
     let msg = d.heldByYou
-      ? "You have the live warehouse for another " + Math.max(1, Math.ceil(d.secondsRemaining / 60)) + " min. It resets for the next visitor."
+      ? "This warehouse" + copy + " is yours for another " + Math.max(1, Math.ceil(d.secondsRemaining / 60)) + " min. It resets for the next visitor."
+      : d.warehouse && d.warehouse.of > 1
+      ? "Live demo: " + d.warehouse.of + " separate SCO warehouses. Your first change makes this one" + copy + " yours for " + minutes + " minutes; other visitors get another copy."
       : "Shared demo: your first change reserves the warehouse for " + minutes + " minutes.";
     if (d.used && d.lastChange) {
       msg += " Last change: " + ageLabel(d.lastChange.secondsAgo) + " by " + d.lastChange.by + ". This warehouse has already been used.";

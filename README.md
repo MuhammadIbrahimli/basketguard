@@ -8,8 +8,10 @@
 
 1. Open the [live demo](https://basketguard.developer.iris-cloud.app/). Under **Do this first: decide in SCO**, find the **Candy Canes (12 ct) short** card: 50 units are missing.
 2. Select **Plan a faster arrival from Golden Oven Bakery** or **Buy 50 units extra from Cocoa Ridge Chocolatiers**. Add a reason in **Why**, then press **Decide and close the issue**.
-3. In **Done today**, open **Changed fields**. Compare the old and new arrival date, or check the new unsent purchase order. Nothing is sent to a supplier.
+3. In **Done today**, open **Changed fields**. Compare the old and new arrival date, or check the new unsent purchase order. Nothing is sent to a supplier. The same records are in SCO's own Data API, see [Every write, field by field](#every-write-field-by-field-read-back-through-scos-data-api).
 4. Press **Undo** on that decision. The date goes back or the draft order is removed. A linked SCO issue opens again.
+
+The live demo has three separate SCO warehouses, so another visitor's decisions don't get in your way. If all three are in use, the page says when one frees up; meanwhile the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) shows every screen.
 
 [Watch the demo video](https://youtu.be/vz42pcurZtU).
 
@@ -53,7 +55,7 @@ Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` 
 4. **Press Undo.** The original values come back. SCO opens a new issue linked to the old one and analyses it again. Wait for the new card and decide again.
 5. **Press Check everything**, then **Reset demo**. Reset also restores supplier orders changed by the demo. The interactive API docs are at `/api/basketguard/docs`.
 
-In the read-only snapshot the buttons that change data are switched off; the live demo and a local install have them all. The live demo is shared, so press **Reset demo** if someone decided before you.
+In the read-only snapshot the buttons that change data are switched off; the live demo and a local install have them all. On the live demo, your first change makes one of its three warehouses yours for 20 minutes; if all three are in use, use the read-only snapshot until one frees up, and press **Reset demo** when you start if earlier decisions are still shown.
 
 ## What's new in 1.4.0
 
@@ -149,7 +151,7 @@ Open [Who to call on Monday](https://github.com/MuhammadIbrahimli/basketguard/tr
 
 ## Live demo on InterSystems Developer Cloud
 
-https://basketguard.developer.iris-cloud.app/ runs the current `main` branch; every push redeploys it. Your first change reserves the live warehouse for 20 minutes. Other visitors see when it frees up and can open the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/). The next page load after the reservation ends resets the warehouse before sharing it again. **Start fresh** resets it early without giving up your time. Local installs do not reserve or auto-reset the warehouse.
+https://basketguard.developer.iris-cloud.app/ runs the current `main` branch; every push redeploys it. It holds **three separate SCO warehouses**, so visitors who come at the same time each get their own. Each copy is a whole SCO namespace with its own database, production, Workflow Inbox and scheduled tasks, made from the installed SC database while IRIS is stopped during the image build ([`BasketGuard.Slots`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Slots.cls)). Your first change makes your copy yours for 20 minutes. If someone else is using the copy you open, the page sends you to a free one; only when all three are in use do you see when one frees up, with the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) meanwhile. The next page load after a reservation ends resets that copy before sharing it again. **Start fresh** resets it early without giving up your time. Local installs do not reserve or auto-reset the warehouse.
 
 The [`Dockerfile`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/Dockerfile) in the repo root builds one container from the SCO Community image with everything installed ([`cloud/build.sh`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/cloud/build.sh)); the SCO image's own web server answers on port 52773, so no web gateway is needed. In that image the dashboard opens without a login, so judges can decide, check and reset. Only the BasketGuard app is open: SCO's own APIs and the Management Portal keep their login with a new admin password (set it with the `BG_ADMIN_PASSWORD` variable; otherwise it is random). IRIS init method for Developer Cloud: `SC:##class(BasketGuard.Installer).CloudStart()` (fetches today's forecast and opens the issues).
 

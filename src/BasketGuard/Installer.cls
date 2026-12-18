@@ -222,6 +222,15 @@ ClassMethod CloudStart() As %Status
         set poll = ##class(BasketGuard.Weather.Monitor).Poll()
         set dec = ##class(BasketGuard.Decisions).State()
         set ^BasketGuard("cloudStart") = $zdatetime($ztimestamp, 3)_" UTC: "_poll.action_" "_dec.open.%Size()_" issues open."
+        // The same start in each warehouse copy (live demo only), so every visitor sees today's issues.
+        set list = ##class(BasketGuard.Slots).List()
+        for i = 2:1:$listlength(list) {
+            new $namespace
+            set $namespace = $listget($listget(list, i), 1)
+            set poll = ##class(BasketGuard.Weather.Monitor).Poll()
+            set dec = ##class(BasketGuard.Decisions).State()
+            set ^BasketGuard("cloudStart") = $zdatetime($ztimestamp, 3)_" UTC: "_poll.action_" "_dec.open.%Size()_" issues open."
+        }
     } catch ex {
         set sc = ex.AsStatus()
     }
