@@ -143,7 +143,9 @@ ClassMethod DocumentList(json As %String, cancelled As %Boolean = 0) As %Dynamic
     while entries.%GetNext(, .e) {
         if e.op = "document" {
             set status = $select(cancelled: "cancelled by undo", 1: "not sent, demo")
-            do out.%Push({"id": (e.id), "type": (e.new.type), "status": (status)})
+            set payload = e.payload, hasUBL = 0
+            if $isobject(payload) set hasUBL = payload.%IsDefined("ublXml")
+            do out.%Push({"id": (e.id), "type": (e.new.type), "status": (status), "hasUBL": (hasUBL)})
         }
     }
     quit out

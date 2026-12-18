@@ -4,6 +4,16 @@ from collections import Counter
 import base64, json, os, re, sys, urllib.request
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:" + os.environ.get("BASKETGUARD_PORT", "42773")).rstrip("/")
+from xml.etree import ElementTree as ET
+UBL_NS = {"a": "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2",
+          "b": "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"}
+
+def xml_doc(raw):
+    try:
+        return ET.fromstring(raw)
+    except (ET.ParseError, TypeError):
+        return ET.Element("invalid")
+
 AUTH = "Basic " + base64.b64encode(os.environ.get("IRIS_AUTH", "superuser:SYS").encode()).decode()
 failures = []
 
@@ -373,6 +383,13 @@ if expedite:
               and bool(doc.get("lines")) and all(float(line["plannedQuantity"]) > 0 for line in doc["lines"]), (status, doc))
         if status == 200:
             references.append(doc.get("shipment"))
+        xmlstatus, xml = call(url + "?format=ubl")
+        xml = xml_doc(xml)
+        check("UBL store draft links native ship record without asserting dispatch",
+              xmlstatus == 200 and xml.findtext("a:Shipment/b:ID", namespaces=UBL_NS) == doc.get("shipment")
+              and xml.findtext("a:DespatchLine/a:OrderLineReference/a:OrderReference/b:ID", namespaces=UBL_NS) == doc.get("order")
+              and xml.find(".//b:DeliveredQuantity", UBL_NS) is None and xml.find(".//b:ActualDespatchDate", UBL_NS) is None,
+              (xmlstatus, xml.tag))
     check("856 draft references match the exact native dispatches", set(references) == set(dispatches), references)
     for shipment in dispatches:
         response, plan = call("/api/SC/scdata/v1/salesshipments/" + shipment)
@@ -390,7 +407,7 @@ if expedite:
     check("undo restores the exact earlier forecast date", status == 200 and restored.get("undone") and restored_supply.get("baselineInbound") == before_supply.get("baselineInbound"), (status, restored))
     for url in doc_urls:
         missing, _ = call(url)
-        check("undo cancels each 856 download", missing == 404, (url, missing))
+        check("undo cancels each JSON and UBL dispatch draft", missing == 404 and call(url + "?format=ubl")[0] == 404, (url, missing))
     check("undo receipt marks the same documents cancelled",
           len(restored.get("documents", [])) == len(doc_urls) and all(d.get("status") == "cancelled by undo"
           for d in restored.get("documents", [])), restored)
@@ -421,10 +438,16 @@ if buy:
             check("850 download matches the native PO and its ordered quantity",
                   docstatus == 200 and doc.get("purchaseOrder") == ids[0] and doc.get("status") == "not sent, demo"
                   and float(doc["lines"][0]["quantity"]) == short["unitsShort"], (docstatus, doc))
+            xmlstatus, xml = call(url + "?format=ubl")
+            xml = xml_doc(xml)
+            check("UBL purchase draft matches native PO and its quantity, and is explicitly unsent",
+                  xmlstatus == 200 and xml.findtext("b:ID", namespaces=UBL_NS) == ids[0]
+                  and xml.findtext("a:OrderLine/a:LineItem/b:Quantity", namespaces=UBL_NS) == str(short["unitsShort"])
+                  and "not sent" in (xml.findtext("b:Note", namespaces=UBL_NS) or ""), (xmlstatus, xml.tag))
         status, back = undo(shortage)
         if docs:
             docstatus, _ = call(url)
-            check("undo cancels the 850 download", docstatus == 404, docstatus)
+            check("undo cancels both purchase draft formats", docstatus == 404 and call(url + "?format=ubl")[0] == 404, docstatus)
         missing, _ = call("/api/SC/scdata/v1/purchaseorders/" + ids[0])
         _, supply = call(query)
         check("undo removes the generated order and its inbound supply", status == 200 and back.get("undone") and
