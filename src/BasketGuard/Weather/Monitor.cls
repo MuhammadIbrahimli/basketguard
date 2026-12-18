@@ -47,7 +47,14 @@ ClassMethod Poll(source As %String = "", changedBy As %String = "") As %DynamicO
     &sql(SELECT latitude, longitude INTO :lat, :lon FROM SC_Data.Location WHERE uid = :loc)
     if SQLCODE '= 0 quit {"error": ("Location "_loc_" not found")}
     set json = "", used = ""
-    if source '= "file" {
+    // Reset owns the decision and visitor leases. It may reuse fresh live data,
+    // but must not wait on an external network service while either lock is held.
+    if source = "cached" {
+        set cache = $get(^BasketGuard("weatherLiveCache"))
+        if (cache '= "") && ((##class(BasketGuard.Demo).Now() - $listget(cache, 1)) < 7200) {
+            set json = $listget(cache, 2), used = "open-meteo"
+        }
+    } elseif source '= "file" {
         set sc = ..FetchOpenMeteo(lat, lon, .json)
         if $$$ISOK(sc) { set used = "open-meteo" } else { set out.liveError = $system.Status.GetErrorText(sc) }
     }
@@ -71,6 +78,9 @@ ClassMethod Poll(source As %String = "", changedBy As %String = "") As %DynamicO
         }
         do ##class(%DeepSee.Utils).%BuildCube("BGHumidity", 0, 0)
         set eval = ..Evaluate(used)
+        if (n > 0) && (source '= "cached") && (used = "open-meteo") {
+            set ^BasketGuard("weatherLiveCache") = $listbuild(##class(BasketGuard.Demo).Now(), json)
+        }
         set out.peak = eval.peak, out.issue = eval.issue, out.action = eval.action
     } catch ex {
         set out.parseError = ex.DisplayString()

@@ -147,6 +147,7 @@ check("primary and copy 3 do not see B's sample receipt",
 reset_code, _, reset_body = call(B, secondary + "/demo/reset", "POST")
 state_code, _, state_body = call(B, secondary + notice)
 check("Reset clears B's own sample", reset_code == 200 and json.loads(reset_body).get("reset")
+      and json.loads(reset_body).get("weatherSource") in ("open-meteo", "sample-file")
       and state_code == 200 and not json.loads(state_body).get("active"),
       (reset_code, reset_body[:600], state_code, state_body[:600]))
 
