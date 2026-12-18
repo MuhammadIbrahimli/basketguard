@@ -1,0 +1,26 @@
+name: Probe inbound despatch impact (draft)
+on:
+  push:
+    branches: [feature/inbound-delay-loop]
+permissions:
+  contents: read
+jobs:
+  inbound-date:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/install.sh
+      - name: Verify native shipment matched, ETA/Undo and independent forecast
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose exec -T sco iris session IRIS -U SC <<'OS' | tee /tmp/bg-inbound.log
+          set sc=$system.OBJ.Load("/opt/basketguard/tests/probes/Inbound.cls","ck")
+          write !,"COMPILE:",sc,!
+          if sc do ##class(BasketGuard.Probe.Inbound).Run()
+          if 'sc do $system.Status.DisplayError(sc)
+          halt
+          OS
+          grep -q 'COMPILE:1' /tmp/bg-inbound.log
+          grep -q 'INBOUND_PROBE:PASS' /tmp/bg-inbound.log
