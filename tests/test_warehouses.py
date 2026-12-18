@@ -144,11 +144,27 @@ check("B can apply the sample in copy 2", status == 200 and sample.get("ordersRe
 check("primary and copy 3 do not see B's sample receipt",
       not json.loads(call(A, primary + notice)[2]).get("active") and
       not json.loads(call(C, "/api/basketguard-3" + notice)[2]).get("active"))
+demo_sample = "/demo/partner-sample"
+state, _, body = call(B, secondary + demo_sample + "/preview")
+packet = json.loads(body)
+check("B can preview the second sample without making it active", state == 200 and not packet.get("active") and
+      not json.loads(call(B, secondary + demo_sample)[2]).get("active"), packet)
+proof = packet.get("confirmation", "missing")
+check("public preview fingerprints cannot cross slots", call(A, primary + demo_sample + "/apply/" + proof, "POST")[0] == 409)
+check("D cannot preview or apply B's sample",
+      call(D, secondary + demo_sample + "/preview")[0] == 423 and
+      call(D, secondary + demo_sample + "/apply/" + proof, "POST")[0] == 423)
+code, _, body = call(B, secondary + demo_sample + "/apply/" + proof, "POST")
+check("confirmed sample updates only the selected warehouse", code == 200 and json.loads(body).get("active") and
+      not json.loads(call(A, primary + demo_sample)[2]).get("active") and
+      not json.loads(call(C, "/api/basketguard-3" + demo_sample)[2]).get("active"), (code, body[:200]))
 reset_code, _, reset_body = call(B, secondary + "/demo/reset", "POST")
 state_code, _, state_body = call(B, secondary + notice)
+partner_state_code, _, partner_state_body = call(B, secondary + demo_sample)
 check("Reset clears B's own sample", reset_code == 200 and json.loads(reset_body).get("reset")
       and json.loads(reset_body).get("weatherSource") in ("open-meteo", "sample-file")
-      and state_code == 200 and not json.loads(state_body).get("active"),
+      and state_code == 200 and not json.loads(state_body).get("active")
+      and partner_state_code == 200 and not json.loads(partner_state_body).get("active"),
       (reset_code, reset_body[:600], state_code, state_body[:600]))
 
 print(f"\n{fails} FAILED" if fails else "\nAll warehouse checks passed.")

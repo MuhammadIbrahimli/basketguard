@@ -137,8 +137,10 @@ check("what-if: dry air means nothing to move", code == 200 and not dry["moves"]
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented, including Undo and the inbound sample", len(ops) == 29 and
+check("every UrlMap route is documented, including Undo and the inbound sample", len(ops) == 33 and
       {("get", "/demo/inbound-notice"), ("post", "/demo/inbound-notice"),
+       ("get", "/demo/partner-sample"), ("get", "/demo/partner-sample/preview"),
+       ("post", "/demo/partner-sample/apply/{proof}"), ("post", "/demo/partner-sample/undo"),
        ("post", "/demo/inbound-notice/undo"), ("get", "/decisions/{uid}/documents/{docId}"),
        ("get", "/demo/state"), ("get", "/zones/accuracy"), ("post", "/decisions/{uid}/undo"),
        ("get", "/bi/supplier-shipments"), ("get", "/shortages/whatif")} <= set(ops), len(ops))
@@ -604,6 +606,43 @@ check("undo replay does not change native ETA", call(notice + "/undo", "POST")[1
 check("sample can be replayed after undo", call(notice, "POST")[0] == 200)
 check("ordinary demo reset also restores sample ETA and inactive state",
       call(A + "/demo/reset", "POST")[0] == 200 and native_sample_restored() and call(notice)[1].get("active") is False)
+
+# Public fixed starter: preview leaves SCO and the current scene untouched.
+partner_sample = A + "/demo/partner-sample"
+code, snapshot_before = call(A + "/asof")
+code, before = call(A + "/bi/supplier-shipments")
+initial_ids = {str(r["ShipmentId"]) for r in before}
+code, proof = call(partner_sample + "/preview")
+check("partner despatch preview is private-state read-only",
+      code == 200 and proof.get("active") is False and proof.get("changed") == 27 and
+      proof.get("missedBefore") == 134 and proof.get("missedAfter") == 127 and
+      str(call(A + "/asof")[1]) == str(snapshot_before) and
+      {str(r["ShipmentId"]) for r in call(A + "/bi/supplier-shipments")[1]} == initial_ids, proof)
+code, _ = call(partner_sample + "/apply/" + proof.get("confirmation", "missing"), "POST", {"xml": "not accepted"})
+check("public partner sample refuses arbitrary body", code == 400)
+code, _ = call(partner_sample + "/apply/" + "0" * 64, "POST")
+check("public partner sample refuses invalid preview proof without side effects",
+      code == 409 and not call(partner_sample)[1].get("active"))
+url = partner_sample + "/apply/" + proof.get("confirmation", "missing")
+code, applied = call(url, "POST")
+if not isinstance(applied, dict):
+    applied = {"response": str(applied)[:150]}
+def new_native_shipments():
+    return [r for r in call(A + "/bi/supplier-shipments")[1] if str(r["ShipmentId"]) not in initial_ids]
+created = new_native_shipments()
+check("public sample creates a native shipment and recomputes exactly the preview",
+      code == 200 and applied.get("active") is True and len(created) == 1 and
+      created[0]["EstimatedArrival"].startswith("2026-12-14") and not created[0]["ActualArrival"] and
+      applied.get("orders") == proof.get("orders") and not applied.get("audit"), applied)
+check("public replay cannot create a second native shipment", call(url, "POST")[0] == 409 and len(new_native_shipments()) == 1)
+code, undone = call(partner_sample + "/undo", "POST")
+check("public Undo removes the native shipment", code == 200 and undone.get("restored") and not new_native_shipments())
+check("public sample can preview again", call(partner_sample + "/preview")[0] == 200)
+code, again = call(partner_sample + "/preview")
+check("public sample can apply again after Undo", code == 200 and
+      call(partner_sample + "/apply/" + again.get("confirmation", "missing"), "POST")[0] == 200)
+check("Reset restores the public native sample and clears all page evidence",
+      call(A + "/demo/reset", "POST")[0] == 200 and not new_native_shipments() and not call(partner_sample)[1].get("active"))
 
 # Leave the live forecast behind: the humidity checks above used the bundled sample feed,
 # and the dashboard should show today's weather after the tests, not made-up data.

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DespatchAdvice xmlns="urn:oasis:names:specification:ubl:schema:xsd:DespatchAdvice-2"
+ xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+ xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>
+  <cbc:ID>BG-OP-SHIP-20261212</cbc:ID>
+  <cbc:IssueDate>2026-12-12</cbc:IssueDate>
+  <cbc:Note>BasketGuard synthetic example for the contest dataset; not sent by a real supplier.</cbc:Note>
+  <cac:DespatchSupplierParty><cac:Party><cac:PartyIdentification><cbc:ID>SUP-0002</cbc:ID></cac:PartyIdentification></cac:Party></cac:DespatchSupplierParty>
+  <cac:DeliveryCustomerParty><cac:Party><cac:PartyIdentification><cbc:ID>CRUNCHCO-DEMO</cbc:ID></cac:PartyIdentification></cac:Party></cac:DeliveryCustomerParty>
+  <cac:Shipment>
+    <cbc:ID>BG-INBOUND-FROM-PARTNER-001</cbc:ID>
+    <cac:ShipmentStage>
+      <cac:CarrierParty><cac:PartyIdentification><cbc:ID>CAR001</cbc:ID></cac:PartyIdentification></cac:CarrierParty>
+    </cac:ShipmentStage>
+    <cac:Delivery>
+      <cac:DeliveryLocation><cbc:ID>LOC-WARE-001</cbc:ID></cac:DeliveryLocation>
+      <cac:EstimatedDeliveryPeriod><cbc:StartDate>2026-12-14</cbc:StartDate><cbc:StartTime>08:00:00</cbc:StartTime></cac:EstimatedDeliveryPeriod>
+      <cac:Despatch>
+        <cbc:ActualDespatchDate>2026-12-12</cbc:ActualDespatchDate><cbc:ActualDespatchTime>08:00:00</cbc:ActualDespatchTime>
+        <cac:DespatchLocation><cbc:ID>SUP-0002</cbc:ID></cac:DespatchLocation>
+      </cac:Despatch>
+    </cac:Delivery>
+  </cac:Shipment>
+  <cac:DespatchLine>
+    <cbc:ID>10</cbc:ID>
+    <cbc:DeliveredQuantity unitCode="C62">60</cbc:DeliveredQuantity>
+    <cac:OrderLineReference>
+      <cbc:LineID>30</cbc:LineID>
+      <cac:OrderReference><cbc:ID>75ec0d2d-690f-4f17-a5a9-0049c7bacb58</cbc:ID></cac:OrderReference>
+    </cac:OrderLineReference>
+    <cac:Item><cac:BuyersItemIdentification><cbc:ID>PART001</cbc:ID></cac:BuyersItemIdentification></cac:Item>
+  </cac:DespatchLine>
+</DespatchAdvice>
