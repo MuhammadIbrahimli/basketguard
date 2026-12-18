@@ -60,6 +60,13 @@ assert.doesNotMatch(shownProof, /SHIPPED|UPDATED|ORPHAN|<A>/);
 assert.match(renderProofFixture(receipt, true), /Undone: Planned dispatch.*These links were removed by Undo\./s);
 assert.equal(renderProofFixture(line("5", "P-1", "A"), false), "");
 console.log("Planned dispatch receipt proof passed");
+// The static snapshot never fetches receipt state nor exposes a replay button.
+const inboundSource = script.slice(script.indexOf("async function loadInbound("), script.indexOf("async function loadAll("));
+const staticElement = {hidden: true};
+let staticInboundCalls = 0;
+const staticLoadInbound = new Function("STATIC", "demoBusy", "$", "get", inboundSource + "\nreturn loadInbound;")(
+  true, false, () => staticElement, () => { staticInboundCalls++; return {}; });
+staticLoadInbound().then(() => { assert.equal(staticInboundCalls, 0); assert.equal(staticElement.hidden, true); });
 const realFetch = fetch;
 global.fetch = (url, opts = {}) => realFetch(new URL(url, base).href, Object.assign({}, opts, { headers: Object.assign({ Authorization: auth }, opts.headers || {}) }));
 global.window = global;
