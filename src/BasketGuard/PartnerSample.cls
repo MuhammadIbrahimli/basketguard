@@ -21,8 +21,8 @@ ClassMethod Run(action As %String, proof As %String = "") As %DynamicObject
                 kill ^BasketGuard("partnerSample")
                 if action = "undo" do ##class(BasketGuard.Demo).Touch("undo sample partner despatch", $username)
             }
+            if r.%IsDefined("audit") do r.%Remove("audit")
             tcommit
-            do r.%Remove("audit")
         }
     } catch ex {
         while $tlevel > level { trollback 1 }
