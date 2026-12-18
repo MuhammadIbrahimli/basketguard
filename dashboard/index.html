@@ -421,6 +421,34 @@ function workflowNote(w) {
   if (!w || !w.message) return "";
   return `<p class="muted">${esc(w.message)}</p>`;
 }
+// Only use rows recorded by the decision, not promise dates or projections.
+function plannedDispatchProof(changes, undone) {
+  const dispatches = new Map(), lines = new Map();
+  for (const row of changes) {
+    const records = row.table === "SC_Data.SalesShipment" ? dispatches
+      : row.table === "SC_Data.SalesShipmentLine" ? lines : null;
+    if (!records || row.old !== null || !row.id) continue;
+    if (!records.has(row.id)) records.set(row.id, new Map());
+    records.get(row.id).set(row.field, row.new);
+  }
+  const planned = new Set([...dispatches.values()]
+    .filter(row => row.get("status") === "Planned" && row.get("uid"))
+    .map(row => row.get("uid")));
+  if (!planned.size) return "";
+  const orders = new Map();
+  for (const line of lines.values()) {
+    const order = line.get("salesOrderId"), shipment = line.get("salesShipmentId");
+    if (!order || !planned.has(shipment)) continue;
+    if (!orders.has(order)) orders.set(order, new Set());
+    orders.get(order).add(shipment);
+  }
+  if (!orders.size) return "";
+  const orderLabel = orders.size === 1 ? "1 store order" : orders.size + " store orders";
+  return `<details><summary>${undone ? "Undone: " : ""}Planned dispatch recorded for ${orderLabel}</summary>
+    <p>${undone ? "These links were removed by Undo." : "These are native SCO shipment records marked Planned at decision time, not completed shipments."}</p>
+    <ul>${[...orders].map(([order, shipments]) =>
+      `<li>Store order <b>${esc(order)}</b> · SCO shipment ${[...shipments].map(esc).join(", ")}</li>`).join("")}</ul></details>`;
+}
 function decisionRecord(x) {
   const title = x.path === "workflow" ? "Completed in SCO by " : x.path === "fallback" ? "Direct SCO fallback by " : "Decided by ";
   const when = x.decidedAt ? x.decidedAt.slice(11, 16) + " UTC" : "";
@@ -454,7 +482,7 @@ function decisionRecord(x) {
   const undo = x.undoneAt ? `<p class="muted">Undone by ${esc(x.undoneBy ?? "")} at ${esc(x.undoneAt)} UTC. New SCO issue: ${esc(x.reopenedIssue ?? "")}.</p>` :
     (!STATIC && x.canUndo ? `<button type="button" class="undoBtn" data-uid="${esc(x.issue)}">Undo</button>` : "");
   return `<li>${tag("good", (KINDS[x.kind] || ["", x.kind])[1])} <b>${esc(x.optionName)}</b>: ${esc(x.summary || "")}
-    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.</span>${detail}${docLinks}${undo}</li>`;
+    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.</span>${plannedDispatchProof(changes, !!x.undoneAt)}${detail}${docLinks}${undo}</li>`;
 }
 async function undoDecision(b) {
   const msg = $("undoStatus");
