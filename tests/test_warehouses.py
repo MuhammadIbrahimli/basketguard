@@ -105,11 +105,25 @@ code, _, _ = call(D, "/api/basketguard-2/decisions")
 check("D cannot read B's warehouse", code == 423, code)
 
 if uid_b:
+    receipt = next((d for d in decision_state(B, "/api/basketguard-2").get("done", []) if d.get("issue") == uid_b), {})
+    choices = [d for d in receipt.get("documents", []) if d.get("hasUBL")]
+    check("B's decision has a native-linked UBL draft", bool(choices), receipt.get("documents"))
+    doc_path = None
+    if choices:
+        doc_path = "/api/basketguard-2/decisions/" + uid_b + "/documents/" + choices[0]["id"]
+        status_json, _, body_json = call(B, doc_path)
+        status_xml, _, body_xml = call(B, doc_path + "?format=ubl")
+        check("B can download its own JSON and UBL draft in the cloud", status_json == 200 and status_xml == 200
+              and "not sent" in body_json and body_xml.startswith("<?xml"), (status_json, status_xml, body_xml[:300]))
+        check("D cannot download B's UBL draft", call(D, doc_path + "?format=ubl")[0] == 423)
     status, _, body = call(B, "/api/basketguard-2/decisions/" + uid_b + "/undo", "POST", {})
     undo = json.loads(body) if status == 200 else {}
     check("B's Undo reopens a distinct linked issue in copy 2",
           status == 200 and undo.get("undone") and bool(undo.get("reopenedIssue"))
           and undo.get("reopenedIssue") != uid_b, (status, body[:300]))
+    if doc_path:
+        status_doc, _, doc_body = call(B, doc_path + "?format=ubl")
+        check("B cannot download a revoked UBL draft after Undo", status_doc == 404, (status_doc, doc_body[:300]))
     done_b = decision_state(B, "/api/basketguard-2").get("done", [])
     check("copy 2 records the undo on B's own receipt",
           any(r.get("issue") == uid_b and r.get("why") == reason_b and r.get("undoneAt") for r in done_b), done_b)
@@ -130,8 +144,11 @@ check("B can apply the sample in copy 2", status == 200 and sample.get("ordersRe
 check("primary and copy 3 do not see B's sample receipt",
       not json.loads(call(A, primary + notice)[2]).get("active") and
       not json.loads(call(C, "/api/basketguard-3" + notice)[2]).get("active"))
-check("Reset clears B's own sample", call(B, secondary + "/demo/reset", "POST")[0] == 200 and
-      not json.loads(call(B, secondary + notice)[2]).get("active"))
+reset_code, _, reset_body = call(B, secondary + "/demo/reset", "POST")
+state_code, _, state_body = call(B, secondary + notice)
+check("Reset clears B's own sample", reset_code == 200 and json.loads(reset_body).get("reset")
+      and state_code == 200 and not json.loads(state_body).get("active"),
+      (reset_code, reset_body[:600], state_code, state_body[:600]))
 
 print(f"\n{fails} FAILED" if fails else "\nAll warehouse checks passed.")
 sys.exit(1 if fails else 0)
