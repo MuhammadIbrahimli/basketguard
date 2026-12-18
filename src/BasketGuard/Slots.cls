@@ -118,7 +118,10 @@ ClassMethod PrepareOne(ns As %String, dir As %String, webapp As %String) As %Sta
         // SCO's scheduled tasks run per namespace.
         set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM %SYS.Task WHERE NameSpace = 'SC'")
         while rs.%Next() {
-            set t = ##class(%SYS.Task).%OpenId(rs.ID), name = $replace(t.Name, "SC_", ns_"_")
+            // A run-once task can finish and go away between the query and the open.
+            set t = ##class(%SYS.Task).%OpenId(rs.ID)
+            continue:'$isobject(t)
+            set name = $replace(t.Name, "SC_", ns_"_")
             continue:##class(%SYS.Task).FindId(name)'=""
             set c = t.%ConstructClone(), c.NameSpace = ns, c.Name = name, c.JobGUID = ""
             $$$ThrowOnError(c.%Save())
