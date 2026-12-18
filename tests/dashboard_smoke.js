@@ -13,7 +13,7 @@ global.location = { pathname: new URL(base).pathname + "/", hash: "" };
 const assert = require("node:assert/strict");
 // Simulate SCO updating one card while a judge is typing in another.
 const draftHelpers = script.slice(script.indexOf("function decisionDrafts("), script.indexOf("const submittedDecisions"));
-const { decisionDrafts, restoreDecisionDrafts } = new Function(draftHelpers + "\nreturn { decisionDrafts, restoreDecisionDrafts };")();
+const { decisionDrafts: captureDraftFixture, restoreDecisionDrafts: restoreDraftFixture } = new Function(draftHelpers + "\nreturn { decisionDrafts, restoreDecisionDrafts };")();
 function draftCard(uid, why, options, selected) {
   const reason = { value: why, selectionStart: 2, selectionEnd: 5, selectionDirection: "forward",
     focus(opts) { this.focusOptions = opts; }, setSelectionRange(...range) { this.restoredRange = range; } };
@@ -24,10 +24,10 @@ function draftCard(uid, why, options, selected) {
 }
 const prior = draftCard("shortage-1", "Use the earlier receipt", ["1", "2"], "2");
 document.activeElement = prior.reason;
-const drafts = decisionDrafts({querySelectorAll: () => [prior]});
+const drafts = captureDraftFixture({querySelectorAll: () => [prior]});
 const same = draftCard("shortage-1", "", ["1", "2"], "1");
 const newIssue = draftCard("shortage-2", "", ["1", "2"], "1");
-restoreDecisionDrafts({querySelectorAll: () => [same, newIssue]}, drafts);
+restoreDraftFixture({querySelectorAll: () => [same, newIssue]}, drafts);
 assert.equal(same.reason.value, "Use the earlier receipt");
 assert.equal(same.radios[1].checked, true);
 assert.deepEqual(same.reason.focusOptions, {preventScroll: true});
@@ -35,7 +35,7 @@ assert.deepEqual(same.reason.restoredRange, [2, 5, "forward"]);
 assert.equal(newIssue.reason.value, "");
 assert.equal(newIssue.radios[1].checked, false);
 const optionRemoved = draftCard("shortage-1", "", ["1"], "1");
-restoreDecisionDrafts({querySelectorAll: () => [optionRemoved]}, drafts);
+restoreDraftFixture({querySelectorAll: () => [optionRemoved]}, drafts);
 assert.equal(optionRemoved.radios[0].checked, true);
 assert.equal(optionRemoved.reason.value, "Use the earlier receipt");
 delete document.activeElement;
