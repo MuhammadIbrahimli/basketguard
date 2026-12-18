@@ -126,7 +126,11 @@ check("what-if: dry air means nothing to move", code == 200 and not dry["moves"]
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented, including undo", len(ops) == 26 and ("get", "/decisions/{uid}/documents/{docId}") in ops and ("get", "/demo/state") in ops and ("get", "/zones/accuracy") in ops and ("post", "/decisions/{uid}/undo") in ops and ("get", "/bi/supplier-shipments") in ops and ("get", "/shortages/whatif") in ops, len(ops))
+check("every UrlMap route is documented, including Undo and the inbound sample", len(ops) == 29 and
+      {("get", "/demo/inbound-notice"), ("post", "/demo/inbound-notice"),
+       ("post", "/demo/inbound-notice/undo"), ("get", "/decisions/{uid}/documents/{docId}"),
+       ("get", "/demo/state"), ("get", "/zones/accuracy"), ("post", "/decisions/{uid}/undo"),
+       ("get", "/bi/supplier-shipments"), ("get", "/shortages/whatif")} <= set(ops), len(ops))
 check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
 check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
 check("operation ids are unique", len({o["operationId"] for ms in spec["paths"].values() for o in ms.values()}) == len(ops), "")
