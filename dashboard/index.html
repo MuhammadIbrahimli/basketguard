@@ -650,7 +650,7 @@ async function loadDecisions() {
       if (submittedDecisions.delete(rec.issue)) refresh = true;
     }
     if (refresh && !STATIC) {
-      await Promise.all([loadTiles(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState()]);
+      await Promise.all([loadChristmas(), loadTiles(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState()]);
       findLot();
     }
     clearTimeout(pollTimer);
