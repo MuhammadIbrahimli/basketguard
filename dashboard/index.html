@@ -89,6 +89,8 @@
   .lotpick { font:400 20px/1.4 var(--serif); margin:16px 0 4px; } .lotpick b { font-family:var(--mono); font-size:17px; font-weight:500; }
   .muted { color:var(--muted); } .err { color:var(--brick); }
   .judgepath { border:1px solid var(--ink); padding:12px 20px; margin:0 0 18px; }
+  .own { margin:12px 0; } .own summary { cursor:pointer; font-weight:600; }
+  .own textarea { width:100%; box-sizing:border-box; font:12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
   .judgepath h2 { font-size:15px; margin:0 0 6px; }
   .judgepath ol { margin:0; padding-left:22px; } .judgepath li { margin:3px 0; }
   select { max-width:100%; margin-right:8px; }
@@ -216,6 +218,14 @@
         <button id="previewPartnerSample" type="button">Preview despatch</button>
         <button id="applyPartnerSample" type="button" hidden>Record despatch in SCO</button>
         <button id="undoPartnerSample" type="button" class="ghost" hidden>Undo despatch</button>
+        <details id="ownDespatch" class="own" hidden>
+          <summary>Paste your own UBL despatch</summary>
+          <p>Edit the sample or paste your own UBL 2.1 DespatchAdvice, up to 12,000 bytes. BasketGuard checks it against this warehouse: buyer CRUNCHCO-DEMO, a known supplier, carrier and places, open PO lines and units left to ship, despatched by Dec 14, 08:00. A document for a shipment SCO already has revises its arrival estimate. Preview writes nothing.</p>
+          <p><button id="loadOwnSample" type="button" class="ghost">Load the sample to edit</button></p>
+          <textarea id="ownXml" rows="12" spellcheck="false" aria-label="Your UBL 2.1 DespatchAdvice"></textarea>
+          <p><button id="previewOwn" type="button">Preview my despatch</button>
+          <button id="applyOwn" type="button" hidden>Record my despatch in SCO</button></p>
+        </details>
         <p id="partnerSampleResult" role="status"></p>
         <div id="partnerSampleDetails"></div>
       </section>
@@ -683,18 +693,23 @@ async function loadInbound() {
         " (ship by " + esc(o.shipBy) + ")</li>").join("") + "</ul></details>";
   } catch (_) { $("inboundDemo").hidden = true; }
 }
-let sampleProof = "";
+let sampleProof = "", ownProof = "", ownSent = "";
 function showPartnerSample(d) {
-  sampleProof = d.confirmation || "";
+  const proof = d.confirmation || "";
+  sampleProof = d.own ? "" : proof;
+  ownProof = d.own ? proof : "";
   $("previewPartnerSample").hidden = !!d.active;
   $("applyPartnerSample").hidden = !sampleProof || !!d.active;
+  $("previewOwn").disabled = !!d.active;
+  $("applyOwn").hidden = !ownProof || !!d.active;
   $("undoPartnerSample").hidden = !d.active;
-  $("partnerSampleResult").textContent = !d.active && !sampleProof ? "No sample despatch recorded." :
-    (d.active ? "Recorded in SCO. " : "Preview only. ") + d.changed + " store orders change their modeled ready date. "
+  $("partnerSampleResult").textContent = !d.active && !proof ? "No sample despatch recorded." :
+    (d.own ? "Your document " + d.document + (d.mode === "update" ? " (revised arrival estimate)" : "") + ". " : "")
+    + (d.active ? "Recorded in SCO. " : "Preview only. ") + d.changed + " store orders change their modeled ready date. "
     + "On the Dec 14 replay, store orders projected to miss their ship date (late ones included): " + d.missedBefore + " → " + d.missedAfter + ". "
     + "The \"Store orders past ship date\" tile above counts only orders already late today, so it does not change.";
   $("partnerSampleDetails").innerHTML = !d.active && !sampleProof ? "" :
-    "<p>Native shipment " + esc(d.shipment) + " · " + esc(d.quantity) + " units · ETA " + esc(d.estimatedArrival) + " · PO " + esc(d.purchaseOrder) + " · sample only</p>"
+    "<p>Native shipment " + esc(d.shipment) + " · " + esc(d.quantity) + " units · ETA " + esc(d.estimatedArrival) + " · PO " + esc(d.purchaseOrder) + (d.own ? " · your document" : " · sample only") + "</p>"
     + "<details><summary>See changed store orders</summary><ul>" + d.orders.map(o => "<li>"
       + esc(o.store) + " · " + esc(o.order) + ": " + esc(o.before || "not covered") + " → " + esc(o.after || "not covered")
       + " (ship by " + esc(o.due) + ")</li>").join("") + "</ul></details>";
@@ -702,8 +717,9 @@ function showPartnerSample(d) {
 async function loadPartnerSample() {
   if (STATIC || demoBusy) return;
   $("judgePath").hidden = false;
+  $("ownDespatch").hidden = false;
   try { showPartnerSample(await get("/demo/partner-sample")); }
-  catch (_) { $("previewPartnerSample").hidden = true; }
+  catch (_) { $("previewPartnerSample").hidden = true; $("ownDespatch").hidden = true; }
 }
 async function loadAll() { await Promise.all([loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
 $("findLot").onclick = findLot;
@@ -741,10 +757,26 @@ $("applyPartnerSample").onclick = () => run("applyPartnerSample", async () => {
   await get("/demo/partner-sample/apply/" + encodeURIComponent(sampleProof), {method: "POST"});
   await loadAll();
 }, why => { sampleProof = ""; $("applyPartnerSample").hidden = true; $("partnerSampleResult").textContent = why; });
+$("loadOwnSample").onclick = () => run("loadOwnSample", async () => {
+  $("ownXml").value = (await get("/demo/partner-despatch/sample")).xml;
+}, why => $("partnerSampleResult").textContent = why);
+const sendOwn = (path, xml) => get(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({xml})});
+$("previewOwn").onclick = () => run("previewOwn", async () => {
+  ownProof = ""; $("applyOwn").hidden = true;
+  const xml = $("ownXml").value.trim();
+  if (!xml) throw new Error("Paste a UBL 2.1 DespatchAdvice first, or load the sample to edit.");
+  showPartnerSample(await sendOwn("/demo/partner-despatch/preview", xml));
+  ownSent = xml;
+}, why => { $("partnerSampleResult").textContent = why; $("partnerSampleDetails").innerHTML = ""; });
+$("applyOwn").onclick = () => run("applyOwn", async () => {
+  if (!ownProof || $("ownXml").value.trim() !== ownSent) throw new Error("The document changed since the preview. Preview it again.");
+  await sendOwn("/demo/partner-despatch/apply/" + encodeURIComponent(ownProof), ownSent);
+  await loadAll();
+}, why => { ownProof = ""; $("applyOwn").hidden = true; $("partnerSampleResult").textContent = why; });
 $("undoPartnerSample").onclick = () => run("undoPartnerSample", async () => {
   await get("/demo/partner-sample/undo", {method: "POST"});
   await loadAll();
-  $("partnerSampleResult").textContent = "Native SCO shipment and linked line restored to their prior state.";
+  $("partnerSampleResult").textContent = "Native SCO shipment records restored to their prior state.";
 }, why => $("partnerSampleResult").textContent = why);
 $("pollWeather").onclick = () => run("pollWeather", async () => {
   $("humidity").textContent = "Checking the forecast…";
