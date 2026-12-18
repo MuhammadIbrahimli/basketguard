@@ -23,7 +23,7 @@ NS = {
 
 
 def packet(home):
-    raw = (Path(home) / FIXTURE).read_bytes()
+    raw = (Path(home) / FIXTURE).read_bytes().replace(b"\r\n", b"\n")
     digest = sha256(raw).hexdigest()
     if digest != FIXTURE_SHA256:
         raise ValueError("The schema-checked bundled sample did not match.")
