@@ -117,5 +117,21 @@ for op, app, expected in ((A, "/api/basketguard", reason_a), (C, "/api/basketgua
     receipts = [(r.get("why"), bool(r.get("undoneAt"))) for r in decision_state(op, app).get("done", [])]
     check(f"{app} keeps its own decision unchanged after B's Undo", receipts == [(expected, False)], receipts)
 
+notice = "/demo/inbound-notice"
+primary = "/api/basketguard"
+secondary = "/api/basketguard-2"
+check("D cannot read or apply B's inbound sample",
+      call(D, secondary + notice)[0] == 423 and call(D, secondary + notice, "POST")[0] == 423)
+check("B uses the explicitly selected sample date in copy 2",
+      call(B, secondary + "/asof", "PUT", {"asOf": "2026-12-15"})[0] == 200)
+status, _, body = call(B, secondary + notice, "POST")
+sample = json.loads(body)
+check("B can apply the sample in copy 2", status == 200 and sample.get("ordersReadyLater") == 74, (status, body[:300]))
+check("primary and copy 3 do not see B's sample receipt",
+      not json.loads(call(A, primary + notice)[2]).get("active") and
+      not json.loads(call(C, "/api/basketguard-3" + notice)[2]).get("active"))
+check("Reset clears B's own sample", call(B, secondary + "/demo/reset", "POST")[0] == 200 and
+      not json.loads(call(B, secondary + notice)[2]).get("active"))
+
 print(f"\n{fails} FAILED" if fails else "\nAll warehouse checks passed.")
 sys.exit(1 if fails else 0)

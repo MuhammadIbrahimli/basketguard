@@ -28,6 +28,9 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/items" Method="GET" Call="Items"/>
   <Route Url="/asof" Method="GET" Call="GetAsOf"/>
   <Route Url="/asof" Method="PUT" Call="SetAsOf"/>
+  <Route Url="/demo/inbound-notice" Method="GET" Call="InboundNoticeState"/>
+  <Route Url="/demo/inbound-notice" Method="POST" Call="ApplyInboundNotice"/>
+  <Route Url="/demo/inbound-notice/undo" Method="POST" Call="UndoInboundNotice"/>
   <Route Url="/decisions" Method="GET" Call="DecisionsState"/>
   <Route Url="/decisions/:uid/documents/:docId" Method="GET" Call="DecisionDocument"/>
   <Route Url="/decisions/:uid/undo" Method="POST" Call="UndoDecision"/>
@@ -379,6 +382,42 @@ ClassMethod LiveUndoDecision(uid As %String) As %Status [ Private ]
     set %response.Status = r.httpStatus
     do r.%Remove("httpStatus")
     write r.%ToJSON()
+    quit $$$OK
+}
+
+/// GET /demo/inbound-notice — read the receipt and forecast comparison for the bundled sample.
+ClassMethod InboundNoticeState() As %Status
+{
+    quit ..LeaseRoute("LiveInboundNoticeState", "read")
+}
+
+ClassMethod LiveInboundNoticeState() As %Status [ Private ]
+{
+    write ##class(BasketGuard.InboundNotice).State().%ToJSON()
+    quit $$$OK
+}
+
+/// POST /demo/inbound-notice — apply the bundled sample in the December 15 scenario; no documents are sent.
+ClassMethod ApplyInboundNotice() As %Status
+{
+    quit ..LeaseRoute("LiveInboundNotice", "write", "apply")
+}
+
+/// POST /demo/inbound-notice/undo — restore the prior native estimated arrival if nothing else changed it.
+ClassMethod UndoInboundNotice() As %Status
+{
+    quit ..LeaseRoute("LiveInboundNotice", "write", "undo")
+}
+
+ClassMethod LiveInboundNotice(action As %String) As %Status [ Private ]
+{
+    if $isobject(%request.Content) && (%request.Content.Size > 0) quit ..BadRequest("This sample endpoint does not accept uploads or request data.")
+    set out = ##class(BasketGuard.InboundNotice).Act(action)
+    if out.%IsDefined("httpStatus") {
+        set %response.Status = out.httpStatus
+        do out.%Remove("httpStatus")
+    }
+    write out.%ToJSON()
     quit $$$OK
 }
 

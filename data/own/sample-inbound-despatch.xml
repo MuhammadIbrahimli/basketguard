@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DespatchAdvice xmlns="urn:oasis:names:specification:ubl:schema:xsd:DespatchAdvice-2"
+ xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+ xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>
+  <cbc:ID>BG-SAMPLE-ETA-20261215</cbc:ID>
+  <cbc:IssueDate>2026-12-15</cbc:IssueDate>
+  <cbc:Note>BasketGuard sample: revised estimated arrival, not a real supplier message.</cbc:Note>
+  <cac:DespatchSupplierParty><cac:Party><cac:PartyIdentification><cbc:ID>SUP-0003</cbc:ID></cac:PartyIdentification></cac:Party></cac:DespatchSupplierParty>
+  <cac:DeliveryCustomerParty><cac:Party><cac:PartyIdentification><cbc:ID>CRUNCHCO-DEMO</cbc:ID></cac:PartyIdentification></cac:Party></cac:DeliveryCustomerParty>
+  <cac:Shipment>
+    <cbc:ID>99571a54-2447-4517-bc51-04cd31d803c3</cbc:ID>
+    <cac:Delivery>
+      <cac:DeliveryLocation><cbc:ID>LOC-WARE-001</cbc:ID></cac:DeliveryLocation>
+      <cac:EstimatedDeliveryPeriod><cbc:StartDate>2026-12-22</cbc:StartDate><cbc:StartTime>09:00:00</cbc:StartTime></cac:EstimatedDeliveryPeriod>
+    </cac:Delivery>
+  </cac:Shipment>
+  <cac:DespatchLine>
+    <cbc:ID>10</cbc:ID>
+    <cbc:DeliveredQuantity unitCode="C62">460</cbc:DeliveredQuantity>
+    <cac:OrderLineReference>
+      <cbc:LineID>10</cbc:LineID>
+      <cac:OrderReference><cbc:ID>66626c0f-4cc3-4d36-ab54-1431ec46b3b1</cbc:ID></cac:OrderReference>
+    </cac:OrderLineReference>
+    <cac:Item><cac:BuyersItemIdentification><cbc:ID>PART004</cbc:ID></cac:BuyersItemIdentification></cac:Item>
+  </cac:DespatchLine>
+</DespatchAdvice>

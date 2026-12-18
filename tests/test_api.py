@@ -126,7 +126,11 @@ check("what-if: dry air means nothing to move", code == 200 and not dry["moves"]
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented, including undo", len(ops) == 26 and ("get", "/decisions/{uid}/documents/{docId}") in ops and ("get", "/demo/state") in ops and ("get", "/zones/accuracy") in ops and ("post", "/decisions/{uid}/undo") in ops and ("get", "/bi/supplier-shipments") in ops and ("get", "/shortages/whatif") in ops, len(ops))
+check("every UrlMap route is documented, including Undo and the inbound sample", len(ops) == 29 and
+      {("get", "/demo/inbound-notice"), ("post", "/demo/inbound-notice"),
+       ("post", "/demo/inbound-notice/undo"), ("get", "/decisions/{uid}/documents/{docId}"),
+       ("get", "/demo/state"), ("get", "/zones/accuracy"), ("post", "/decisions/{uid}/undo"),
+       ("get", "/bi/supplier-shipments"), ("get", "/shortages/whatif")} <= set(ops), len(ops))
 check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
 check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
 check("operation ids are unique", len({o["operationId"] for ms in spec["paths"].values() for o in ms.values()}) == len(ops), "")
@@ -514,6 +518,68 @@ if os.environ.get("CI") == "true" and urlparse(BASE).hostname in ("localhost", "
     finally:
         iris_demo('kill ^BasketGuard("demo"),^BasketGuard("demoAllowHttpCookie"),^BasketGuard("demoLease"),^BasketGuard("demoRevision"),^BasketGuard("demoIdleSeconds"),^BasketGuard("demoChanged"),^BasketGuard("demoResetAt")')
         call(A + "/demo/reset", "POST", {})
+
+# Bundled UBL sample matches a single native SCO shipment; verify exact fields through
+# a separate read API, not the mutation response, and verify instance reset also restores it.
+notice = A + "/demo/inbound-notice"
+def sample_shipment(row_id):
+    _, rows = call(A + "/bi/supplier-shipments")
+    return next(x for x in rows if str(x["ShipmentId"]) == str(row_id))
+def same_shipment_except_eta(before, after):
+    return all(before[k] == after[k] for k in before if k != "EstimatedArrival")
+check("reset before inbound notice example", call(A + "/demo/reset", "POST")[0] == 200)
+check("sample does not affect the default Monday scenario", call(notice, "POST")[0] == 409)
+check("sample uses December 15", call(A + "/asof", "PUT", {"asOf": "2026-12-15"})[0] == 200)
+check("sample rejects caller-supplied uploads", call(notice, "POST", {"xml": "<not-supported/>"})[0] == 400)
+if "iris_demo" in globals():
+    # CI-only writes exercise the native conflict guards. No public fault injection.
+    target = "99571a54-2447-4517-bc51-04cd31d803c3"
+    def set_sample_eta(ts):
+        iris_demo('set r=##class(%SQL.Statement).%ExecDirect(,"UPDATE SC_Data.SupplyShipment SET estimatedTimeOfArrival = ? WHERE uid = ?", "'+ts+'","'+target+'")')
+    def set_sample_part(part):
+        iris_demo('set r=##class(%SQL.Statement).%ExecDirect(,"UPDATE SC_Data.SupplyShipmentLine SET productId = ? WHERE supplyShipmentId = ?", "'+part+'","'+target+'")')
+    try:
+        set_sample_eta("2026-12-16 09:00:00")
+        check("sample refuses stale native ETA", call(notice, "POST")[0] == 409 and not call(notice)[1].get("active"))
+    finally:
+        set_sample_eta("2026-12-15 09:00:00")
+    try:
+        set_sample_part("PART005")
+        check("sample refuses incorrect shipment line identity", call(notice, "POST")[0] == 409 and not call(notice)[1].get("active"))
+    finally:
+        set_sample_part("PART004")
+code, sample = call(notice, "POST")
+row_id = (sample.get("journal") or [{}])[0].get("id") if isinstance(sample, dict) else None
+if row_id is None:
+    raise AssertionError(f"Native ETA sample did not supply a journal row: {code} {sample}")
+written_shipment = sample_shipment(row_id)
+base_shipment = {**written_shipment, "EstimatedArrival": sample["journal"][0]["old"]["estimatedTimeOfArrival"]}
+check("decoded UBL wrote native estimated arrival only", code == 200 and sample.get("active") is True and
+      base_shipment["EstimatedArrival"].startswith("2026-12-15") and written_shipment["EstimatedArrival"].startswith("2026-12-22"), (code, sample))
+check("independent allocator comparison identifies dates, not invented missed orders",
+      code == 200 and sample.get("ordersReadyLater") == 74 and sample.get("newMissedShipDates") == 0 and
+      all(x["readyBefore"] == "2026-12-15" and x["readyAfter"] == "2026-12-16" for x in sample.get("examples", [])), sample)
+code, replay = call(notice, "POST")
+check("sample replay is idempotent", code == 200 and replay.get("repeated") == 1 and replay.get("journal") == sample.get("journal"), replay)
+def native_sample_restored():
+    restored = sample_shipment(row_id)
+    return restored["EstimatedArrival"].startswith("2026-12-15") and same_shipment_except_eta(restored, written_shipment)
+if "iris_demo" in globals():
+    try:
+        set_sample_eta("2026-12-23 09:00:00")
+        code, _ = call(notice + "/undo", "POST")
+        check("stale Undo does not overwrite a later native ETA", code == 409 and
+              sample_shipment(row_id)["EstimatedArrival"].startswith("2026-12-23") and call(notice)[1].get("active"))
+    finally:
+        set_sample_eta("2026-12-22 09:00:00")
+code, undo = call(notice + "/undo", "POST")
+check("sample Undo restores native ETA and clears active receipt",
+      code == 200 and undo.get("restored") is True and native_sample_restored() and
+      call(notice)[1].get("active") is False, undo)
+check("undo replay does not change native ETA", call(notice + "/undo", "POST")[1].get("repeated") == 1 and native_sample_restored())
+check("sample can be replayed after undo", call(notice, "POST")[0] == 200)
+check("ordinary demo reset also restores sample ETA and inactive state",
+      call(A + "/demo/reset", "POST")[0] == 200 and native_sample_restored() and call(notice)[1].get("active") is False)
 
 # Leave the live forecast behind: the humidity checks above used the bundled sample feed,
 # and the dashboard should show today's weather after the tests, not made-up data.

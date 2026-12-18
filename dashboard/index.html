@@ -192,6 +192,14 @@
         </div></section>
       <section class="block span5"><h2 class="sec">Humidity at the warehouse</h2><div id="humidity" class="muted">Loading…</div></section>
 
+      <section class="block span12" id="inboundDemo" hidden>
+        <h2 class="sec">Try a supplier delay notice</h2>
+        <p>Sample only. Replay a bundled UBL 2.1 document at Dec 15, 08:00 and see how a later SCO arrival changes time to pack. Nothing is sent to a supplier.</p>
+        <button id="applyInbound" type="button">Apply sample notice</button>
+        <button id="undoInbound" type="button" class="ghost" hidden>Undo sample notice</button>
+        <p id="inboundResult" role="status"></p>
+        <div id="inboundDetails"></div>
+      </section>
       <section class="block span7"><h2 class="sec">Supplier on-time delivery</h2><div id="suppliers" class="muted">Loading…</div></section>
       <section class="block span5"><h2 class="sec">Next lot to pick</h2>
         <div><select id="item" aria-label="Item"></select><button id="findLot">Find lot</button></div>
@@ -636,7 +644,24 @@ async function loadDemoState() {
     $("sharedDemoText").textContent = msg;
   } catch (_) { if (!demoBusy) { box.hidden = true; fresh.hidden = true; } }
 }
-async function loadAll() { await Promise.all([loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState()]); }
+// A separate replay; the ordinary December 14 tour does not change unless you click it.
+async function loadInbound() {
+  if (STATIC || demoBusy) return;
+  try {
+    const d = await get("/demo/inbound-notice");
+    $("inboundDemo").hidden = false;
+    $("applyInbound").hidden = d.active === true;
+    $("undoInbound").hidden = d.active !== true;
+    $("inboundResult").textContent = d.active
+      ? d.ordersReadyLater + " orders ready to pack later; " + d.newMissedShipDates + " newly miss their ship date. SCO estimated arrival for " + d.sampleQuantity + " × " + d.productName + " from " + d.supplierName + ": " + d.oldEta + " → " + d.newEta + "."
+      : "These are modeled packing dates, not completed shipments.";
+    $("inboundDetails").innerHTML = !d.active || !d.examples.length ? "" :
+      "<details><summary>See example store orders</summary><ul>" + d.examples.map(o =>
+        "<li>" + esc(o.store) + " · " + esc(o.order) + ": " + esc(o.readyBefore || "not covered") + " → " + esc(o.readyAfter || "not covered") +
+        " (ship by " + esc(o.shipBy) + ")</li>").join("") + "</ul></details>";
+  } catch (_) { $("inboundDemo").hidden = true; }
+}
+async function loadAll() { await Promise.all([loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState(), loadInbound()]); }
 $("findLot").onclick = findLot;
 $("wiTry").onclick = whatIf;
 $("wiPart").onchange = () => { const o = document.querySelector("#wiPart option:checked"); if (o) $("wiUnits").value = o.dataset.units; };
@@ -653,6 +678,17 @@ $("applyAsof").onclick = () => run("applyAsof", async () => {
   await get("/asof", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({asOf: $("asof").value})});
   await loadAll(); findLot();
 }, why => $("asofText").textContent = "Date not changed: " + why);
+$("applyInbound").onclick = () => run("applyInbound", async () => {
+  if (!window.confirm("Set the plan date to Dec 15 and replay the sample notice? Reset demo returns to Dec 14.")) return;
+  await get("/asof", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({asOf: "2026-12-15"})});
+  await get("/demo/inbound-notice", {method: "POST"});
+  await loadAll();
+}, why => $("inboundResult").textContent = why);
+$("undoInbound").onclick = () => run("undoInbound", async () => {
+  await get("/demo/inbound-notice/undo", {method: "POST"});
+  await loadAll();
+  $("inboundResult").textContent = "Previous native SCO estimated arrival restored. The plan date is still Dec 15.";
+}, why => $("inboundResult").textContent = why);
 $("pollWeather").onclick = () => run("pollWeather", async () => {
   $("humidity").textContent = "Checking the forecast…";
   await get("/humidity/poll", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
