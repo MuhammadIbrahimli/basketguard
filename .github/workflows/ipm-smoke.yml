@@ -50,11 +50,12 @@ jobs:
           fi
           printf '%s\n' "$commands" 'zpm "list"' 'halt' |
             docker compose exec -T sco iris session IRIS -U SC | tee /tmp/basketguard-ipm.log
-          grep -F 'BasketGuard set up.' /tmp/basketguard-ipm.log
-          grep -Ei 'basketguard[[:space:]]+[0-9]+\.[0-9]+\.[0-9]+' /tmp/basketguard-ipm.log
+          sed -E 's/\x1b\[[0-9;]*m//g' /tmp/basketguard-ipm.log > /tmp/basketguard-ipm-plain.log
+          grep -F 'BasketGuard set up.' /tmp/basketguard-ipm-plain.log
+          grep -Ei 'basketguard[[:space:]]+[0-9]+\.[0-9]+\.[0-9]+' /tmp/basketguard-ipm-plain.log
           if [[ "$SOURCE" == checkout ]]; then
             version=$(python3 -c 'import xml.etree.ElementTree as E;print(E.parse("module.xml").findtext(".//Version"))')
-            awk -v version="$version" '$1 == "basketguard" && $2 == version { matched=1 } END { exit !matched }' /tmp/basketguard-ipm.log
+            awk -v version="$version" '$1 == "basketguard" && $2 == version { matched=1 } END { exit !matched }' /tmp/basketguard-ipm-plain.log
           fi
       - name: Verify the installed package serves the app, data and KPI
         run: |
