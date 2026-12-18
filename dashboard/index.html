@@ -470,6 +470,34 @@ async function undoDecision(b) {
     msg.textContent = "Decision reversed. New SCO issue: " + r.reopenedIssue;
   } catch (e) { msg.className = "err"; msg.textContent = e.message; b.disabled = false; }
 }
+// SCO refreshes all cards while it analyses an issue. Keep the judge's draft
+// for any card still present, without carrying it to a different issue.
+function decisionDrafts(container) {
+  const drafts = new Map();
+  for (const card of container.querySelectorAll(".case[data-issue]")) {
+    const reason = card.querySelector(".decide input");
+    if (!reason) continue;
+    const focused = document.activeElement === reason;
+    drafts.set(card.dataset.issue, {
+      why: reason.value, option: card.querySelector(".opt input:checked")?.value,
+      selection: focused ? [reason.selectionStart, reason.selectionEnd, reason.selectionDirection] : null
+    });
+  }
+  return drafts;
+}
+function restoreDecisionDrafts(container, drafts) {
+  for (const card of container.querySelectorAll(".case[data-issue]")) {
+    const draft = drafts.get(card.dataset.issue), reason = card.querySelector(".decide input");
+    if (!draft || !reason) continue;
+    reason.value = draft.why;
+    const radio = Array.from(card.querySelectorAll(".opt input")).find(input => input.value === draft.option);
+    if (radio) radio.checked = true;
+    if (draft.selection) {
+      reason.focus({preventScroll: true});
+      reason.setSelectionRange(...draft.selection);
+    }
+  }
+}
 const submittedDecisions = new Set();
 async function loadDecisions() {
   try {
@@ -477,16 +505,18 @@ async function loadDecisions() {
     LEDE = d.headline;
     $("lede").textContent = d.headline;
     $("stake").innerHTML = d.open.length ? `<span><b>${usd(d.costOfDoingNothing)}</b>cost of doing nothing</span><span><b class="good">${usd(d.recommendedSaves)}</b>saved by the recommended options</span>` : "";
-    $("cases").innerHTML = d.open.length ? d.open.map(c => {
+    const cases = $("cases"), drafts = decisionDrafts(cases);
+    cases.innerHTML = d.open.length ? d.open.map(c => {
       const k = KINDS[c.kind] || ["plain", c.kind], a = c.analysis;
       const head = `${tag(k[0], k[1])} ${tag("plain", "SCO issue " + c.uid)}<h3>${esc(c.title)}</h3>`;
       if (a.status !== "ready") return `<div class="case">${head}${workflowNote(c.workflow)}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
       const opts = a.options.map(o => `<label class="opt${o.recommended ? " rec" : ""}"><input type="radio" name="opt-${esc(c.uid)}" value="${esc(o.number)}"${o.recommended ? " checked" : ""}>` +
         `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="Dollars still at risk after this option">${usd(o.costImpact)} left</span><span class="t" title="Work time">${hours(o.timeImpact)}</span><span class="ds">${esc(o.description)}</span></label>`).join("");
-      return `<div class="case">${head}${workflowNote(c.workflow)}<p class="why">${esc(a.rootCause)}</p><div class="opts">${opts}</div>
+      return `<div class="case" data-issue="${esc(c.uid)}">${head}${workflowNote(c.workflow)}<p class="why">${esc(a.rootCause)}</p><div class="opts">${opts}</div>
         <div class="decide"><input type="text" maxlength="400" placeholder="Why this option (saved on the SCO issue)" id="why-${esc(c.uid)}" aria-label="Why">
         <button data-uid="${esc(c.uid)}" class="decideBtn"${["pending", "error"].includes(c.workflow?.status) ? " disabled" : ""}>Decide and close the issue</button></div><p class="muted" id="msg-${esc(c.uid)}"></p></div>`;
     }).join("") : `<p class="lead">${esc(d.headline)}</p>`;
+    restoreDecisionDrafts(cases, drafts);
     document.querySelectorAll(".decideBtn").forEach(b => b.onclick = () => decide(b));
     if (STATIC) document.querySelectorAll(".decideBtn, .decide input, .opt input").forEach(x => x.disabled = true);
     $("done").hidden = !d.done.length;
