@@ -88,6 +88,9 @@
   .key { display:inline-block; width:14px; height:4px; margin:0 5px 2px 0; }
   .lotpick { font:400 20px/1.4 var(--serif); margin:16px 0 4px; } .lotpick b { font-family:var(--mono); font-size:17px; font-weight:500; }
   .muted { color:var(--muted); } .err { color:var(--brick); }
+  .judgepath { border:1px solid var(--ink); padding:12px 20px; margin:0 0 18px; }
+  .judgepath h2 { font-size:15px; margin:0 0 6px; }
+  .judgepath ol { margin:0; padding-left:22px; } .judgepath li { margin:3px 0; }
   select { max-width:100%; margin-right:8px; }
   .whatif { margin-top:22px; padding-top:14px; border-top:1px solid var(--ink); }
   .whatif h3 { font:500 10.5px var(--mono); letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin:0 0 10px; }
@@ -168,6 +171,14 @@
         <button type="button" class="ghost" id="freshDemo" hidden>Start fresh</button>
       </div>
     </div>
+  </section>
+  <section class="judgepath" id="judgePath" hidden>
+    <h2>Judge path, about 3 minutes</h2>
+    <ol>
+      <li>Under <b>Do this first</b>, pick an option on the first SCO issue and press <b>Decide and close the issue</b>. Then <b>Undo</b> it.</li>
+      <li>In <a href="#inboundDemo">Preview a new supplier despatch</a>, preview the UBL 2.1 sample, record it in SCO, then <b>Undo despatch</b>.</li>
+      <li>Press <b>Check everything</b> to see every check pass, then <b>Reset demo</b>.</li>
+    </ol>
   </section>
   <section class="checks" id="checks" hidden></section>
   <main id="warehouse">
@@ -612,6 +623,7 @@ function ageLabel(seconds) {
 }
 function showDemoWait(d) {
   demoBusy = true;
+  $("judgePath").hidden = true;
   $("sharedDemo").hidden = false;
   $("demoWaitLinks").hidden = false;
   $("freshDemo").hidden = true;
@@ -679,7 +691,8 @@ function showPartnerSample(d) {
   $("undoPartnerSample").hidden = !d.active;
   $("partnerSampleResult").textContent = !d.active && !sampleProof ? "No sample despatch recorded." :
     (d.active ? "Recorded in SCO. " : "Preview only. ") + d.changed + " store orders change their modeled ready date. "
-    + "Projected orders missing their ship date: " + d.missedBefore + " → " + d.missedAfter + ".";
+    + "On the Dec 14 replay, store orders projected to miss their ship date (late ones included): " + d.missedBefore + " → " + d.missedAfter + ". "
+    + "The \"Store orders past ship date\" tile above counts only orders already late today, so it does not change.";
   $("partnerSampleDetails").innerHTML = !d.active && !sampleProof ? "" :
     "<p>Native shipment " + esc(d.shipment) + " · " + esc(d.quantity) + " units · ETA " + esc(d.estimatedArrival) + " · PO " + esc(d.purchaseOrder) + " · sample only</p>"
     + "<details><summary>See changed store orders</summary><ul>" + d.orders.map(o => "<li>"
@@ -688,6 +701,7 @@ function showPartnerSample(d) {
 }
 async function loadPartnerSample() {
   if (STATIC || demoBusy) return;
+  $("judgePath").hidden = false;
   try { showPartnerSample(await get("/demo/partner-sample")); }
   catch (_) { $("previewPartnerSample").hidden = true; }
 }
