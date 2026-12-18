@@ -40,6 +40,26 @@ assert.equal(optionRemoved.radios[0].checked, true);
 assert.equal(optionRemoved.reason.value, "Use the earlier receipt");
 delete document.activeElement;
 console.log("DECISION DRAFTS OK");
+// Judge proof must join actual inserted Planned headers to their native lines.
+const proofSource = script.slice(script.indexOf("function plannedDispatchProof("), script.indexOf("function decisionRecord("));
+const renderProofFixture = new Function("esc", proofSource + "\nreturn plannedDispatchProof;")(
+  s => String(s).replace(/[<>]/g, c => c === "<" ? "&lt;" : "&gt;")
+);
+const shipmentField = (table, id, field, value, old = null) => ({table: "SC_Data." + table, id, field, old, new: value});
+const header = (id, uid, status, old = null) => [shipmentField("SalesShipment", id, "uid", uid, old), shipmentField("SalesShipment", id, "status", status, old)];
+const line = (id, uid, order) => [shipmentField("SalesShipmentLine", id, "salesShipmentId", uid), shipmentField("SalesShipmentLine", id, "salesOrderId", order)];
+const receipt = [...header("1", "P-1", "Planned"), ...header("2", "P-2", "Planned"), ...header("3", "S-3", "Shipped"),
+  ...header("4", "U-4", "Planned", "existing"), ...line("5", "P-1", "<A>"), ...line("6", "P-1", "<A>"),
+  ...line("7", "P-2", "B"), ...line("8", "S-3", "SHIPPED"), ...line("9", "U-4", "UPDATED"), ...line("10", "MISSING", "ORPHAN")];
+const shownProof = renderProofFixture(receipt, false);
+assert.match(shownProof, /Planned dispatch recorded for 2 store orders/);
+assert.match(shownProof, /&lt;A&gt;<\/b> · SCO shipment P-1/);
+assert.match(shownProof, /<b>B<\/b> · SCO shipment P-2/);
+assert.equal((shownProof.match(/&lt;A&gt;/g) || []).length, 1);
+assert.doesNotMatch(shownProof, /SHIPPED|UPDATED|ORPHAN|<A>/);
+assert.match(renderProofFixture(receipt, true), /Undone: Planned dispatch.*These links were removed by Undo\./s);
+assert.equal(renderProofFixture(line("5", "P-1", "A"), false), "");
+console.log("Planned dispatch receipt proof passed");
 const realFetch = fetch;
 global.fetch = (url, opts = {}) => realFetch(new URL(url, base).href, Object.assign({}, opts, { headers: Object.assign({ Authorization: auth }, opts.headers || {}) }));
 global.window = global;

@@ -343,6 +343,21 @@ if expedite:
     shipped = [c["new"] for c in changes if c["table"] == "SC_Data.SalesShipmentLine" and c["field"] == "quantityShipped"]
     check("expedite creates linked planned ship-today rows without recording any actual shipped units",
           bool(dispatches) and bool(shipped) and all(float(x) == 0 for x in shipped), (dispatches, shipped))
+    # The judge-facing receipt must use real native Planned headers and their linked store orders.
+    planned_headers = {c["id"]: c["new"] for c in changes if c["table"] == "SC_Data.SalesShipment"
+                       and c["field"] == "uid" and c["old"] is None}
+    planned_status = {c["id"] for c in changes if c["table"] == "SC_Data.SalesShipment"
+                      and c["field"] == "status" and c["old"] is None and c["new"] == "Planned"}
+    linked_lines = {}
+    for c in changes:
+        if c["table"] == "SC_Data.SalesShipmentLine" and c["old"] is None:
+            linked_lines.setdefault(c["id"], {})[c["field"]] = c["new"]
+    check("journal exposes the real store order on every planned SCO dispatch",
+          bool(planned_headers) and bool(linked_lines)
+          and set(planned_headers) == planned_status
+          and all(line.get("salesOrderId") for line in linked_lines.values())
+          and {line.get("salesShipmentId") for line in linked_lines.values()} == set(planned_headers.values()),
+          (planned_headers, planned_status, linked_lines))
     docs = rec.get("documents", [])
     doc_urls = [A + "/decisions/" + shortage["uid"] + "/documents/" + d["id"] for d in docs if d["type"] == "856"]
     check("each planned dispatch has exactly one unsent document", len(doc_urls) == len(dispatches) and bool(doc_urls), docs)
