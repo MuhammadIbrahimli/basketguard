@@ -156,6 +156,10 @@ It is not tied to BasketGuard: `openapi.json?class=scbiAPI.disp` documents SCO's
 
 Open [Who to call on Monday](https://github.com/MuhammadIbrahimli/basketguard/tree/main/bi) in Power BI Desktop and refresh from the running BasketGuard API. Pick a supplier to see delivery performance and the shipments that need follow-up, starting with the longest delays.
 
+## Partner despatch advice intake (local operator)
+
+[Preview, confirm, inspect and undo a real UBL 2.1 DespatchAdvice](docs/partner-intake.md) using the authenticated local operator CLI. It can revise a native SCO inbound ETA or record a despatched shipment against a matching PO; the comparison names the affected store orders. The public demo remains bundled-sample only.
+
 ## Live demo on InterSystems Developer Cloud
 
 **Try a supplier delay notice.** In the dashboard, **Apply sample notice** switches to the Dec 15 planning scenario and replays a bundled UBL 2.1 DespatchAdvice. It changes only the matched inbound shipment's estimated arrival, checks which store orders need more time to pack, and distinguishes that from missing a ship date. **Undo sample notice** restores the previous SCO estimate. Nothing is sent, and there is no upload.

@@ -33,6 +33,13 @@ jobs:
       - name: End-to-end API tests
         run: python3 tests/test_api.py
 
+      - name: Authenticated local UBL intake (preview, apply, audit and undo)
+        run: |
+          python3 -m pip install lxml
+          curl --fail --retry 3 --max-time 60 -sSL https://docs.oasis-open.org/ubl/os-UBL-2.1/UBL-2.1.zip -o /tmp/bg-ubl.zip
+          unzip -q /tmp/bg-ubl.zip 'xsd/*' -d /tmp/bg-ubl
+          BASKETGUARD_UBL_SCHEMA=/tmp/bg-ubl/xsd/maindoc/UBL-DespatchAdvice-2.1.xsd python3 tests/test_partner_intake.py
+
       - name: Dashboard smoke test
         run: node tests/dashboard_smoke.js
 
