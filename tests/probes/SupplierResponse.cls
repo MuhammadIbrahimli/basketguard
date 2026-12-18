@@ -4,7 +4,10 @@ Class BasketGuard.Probe.SupplierResponse
 ClassMethod Run()
 {
     lock +^BasketGuard("decisions"):10
-    else  { write !,"SUPPLIER_DATE_PROBE:ERROR no decision lock",! quit }
+    if '$test {
+        write !,"SUPPLIER_DATE_PROBE:ERROR no decision lock",!
+        quit
+    }
     set level = $tlevel
     tstart
     try {
