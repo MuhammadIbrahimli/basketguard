@@ -661,6 +661,7 @@ ClassMethod Reset() As %DynamicObject
             set d = ##class(BasketGuard.Data.Decision).%OpenId(rs.ID), json = ..ReadJournal(d)
             if json '= "" do ..RestoreJSON(json, 1)
         }
+        $$$ThrowOnError(##class(BasketGuard.InboundNotice).Reset())
         $$$ThrowOnError(##class(BasketGuard.Zones).Load(^BasketGuard("home")))
         &sql(UPDATE SC_Data.ProductInventory SET status = NULL WHERE status IN ('BG-Pulled', 'BG-LocalSale'))
         set lots = $select(SQLCODE = 0: %ROWCOUNT, 1: 0)
