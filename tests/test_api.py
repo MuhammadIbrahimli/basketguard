@@ -515,6 +515,43 @@ if os.environ.get("CI") == "true" and urlparse(BASE).hostname in ("localhost", "
         iris_demo('kill ^BasketGuard("demo"),^BasketGuard("demoAllowHttpCookie"),^BasketGuard("demoLease"),^BasketGuard("demoRevision"),^BasketGuard("demoIdleSeconds"),^BasketGuard("demoChanged"),^BasketGuard("demoResetAt")')
         call(A + "/demo/reset", "POST", {})
 
+# Bundled UBL sample matches a single native SCO shipment; verify exact fields through
+# a separate read API, not the mutation response, and verify instance reset also restores it.
+notice = A + "/demo/inbound-notice"
+def sample_shipment(row_id):
+    _, rows = call(A + "/bi/supplier-shipments")
+    return next(x for x in rows if str(x["ShipmentId"]) == str(row_id))
+def same_shipment_except_eta(before, after):
+    return all(before[k] == after[k] for k in before if k != "EstimatedArrival")
+check("reset before inbound notice example", call(A + "/demo/reset", "POST")[0] == 200)
+check("sample does not affect the default Monday scenario", call(notice, "POST")[0] == 409)
+check("sample uses December 15", call(A + "/asof", "PUT", {"asOf": "2026-12-15"})[0] == 200)
+check("sample rejects caller-supplied uploads", call(notice, "POST", {"xml": "<not-supported/>"})[0] == 400)
+code, sample = call(notice, "POST")
+row_id = (sample.get("journal") or [{}])[0].get("id") if isinstance(sample, dict) else None
+if row_id is None:
+    raise AssertionError(f"Native ETA sample did not supply a journal row: {code} {sample}")
+written_shipment = sample_shipment(row_id)
+base_shipment = {**written_shipment, "EstimatedArrival": sample["journal"][0]["old"]["estimatedTimeOfArrival"]}
+check("decoded UBL wrote native estimated arrival only", code == 200 and sample.get("active") is True and
+      base_shipment["EstimatedArrival"].startswith("2026-12-15") and written_shipment["EstimatedArrival"].startswith("2026-12-22"), (code, sample))
+check("independent allocator comparison identifies dates, not invented missed orders",
+      code == 200 and sample.get("ordersReadyLater") == 74 and sample.get("newMissedShipDates") == 0 and
+      all(x["readyBefore"] == "2026-12-15" and x["readyAfter"] == "2026-12-16" for x in sample.get("examples", [])), sample)
+code, replay = call(notice, "POST")
+check("sample replay is idempotent", code == 200 and replay.get("repeated") == 1 and replay.get("journal") == sample.get("journal"), replay)
+def native_sample_restored():
+    restored = sample_shipment(row_id)
+    return restored["EstimatedArrival"].startswith("2026-12-15") and same_shipment_except_eta(restored, written_shipment)
+code, undo = call(notice + "/undo", "POST")
+check("sample Undo restores native ETA and clears active receipt",
+      code == 200 and undo.get("restored") is True and native_sample_restored() and
+      call(notice)[1].get("active") is False, undo)
+check("undo replay does not change native ETA", call(notice + "/undo", "POST")[1].get("repeated") == 1 and native_sample_restored())
+check("sample can be replayed after undo", call(notice, "POST")[0] == 200)
+check("ordinary demo reset also restores sample ETA and inactive state",
+      call(A + "/demo/reset", "POST")[0] == 200 and native_sample_restored() and call(notice)[1].get("active") is False)
+
 # Leave the live forecast behind: the humidity checks above used the bundled sample feed,
 # and the dashboard should show today's weather after the tests, not made-up data.
 code, p = call(A + "/humidity/poll", "POST", {})
