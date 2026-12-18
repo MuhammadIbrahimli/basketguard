@@ -105,6 +105,28 @@ The page is laid out like a printed shipping sheet: paper, ink, one green for wh
 
 The five KPIs are ordinary SCO Business KPIs, so they also appear in SCO's own KPI list and can be used by SCO's issue and workflow tools.
 
+## Every write, field by field, read back through SCO's Data API
+
+A decision changes only the fields below, in SCO's own `SC_Data` tables, inside one IRIS transaction with the decision record. These are the tables behind SCO's Data API (`/api/SC/scdata/v1`), so SCO's own API and UI see the change at once. BasketGuard writes them from Embedded Python, not by REST calls to itself.
+
+| Decision | SCO table | What changes |
+|---|---|---|
+| Expedite | `SupplyShipment` or `PurchaseOrderLine` | `estimatedTimeOfArrival` or `requestedDeliveryDate` of the open inbound line |
+| Buy | `PurchaseOrder` + `PurchaseOrderLine` | a new open, unsent order and its one line |
+| Expedite or Buy that frees a store order | `SalesShipment` + `SalesShipmentLine` | a new `Planned` dispatch, zero units shipped, `notifyCarrier` off |
+| Pull or sell locally | `ProductInventory` | `status` of the chosen lots |
+| Move before the damp spell | BasketGuard zone tables | share of stock per zone and free capacity |
+
+Every changed field goes into the decision's change log with its old and new value. Open **Changed fields** under **Done today**, or read `done[].changes` from `GET /api/basketguard/decisions`:
+
+```json
+[{"table": "SC_Data.PurchaseOrderLine", "id": "342", "field": "requestedDeliveryDate", "old": "", "new": "2026-12-14 08:00:00"},
+ {"table": "SC_Data.SalesShipment", "id": "4205", "field": "status", "old": null, "new": "Planned"},
+ {"table": "SC_Data.SalesShipment", "id": "4205", "field": "notifyCarrier", "old": null, "new": 0}]
+```
+
+SCO's Data API then shows the same records: `GET /api/SC/scdata/v1/purchaseorders/{uid}` for a new order, `GET /api/SC/scdata/v1/salesshipments/{uid}` for a planned dispatch (status `Planned`), and `GET /api/SC/scdata/v1/issues` for the closed issue with who decided and why. The end-to-end tests read every new record back this way. **Undo** compares each field with the logged new value first and puts back the old values and removes the records it created. If a later edit exists, undo stops and says so.
+
 ## Zone-by-zone humidity plan (our own dataset)
 
 The contest data has one humidity number for the whole warehouse, but the dock bays get damp long before a dehumidified mezzanine does. BasketGuard ships its own dataset in [`data/own/`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/data/own/README.md): four storage zones, where each part is slotted, the humidity limit of each product family, and two weeks of hourly indoor readings from a logger in each zone next to a rooftop logger outside (1,344 rows, synthetic, made by `scripts/make_zone_dataset.py` from a fixed seed).
