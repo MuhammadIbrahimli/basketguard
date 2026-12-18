@@ -13,6 +13,7 @@ KEYS = {
     "SC_Data.PurchaseOrder": ("uid",),
     "SC_Data.PurchaseOrderLine": ("uid",),
     "SC_Data.SupplyShipment": ("uid",),
+    "SC_Data.SupplyShipmentLine": ("uid",),
     "SC_Data.SalesShipment": ("uid",),
     "SC_Data.SalesShipmentLine": ("uid",),
 }
@@ -24,6 +25,10 @@ EDIT = {
     "SC_Data.SupplyShipment": ("estimatedTimeOfArrival",),
 }
 CREATE = {
+    "SC_Data.SupplyShipment": ("uid", "supplierId", "status", "carrierId", "originLocationId",
+                               "destinationLocationId", "actualShipDate", "estimatedTimeOfArrival", "notifyCarrier"),
+    "SC_Data.SupplyShipmentLine": ("uid", "supplyShipmentId", "lineNumber", "purchaseOrderLineId",
+                                   "purchaseOrderId", "purchaseOrderLineNumber", "productId", "quantityShipped", "unitOfMeasure"),
     "SC_Data.SalesShipment": ("uid", "customerId", "status", "originLocationId", "destinationLocationId",
                               "notifyCarrier", "notes"),
     "SC_Data.SalesShipmentLine": ("uid", "salesShipmentId", "lineNumber", "salesOrderId", "salesOrderLineId",
@@ -113,6 +118,11 @@ class Journal:
                         raise ValueError("This dispatch was changed outside the demo and cannot be undone.")
                     if self.q("SELECT TOP 1 ID FROM SC_Data.SalesShipmentLine WHERE salesShipmentId = ?", new["uid"]):
                         raise ValueError("This dispatch now has other lines and cannot be undone.")
+                if table == "SC_Data.SupplyShipment":
+                    states = self.values(table, rowid, ("actualTimeOfArrival", "deliveredDateTime",
+                                                        "trackStartDateTime", "trackingStatus", "cancelledDateTime"))
+                    if any(states.values()) or self.q("SELECT TOP 1 ID FROM SC_Data.SupplyShipmentLine WHERE supplyShipmentId = ?", new["uid"]):
+                        raise ValueError("The inbound shipment was received, tracked or acquired more lines; Undo refused.")
                 if table == "SC_Data.PurchaseOrderLine":
                     if self.q("SELECT TOP 1 ID FROM SC_Data.SupplyShipmentLine WHERE purchaseOrderLineId = ?", new["uid"]):
                         raise ValueError("This order line now has a shipment; it cannot be undone.")

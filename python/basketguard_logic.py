@@ -109,7 +109,7 @@ def scorecard(q, as_of):
             "suppliers": out}
 
 
-def _ledger(q, now, horizon, window_days, as_of):
+def _ledger(q, now, horizon, window_days, as_of, project_receipts=None):
     """Everything the plan and the what-if need: stock that can ship, what is coming and when,
     and the open store orders due by the horizon with what is left to ship on them."""
     products = _names(q, "Product")
@@ -143,10 +143,13 @@ def _ledger(q, now, horizon, window_days, as_of):
     # Inbound supply per part with a likely arrival date
     inbound = defaultdict(list)  # part -> [(date, qty, source)]
     shipped_po_line = defaultdict(float)
-    for sid, sup, eta, committed, actual, item, qty, poline in q(
+    receipt_rows = q(
             "SELECT s.uid, s.supplierId, s.estimatedTimeOfArrival, s.committedTimeOfArrival, s.actualTimeOfArrival, "
             "l.productId, l.quantityShipped, l.purchaseOrderLineId FROM SC_Data.SupplyShipmentLine l "
-            "JOIN SC_Data.SupplyShipment s ON s.uid = l.supplyShipmentId"):
+            "JOIN SC_Data.SupplyShipment s ON s.uid = l.supplyShipmentId")
+    if project_receipts is not None:
+        receipt_rows = project_receipts(receipt_rows)
+    for sid, sup, eta, committed, actual, item, qty, poline in receipt_rows:
         shipped_po_line[poline] += float(qty or 0)
         if actual:
             continue

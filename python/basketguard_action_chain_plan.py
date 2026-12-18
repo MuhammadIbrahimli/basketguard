@@ -11,9 +11,9 @@ from basketguard_logic import _ledger, dt, ship_dates
 HORIZON_DAYS = 14
 
 
-def snapshot(q, as_of, window_days):
+def snapshot(q, as_of, window_days, project_receipts=None):
     now = dt(as_of)
-    ledger = _ledger(q, now, now + timedelta(days=HORIZON_DAYS), window_days, as_of)
+    ledger = _ledger(q, now, now + timedelta(days=HORIZON_DAYS), window_days, as_of, project_receipts)
     return ledger, ship_dates(ledger, now)
 
 
