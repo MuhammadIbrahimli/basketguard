@@ -19,6 +19,11 @@ jobs:
         with:
           node-version: "20"
 
+      - name: Host-side allocation and undo unit tests
+        run: |
+          python3 tests/test_action_chain_plan.py
+          python3 tests/test_journal.py
+
       - name: Install from scratch (scripts/install.sh)
         run: ./scripts/install.sh
 
