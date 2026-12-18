@@ -137,10 +137,12 @@ check("what-if: dry air means nothing to move", code == 200 and not dry["moves"]
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented, including Undo and the inbound sample", len(ops) == 33 and
+check("every UrlMap route is documented, including Undo and the inbound sample", len(ops) == 36 and
       {("get", "/demo/inbound-notice"), ("post", "/demo/inbound-notice"),
        ("get", "/demo/partner-sample"), ("get", "/demo/partner-sample/preview"),
        ("post", "/demo/partner-sample/apply/{proof}"), ("post", "/demo/partner-sample/undo"),
+       ("get", "/demo/partner-despatch/sample"), ("post", "/demo/partner-despatch/preview"),
+       ("post", "/demo/partner-despatch/apply/{proof}"),
        ("post", "/demo/inbound-notice/undo"), ("get", "/decisions/{uid}/documents/{docId}"),
        ("get", "/demo/state"), ("get", "/zones/accuracy"), ("post", "/decisions/{uid}/undo"),
        ("get", "/bi/supplier-shipments"), ("get", "/shortages/whatif")} <= set(ops), len(ops))
@@ -642,6 +644,41 @@ code, again = call(partner_sample + "/preview")
 check("public sample can apply again after Undo", code == 200 and
       call(partner_sample + "/apply/" + again.get("confirmation", "missing"), "POST")[0] == 200)
 check("Reset restores the public native sample and clears all page evidence",
+      call(A + "/demo/reset", "POST")[0] == 200 and not new_native_shipments() and not call(partner_sample)[1].get("active"))
+
+# Public "paste your own" despatch: same strict profile, checked against this warehouse.
+own = A + "/demo/partner-despatch"
+code, sample_doc = call(own + "/sample")
+sample_xml = sample_doc.get("xml", "") if isinstance(sample_doc, dict) else ""
+check("own despatch: sample text is served for editing", code == 200 and "<DespatchAdvice" in sample_xml)
+mine = sample_xml.replace('unitCode="C62">60<', 'unitCode="C62">40<')
+check("own despatch: edited copy differs from the sample", mine != sample_xml)
+check("own despatch: empty body is refused", call(own + "/preview", "POST", {})[0] == 400)
+check("own despatch: oversize document is refused", call(own + "/preview", "POST", {"xml": "<a>" + "x" * 13000 + "</a>"})[0] == 400)
+check("own despatch: DOCTYPE is refused",
+      call(own + "/preview", "POST", {"xml": '<?xml version="1.0"?><!DOCTYPE a [<!ENTITY e "x">]><a>&e;</a>'})[0] == 409)
+check("own despatch: not well-formed XML is refused", call(own + "/preview", "POST", {"xml": "<DespatchAdvice>"})[0] == 409)
+code, bad = call(own + "/preview", "POST", {"xml": mine.replace("CRUNCHCO-DEMO", "SOMEONE-ELSE")})
+check("own despatch: another buyer is refused with a reason", code == 409 and "buyer" in str(bad.get("error", "")), bad)
+code, mine_preview = call(own + "/preview", "POST", {"xml": mine})
+check("own despatch: preview is read-only and uses the edited quantity",
+      code == 200 and mine_preview.get("own") is True and mine_preview.get("quantity") == 40 and
+      mine_preview.get("active") is False and not new_native_shipments(), mine_preview)
+own_proof = mine_preview.get("confirmation", "missing")
+check("own despatch: proof does not fit another document",
+      call(own + "/apply/" + own_proof, "POST", {"xml": sample_xml})[0] == 409 and not new_native_shipments())
+code, own_applied = call(own + "/apply/" + own_proof, "POST", {"xml": mine})
+check("own despatch: record creates one native shipment",
+      code == 200 and own_applied.get("active") is True and own_applied.get("own") is True and
+      len(new_native_shipments()) == 1 and not own_applied.get("audit"), own_applied)
+check("own despatch: state shows it", call(partner_sample)[1].get("own") is True)
+check("own despatch: a second record is refused", call(own + "/apply/" + own_proof, "POST", {"xml": mine})[0] == 409
+      and len(new_native_shipments()) == 1)
+code, undone = call(partner_sample + "/undo", "POST")
+check("own despatch: Undo removes it", code == 200 and undone.get("restored") and not new_native_shipments())
+code, again = call(own + "/preview", "POST", {"xml": mine})
+check("own despatch: Reset also removes it",
+      call(own + "/apply/" + again.get("confirmation", "missing"), "POST", {"xml": mine})[0] == 200 and
       call(A + "/demo/reset", "POST")[0] == 200 and not new_native_shipments() and not call(partner_sample)[1].get("active"))
 
 # Leave the live forecast behind: the humidity checks above used the bundled sample feed,

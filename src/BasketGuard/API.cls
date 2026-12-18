@@ -32,6 +32,9 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/demo/partner-sample/preview" Method="GET" Call="PartnerSamplePreview"/>
   <Route Url="/demo/partner-sample/apply/:proof" Method="POST" Call="ApplyPartnerSample"/>
   <Route Url="/demo/partner-sample/undo" Method="POST" Call="UndoPartnerSample"/>
+  <Route Url="/demo/partner-despatch/sample" Method="GET" Call="PartnerDespatchSample"/>
+  <Route Url="/demo/partner-despatch/preview" Method="POST" Call="PartnerDespatchPreview"/>
+  <Route Url="/demo/partner-despatch/apply/:proof" Method="POST" Call="ApplyPartnerDespatch"/>
   <Route Url="/demo/inbound-notice" Method="GET" Call="InboundNoticeState"/>
   <Route Url="/demo/inbound-notice" Method="POST" Call="ApplyInboundNotice"/>
   <Route Url="/demo/inbound-notice/undo" Method="POST" Call="UndoInboundNotice"/>
@@ -469,6 +472,50 @@ ClassMethod LivePartnerSample(action As %String) As %Status [ Private ]
     if $isobject(%request.Content) && (%request.Content.Size > 0) quit ..BadRequest("No documents can be uploaded to this sample.")
     set r = $select((action = "state") || (action = "preview") || (action = "undo"): ##class(BasketGuard.PartnerSample).Run(action),
                     1: ##class(BasketGuard.PartnerSample).Run("apply", action))
+    if r.%IsDefined("httpStatus") {
+        set %response.Status = r.httpStatus
+        do r.%Remove("httpStatus")
+    }
+    write r.%ToJSON()
+    quit $$$OK
+}
+
+/// GET /demo/partner-despatch/sample — the bundled UBL 2.1 DespatchAdvice as text, to edit and paste back.
+ClassMethod PartnerDespatchSample() As %Status
+{
+    write {"xml": (##class(BasketGuard.PartnerSample).SampleXML())}.%ToJSON()
+    quit $$$OK
+}
+
+/// POST /demo/partner-despatch/preview {"xml": "<DespatchAdvice ...>"} — preview your own UBL 2.1 DespatchAdvice without writing anything.
+/// Same strict profile and SCO checks as the bundled sample: known supplier, carrier, places and open PO lines, up to 12,000 bytes.
+ClassMethod PartnerDespatchPreview() As %Status
+{
+    quit ..LeaseRoute("LivePartnerDespatch", "read", "preview")
+}
+
+/// POST /demo/partner-despatch/apply/{proof} {"xml": "<DespatchAdvice ...>"} — record the same document in SCO after a matching preview.
+/// Undo with POST /demo/partner-sample/undo; Reset demo also removes it.
+ClassMethod ApplyPartnerDespatch(proof As %String) As %Status
+{
+    if '$match(proof, "[a-f0-9]{64}") quit ..BadRequest("Run a fresh preview of your document before recording it.")
+    quit ..LeaseRoute("LivePartnerDespatch", "write", proof)
+}
+
+ClassMethod LivePartnerDespatch(action As %String) As %Status [ Private ]
+{
+    set why = "Send {""xml"": ""...""} with one UBL 2.1 DespatchAdvice of up to 12,000 bytes."
+    if '$isobject(%request.Content) || (%request.Content.Size = 0) || (%request.Content.Size > 60000) quit ..BadRequest(why)
+    try {
+        set body = {}.%FromJSON(%request.Content)
+        set raw = $zconvert(body.%Get("xml"), "O", "UTF8")
+    } catch {
+        set raw = ""
+    }
+    if (raw = "") || ($length(raw) > 12000) quit ..BadRequest(why)
+    set payload = $system.Encryption.Base64Encode(raw, 1)
+    set r = $select(action = "preview": ##class(BasketGuard.PartnerSample).Run("preview", "", payload),
+                    1: ##class(BasketGuard.PartnerSample).Run("apply", action, payload))
     if r.%IsDefined("httpStatus") {
         set %response.Status = r.httpStatus
         do r.%Remove("httpStatus")

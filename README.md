@@ -158,11 +158,11 @@ Open [Who to call on Monday](https://github.com/MuhammadIbrahimli/basketguard/tr
 
 ## Partner despatch advice intake (local operator)
 
-[Preview, confirm, inspect and undo a real UBL 2.1 DespatchAdvice](docs/partner-intake.md) using the authenticated local operator CLI. It can revise a native SCO inbound ETA or record a despatched shipment against a matching PO; the comparison names the affected store orders. The public demo remains bundled-sample only.
+[Preview, confirm, inspect and undo a real UBL 2.1 DespatchAdvice](docs/partner-intake.md) using the authenticated local operator CLI. It can revise a native SCO inbound ETA or record a despatched shipment against a matching PO; the comparison names the affected store orders. The live demo runs the same checks on a document you paste (see below).
 
 ## Live demo on InterSystems Developer Cloud
 
-**Preview a new supplier despatch.** In the same panel, preview 60 Candy Canes on the Dec 14 plan without editing SCO. Review the affected store orders, then click **Record despatch in SCO** to create the matching native inbound shipment and PO line link, or **Undo despatch** to remove them. Only the bundled sample is available on the public site; modeled orders are not actual shipments.
+**Preview a new supplier despatch.** In the same panel, preview 60 Candy Canes on the Dec 14 plan without editing SCO. Review the affected store orders, then click **Record despatch in SCO** to create the matching native inbound shipment and PO line link, or **Undo despatch** to remove them. To try your own document, open **Paste your own UBL despatch**, load the sample to edit (or paste a UBL 2.1 DespatchAdvice up to 12,000 bytes), preview it and record it. It goes through the same strict profile and SCO checks: buyer, supplier, carrier, places, open PO lines and units left to ship. The API is `POST /demo/partner-despatch/preview` and `/apply/{proof}` with `{"xml": "..."}`. Modeled orders are not actual shipments.
 
 **Try a supplier delay notice.** In the dashboard, **Apply sample notice** switches to the Dec 15 planning scenario and replays a bundled UBL 2.1 DespatchAdvice. It changes only the matched inbound shipment's estimated arrival, checks which store orders need more time to pack, and distinguishes that from missing a ship date. **Undo sample notice** restores the previous SCO estimate. Nothing is sent, and there is no upload.
 
