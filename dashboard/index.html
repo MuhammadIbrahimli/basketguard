@@ -485,7 +485,9 @@ function decisionRecord(x) {
   const docLinks = docs.length ? `<p>Documents: ${docs.map(d => {
     const label = esc(d.id) + " (" + esc(d.status) + ")";
     const path = API + "/decisions/" + encodeURIComponent(x.issue) + "/documents/" + encodeURIComponent(d.id);
-    return STATIC || x.undoneAt ? label : `<a href="${esc(path)}" download>${label}</a>`;
+    if (STATIC || x.undoneAt) return label;
+    const xml = d.hasUBL ? ` · <a href="${esc(path)}?format=ubl" aria-label="Download UBL XML draft for ${esc(d.id)}" download>UBL XML draft</a>` : "";
+    return `<a href="${esc(path)}" download>${label}</a>${xml}`;
   }).join(", ")}</p>` : "";
   const undo = x.undoneAt ? `<p class="muted">Undone by ${esc(x.undoneBy ?? "")} at ${esc(x.undoneAt)} UTC. New SCO issue: ${esc(x.reopenedIssue ?? "")}.</p>` :
     (!STATIC && x.canUndo ? `<button type="button" class="undoBtn" data-uid="${esc(x.issue)}">Undo</button>` : "");

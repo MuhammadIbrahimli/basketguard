@@ -39,7 +39,8 @@ def plan(q, journal, before, after, part, as_of):
             journal.insert("SC_Data.SalesShipmentLine", {"uid": shipment + "-" + str(n), "salesShipmentId": shipment,
                           "lineNumber": str(n), "salesOrderId": order, "salesOrderLineId": line,
                           "salesOrderLineNumber": line_no, "productId": product, "quantityShipped": 0, "unitOfMeasure": uom})
-            payload.append({"salesOrderLine": line, "product": product, "plannedQuantity": str(qty), "unit": uom})
+            payload.append({"salesOrderLine": line, "orderLineNumber": str(line_no), "product": product,
+                            "plannedQuantity": str(qty), "unit": uom})
         planned.append({"shipment": shipment, "order": order, "store": customer, "shipTo": destination,
                         "plannedShipDate": today, "lines": payload})
     return planned
