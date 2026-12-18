@@ -408,9 +408,9 @@ async function loadChristmas() {
     const L = d.lateAgainstAsked || {}, parts = (d.lateParts || []).map(p => p.part).join(", ");
     const why = [`${num(d.onAskedDate)} land on the day the store asked for`];
     if (L.dateGone) why.push(`${num(L.dateGone)} asked for a day a truck can no longer make`);
-    if (L.parts) why.push(`${num(L.parts)} wait for ${esc(parts) || "parts"}`);
-    if (L.queue) why.push(`${num(L.queue)} wait their turn for stock`);
-    if (d.noStock) why.push(`${num(d.noStock)} have no stock coming`);
+    if (L.parts) why.push(`${num(L.parts)} ${L.parts === 1 ? "waits" : "wait"} for ${esc(parts) || "parts"}`);
+    if (L.queue) why.push(`${num(L.queue)} ${L.queue === 1 ? "waits its" : "wait their"} turn for stock`);
+    if (d.noStock) why.push(`${num(d.noStock)} ${d.noStock === 1 ? "has" : "have"} no stock coming`);
     $("xmasWhy").innerHTML = why.join("; ") + ".";
     const days = d.days || [], top = Math.max(1, ...days.map(x => Math.max(x.arrive, x.wanted)));
     if ($("xmasDaysStrip").style) $("xmasDaysStrip").style.gridTemplateColumns = `repeat(${Math.max(1, days.length)},minmax(0,1fr))`;
