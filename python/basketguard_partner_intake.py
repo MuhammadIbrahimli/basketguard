@@ -276,6 +276,7 @@ def guard_native(run):
             locked.append((table, mode))
         yield
     finally:
+        # No IMMEDIATE: IRIS takes the release at the outer commit/rollback.
         for table, mode in reversed(locked):
             run(f"UNLOCK TABLE {table} IN {mode} MODE")
 

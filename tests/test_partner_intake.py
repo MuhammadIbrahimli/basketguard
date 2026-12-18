@@ -4,6 +4,8 @@ from pathlib import Path
 import json
 import os
 import subprocess
+from queue import Queue, Empty
+from threading import Thread
 import sys
 import tempfile
 import urllib.error
@@ -36,6 +38,38 @@ def facts(ship):
 
 def set_eta(ts):
     iris('set r=##class(%SQL.Statement).%ExecDirect(,"UPDATE SC_Data.SupplyShipment SET estimatedTimeOfArrival = ? WHERE uid = ?", "' + ts + '","' + REVISED + '")')
+
+
+def contend_and_refuse(fixture, proof):
+    test = subprocess.Popen(["docker", "compose", "exec", "-T", "sco", "iris", "session", "IRIS", "-U", "SC"],
+                            cwd=ROOT, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT)
+    try:
+        cmd = '''set l=##class(%SQL.Statement).%ExecDirect(,"LOCK TABLE SC_Data.SupplyShipmentLine IN EXCLUSIVE MODE WAIT 2") write !,"LOCKREADY:",l.%SQLCODE,! hang 8
+set u=##class(%SQL.Statement).%ExecDirect(,"UNLOCK TABLE SC_Data.SupplyShipmentLine IN EXCLUSIVE MODE IMMEDIATE")
+halt
+'''
+        test.stdin.write(cmd)
+        test.stdin.close()
+        seen = Queue()
+        def wait_ready():
+            for line in test.stdout:
+                if line.strip().startswith("LOCKREADY:"):
+                    seen.put(line.strip())
+        reader = Thread(target=wait_ready, daemon=True)
+        reader.start()
+        try:
+            ready = seen.get(timeout=10)
+        except Empty as exc:
+            raise AssertionError("Competing native connection did not establish its lock") from exc
+        assert ready == "LOCKREADY:0", ready
+        refused(cli("apply", fixture, True, proof), "nothing was committed")
+    finally:
+        try:
+            test.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            test.kill()
+            test.wait()
 
 
 def cli(action, arg, allow_failure=False, proof=None):
@@ -84,6 +118,8 @@ print("PASS public app has no partner upload or arbitrary sample payload")
 refused(cli("preview", revise, allow_failure=True), "disabled")
 iris('set ^BasketGuard("partnerIntakeEnabled")=1,^BasketGuard("partnerIntakeBuyer")="CRUNCHCO-DEMO",^BasketGuard("asOf")="2026-12-15 08:00:00"')
 try:
+    no_role = iris('new $roles set $roles="" set r=##class(BasketGuard.PartnerIntake).Run("show","") write !,"ROLE:",r.error,!')
+    assert "authenticated local IRIS operator" in no_role, no_role
     iris('set ^BasketGuard("demo")=1')
     refused(cli("preview", revise, allow_failure=True), "disabled")
 finally:
@@ -102,6 +138,8 @@ try:
         wrong_xml = altered(tmp, revise, "not-ubl.xml", "<cbc:UBLVersionID>2.1</cbc:UBLVersionID>", "<cbc:NoSuchTag/>")
         refused(cli("preview", wrong_xml, allow_failure=True), "OASIS UBL")
         conflicting = altered(tmp, revise, "different.xml", "2026-12-22", "2026-12-23")
+        wrong_origin = altered(tmp, create, "wrong-origin.xml", "<cac:DespatchLocation><cbc:ID>SUP-0002", "<cac:DespatchLocation><cbc:ID>SUP-0003")
+        refused(cli("preview", wrong_origin, allow_failure=True), "own native location")
         cap = altered(tmp, create, "over-ship.xml", ">60</cbc:DeliveredQuantity>", ">999</cbc:DeliveredQuantity>")
         refused(cli("preview", cap, allow_failure=True), "unshipped purchase quantity")
         plan = cli("preview", revise)
@@ -136,6 +174,10 @@ try:
         plan = cli("preview", create)
         assert plan["state"] == "preview" and plan["mode"] == "create" and not facts(CREATED), plan
         assert plan["changed"] >= 27 and sum(x["before"] > x["after"] for x in plan["orders"] if x["before"] and x["after"]) == 27, plan
+        contend_and_refuse(create, plan["confirmation"])
+        assert not facts(CREATED), facts(CREATED)
+        refused(cli("show", plan["key"], True), "no receipt")
+        print("PASS competing native line lock refuses without writing the header, lines or audit")
         r = cli("apply", create, proof=plan["confirmation"])
         assert r["state"] == "applied" and len(r["journal"]) == 2, r
         created = facts(CREATED)
