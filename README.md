@@ -17,7 +17,7 @@
 
 The live demo has three separate SCO warehouses, so another visitor's decisions don't get in your way. If all three are in use, the page says when one frees up; meanwhile the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) shows every screen.
 
-[Watch the demo video](https://youtu.be/vz42pcurZtU).
+[Watch the demo video](https://youtu.be/S-8VVTNGVic).
 
 **Needs Supply Chain Orchestrator, not plain IRIS.** BasketGuard reads SCO's own tables (`SC_Data`), adds SCO Business KPIs and opens SCO issues, so it does not run on a plain InterSystems IRIS instance. The supported way to try it is the one-command Docker install below: `scripts/install.sh` pulls the free SCO Community image (`supplychainorchestrator-community:2026.1-1.7.3`) and sets everything up. To see it working, open the dashboard at http://localhost:42773/api/basketguard/ and run `tests/test_api.py`. IPM install also needs an SCO instance, see [Install with IPM](#install-with-ipm).
 
@@ -335,7 +335,7 @@ module.xml         IPM package definition
 | Complete the Survey | Survey submitted | + |
 | First Article on Developer Community | [Sam's Monday in Supply Chain Orchestrator: KPIs, an issue from the weather, and a plan you can act on](https://community.intersystems.com/node/591573) | + |
 | Second Article on Developer Community | Spanish translation of the first article: [El lunes de Sam en Supply Chain Orchestrator](https://es.community.intersystems.com/post/el-lunes-de-sam-en-supply-chain-orchestrator-kpi-una-incidencia-por-el-tiempo-y-un-plan-para). A follow-up article on SCO issue analysis is also published: [From a to-do list to a closed issue](https://community.intersystems.com/post/do-list-closed-issue-letting-sam-decide-inside-supply-chain-orchestrator) | + |
-| Video | [Sam's Monday morning in BasketGuard](https://youtu.be/vz42pcurZtU) (YouTube, under 5 minutes, the working app) | + |
+| Video | [BasketGuard: From Stock Shortage to Closed SCO Issue & Back](https://youtu.be/S-8VVTNGVic) (YouTube, a screen recording of the live demo) | + |
 
 ## Use of AI
 
