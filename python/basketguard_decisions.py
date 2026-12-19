@@ -207,7 +207,7 @@ def expiry_case(lots, costs, window_days):
             "impact": "%s is already lost to expiry; %s more expires unsold unless the lots go to local outlets now." % (usd(dv), usd(sv)),
             "recommendation": opts[0]["name"],
             "lead": "%s cannot go to stores: %s." % (count(len(dead) + len(soon), "lot"), opts[0]["name"][0].lower() + opts[0]["name"][1:]),
-            "fingerprint": fingerprint(["expiry", sorted(x["uid"] for x in dead), sorted(x["uid"] for x in soon)]),
+            "fingerprint": fingerprint(["expiry", sorted(x["uid"] for x in dead), sorted(x["uid"] for x in soon), opts]),
             "options": opts}
 
 
