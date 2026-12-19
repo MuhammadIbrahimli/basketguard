@@ -154,11 +154,32 @@ check("zone plan names zones in plain words", all(m["fromZoneName"] and m["toZon
 code, dry = call(A + "/zones?outdoorPeak=40")
 check("what-if: dry air means nothing to move", code == 200 and not dry["moves"] and not dry["unmoved"], dry.get("headline"))
 
+# Monday shift plan: the recommended work fitted into the crew and the clock, saved as SCO work orders
+code, sh = call(A + "/shift?crew=6&hours=8")
+today_h = sum(t["hours"] for t in sh.get("today", []))
+check("shift plan fits today's tasks into 6 people x 8 hours", code == 200 and sh["crewHours"] == 48 and today_h <= 48.5 and sh["today"], (code, today_h))
+check("shift plan starts with the late-truck call and keeps every task inside the shift",
+      sh["today"][0]["kind"] == "shortage" and all(t["startAt"] <= t["endAt"] <= sh["today"][-1]["endAt"] for t in sh["today"]), sh["today"][:1])
+check("shift plan counts all the work once: today plus next shift", abs(today_h + sum(t["hours"] for t in sh["nextShift"]) - sh["workNeededHours"]) < 1.0, (today_h, sh["workNeededHours"]))
+code, small = call(A + "/shift?crew=2&hours=4")
+check("a smaller crew pushes more work to the next shift", code == 200 and len(small["nextShift"]) > len(sh["nextShift"]) and sum(t["hours"] for t in small["today"]) <= 8.5, (len(small.get("nextShift", [])), len(sh["nextShift"])))
+code, _ = call(A + "/shift?crew=0")
+check("shift plan refuses a crew of 0", code == 400, code)
+code, saved = call(A + "/shift?crew=6&hours=8", "POST")
+code2, orders = call("/api/SC/scdata/v1/bgworkorders")
+check("Save writes one SCO work order (custom object BGWorkOrder) per task through SCO's Data API",
+      code == 200 and saved["saved"] == len(sh["today"]) and code2 == 200 and len(orders) == saved["saved"] and all(o["state"] == "planned" and o["startAt"].endswith("Z") for o in orders), (code, saved, code2, len(orders) if isinstance(orders, list) else orders))
+code, again = call(A + "/shift?crew=6&hours=8")
+check("the plan shows the saved work orders", len(again.get("saved", [])) == saved.get("saved"), len(again.get("saved", [])))
+code, gone = call(A + "/shift", "DELETE")
+code2, orders = call("/api/SC/scdata/v1/bgworkorders")
+check("Remove deletes the saved work orders from SCO", code == 200 and gone["removed"] == saved.get("saved") and orders == [], (gone, orders))
+
 # Community Idea DPI-I-767: API docs generated from the compiled class
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented, including Undo and the inbound sample", len(ops) == 39 and
+check("every UrlMap route is documented, including Undo and the inbound sample", len(ops) == 42 and
       {("get", "/christmas"), ("get", "/demo/inbound-notice"), ("post", "/demo/inbound-notice"),
        ("get", "/demo/partner-sample"), ("get", "/demo/partner-sample/preview"),
        ("post", "/demo/partner-sample/apply/{proof}"), ("post", "/demo/partner-sample/undo"),
@@ -166,12 +187,13 @@ check("every UrlMap route is documented, including Undo and the inbound sample",
        ("post", "/demo/partner-despatch/apply/{proof}"),
        ("post", "/demo/inbound-notice/undo"), ("get", "/decisions/{uid}/documents/{docId}"),
        ("get", "/demo/state"), ("get", "/zones/accuracy"), ("post", "/decisions/{uid}/undo"),
-       ("get", "/bi/supplier-shipments"), ("get", "/shortages/whatif")} <= set(ops), len(ops))
+       ("get", "/bi/supplier-shipments"), ("get", "/shortages/whatif"),
+       ("get", "/shift"), ("post", "/shift"), ("delete", "/shift")} <= set(ops), len(ops))
 check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
 check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
 documented = {"/lots/next/{item}": "/lots/next/PART003", "/suppliers/ontime": "/suppliers/ontime", "/humidity": "/humidity",
               "/decisions": "/decisions", "/kpi/{name}": "/kpi/BG_SupplierOnTime", "/christmas": "/christmas",
-              "/zones": "/zones", "/monday": "/monday", "/shortages/whatif": "/shortages/whatif?part=PART001&units=50&arrives=2026-12-14"}
+              "/zones": "/zones", "/shift": "/shift?crew=6&hours=8", "/monday": "/monday", "/shortages/whatif": "/shortages/whatif?part=PART001&units=50&arrives=2026-12-14"}
 drift = {}
 for path, live in documented.items():
     schema = spec["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]["schema"]

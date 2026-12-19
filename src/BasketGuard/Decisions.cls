@@ -831,6 +831,7 @@ ClassMethod Reset() As %DynamicObject
             set lots = lots + 1
         }
         &sql(DELETE FROM BasketGuard_Data.Decision)
+        set workOrders = ##class(BasketGuard.Shift).Remove("*")
         kill ^BasketGuard("workflowLastError"), ^BasketGuard("analysisAsked"), ^BasketGuard("workflowRescued")
         set ^BasketGuard("asOf") = ##class(BasketGuard.Util).#DEFAULTASOF
         tcommit
