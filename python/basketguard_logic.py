@@ -120,11 +120,23 @@ def scorecard(q, as_of):
         # expected slip per delivery, used to turn a promised date into a likely date
         s["expectedSlipDays"] = round(s["daysLateTotal"] / d, 1) if d else 0.0
         s.pop("daysLateTotal")
-        s["rating"] = "good" if (s["onTimePct"] or 0) >= 90 else "watch" if (s["onTimePct"] or 0) >= 75 else "poor"
         out.append(s)
-    out.sort(key=lambda s: (s["onTimePct"] if s["onTimePct"] is not None else 101))
-    return {"asOf": as_of, "definition": "On time = delivered no later than the supplier's committed arrival date. byRequested counts deliveries that arrived by the date CrunchCo asked for.",
-            "suppliers": out}
+    # Every CrunchCo supplier misses its own promise often (about 55-67%), so a fixed bar would
+    # call them all the same. Rank them against each other instead: that is who to call first.
+    rated = [s for s in out if s["onTimePct"] is not None]
+    avg = round(sum(s["onTimePct"] for s in rated) / len(rated), 1) if rated else None
+    for i, s in enumerate(sorted(rated, key=lambda s: (-s["onTimePct"], -(s["byRequestedPct"] or 0)))):
+        s["rank"] = i + 1
+        s["rating"] = ("better than most" if s["onTimePct"] >= avg + 3 else
+                       "worse than most" if s["onTimePct"] <= avg - 3 else "about average")
+    out.sort(key=lambda s: s.get("rank", 99))
+    return {"asOf": as_of,
+            "definition": ("On time = delivered no later than the supplier's committed arrival date. byRequested counts deliveries "
+                           "that arrived by the date CrunchCo asked for. rank 1 is the most often on time. rating compares a supplier "
+                           "with the average of all suppliers (%s%% on time): 3 points or more above is 'better than most', 3 or more "
+                           "below is 'worse than most'. expectedSlipDays is the average days late per delivery, counting on-time "
+                           "deliveries as 0; BasketGuard adds it to a promised date to get the likely date." % avg),
+            "averageOnTimePct": avg, "suppliers": out}
 
 
 def _ledger(q, now, horizon, window_days, as_of, project_receipts=None):
@@ -360,7 +372,7 @@ def brief(q, as_of, horizon_days=14, window_days=21):
                          "valueExpired": money(sum(e["value"] for e in expiring if e["daysToExpiry"] <= 0)),
                          "valueExpiring": money(sum(e["value"] for e in expiring if e["daysToExpiry"] > 0))},
             "actions": actions, "shortages": shortages, "ordersAtRisk": at_risk[:50],
-            "lateOrdersByStore": late_by_store, "expiringLots": expiring[:50], "expiringLotsNote": ("The first 50 of %d lots, soonest first; the headline counts all of them." % len(expiring) if len(expiring) > 50 else "All lots."), "suppliers": card["suppliers"]}
+            "lateOrdersByStore": late_by_store, "expiringLots": expiring[:50], "expiringLotsNote": ("The first 50 of %d lots, soonest first; the headline counts all of them." % len(expiring) if len(expiring) > 50 else "All lots."), "suppliers": card["suppliers"], "suppliersAverageOnTimePct": card["averageOnTimePct"]}
 
 
 def ship_dates(L, now, extra=None):
@@ -488,7 +500,7 @@ def late_why(n):
         return ""
     if not slip:
         return " (its date has passed, so the earliest day it can still come)"
-    return (" (its date has passed, so BasketGuard counts %s usual slip of %s %s from today)"
+    return (" (its date has passed; %s usual slip is %s %s from today)"
             % (owner(n["supplier"]), ("%.1f" % slip).rstrip("0").rstrip("."), "day" if abs(slip - 1) < 0.05 else "days"))
 
 

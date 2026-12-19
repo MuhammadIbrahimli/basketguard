@@ -6,7 +6,8 @@ const auth = "Basic " + Buffer.from(process.argv[3] || "superuser:SYS").toString
 // The page is kept in parts and put together by the server (BasketGuard.API ServeFile).
 const dir = __dirname + "/../dashboard/";
 const html = fs.readFileSync(dir + "index.html", "utf8")
-  .replace(/\/\*BG_FILE:([A-Za-z0-9_.\/-]+)\*\//g, (m, name) => fs.readFileSync(dir + name, "utf8"));
+  .replace(/\/\*BG_FILE:([A-Za-z0-9_.\/-]+)\*\//g, (m, name) => fs.readFileSync(dir + name, "utf8"))
+  .replace("/*BG_CASES*/", '<p class="muted">Loading…</p>');
 const script = html.split("<script>")[1].split("</script>")[0];
 const els = {};
 const el = id => els[id] || (els[id] = { id, innerHTML: "", textContent: "", value: "", onclick: null, dataset: {}, querySelectorAll: () => [] });

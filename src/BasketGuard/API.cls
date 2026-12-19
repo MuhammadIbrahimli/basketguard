@@ -220,8 +220,8 @@ ClassMethod LiveShortageWhatIf() As %Status [ Private ]
     quit $$$OK
 }
 
-/// GET /suppliers/ontime — supplier scorecard, worst first: on-time %, average days late, shipments in transit past their promise.
-/// Response: {"asOf": "2026-12-14 08:00:00", "definition": "On time = delivered no later than the supplier's committed arrival date. byRequested counts deliveries that arrived by the date CrunchCo asked for.", "suppliers": [{"supplierId": "SUP-0001", "supplier": "North Pole Confections", "delivered": 304, "onTime": 169, "late": 135, "inTransit": 13, "inTransitPastPromise": 5, "openPOs": 28, "openPOValue": 88487.5, "byRequested": 287, "onTimePct": 55.6, "byRequestedPct": 94.4, "avgDaysLateWhenLate": 2.5, "expectedSlipDays": 1.1, "rating": "poor"}]}
+/// GET /suppliers/ontime — supplier scorecard, best first: rank, on-time % (against the promise and against the date CrunchCo asked for), a rating against the average of all suppliers, average days late, shipments in transit past their promise.
+/// Response: {"asOf": "2026-12-14 08:00:00", "definition": "On time = delivered no later than the supplier's committed arrival date. byRequested counts deliveries that arrived by the date CrunchCo asked for. rank 1 is the most often on time. rating compares a supplier with the average of all suppliers (59.7% on time): 3 points or more above is 'better than most', 3 or more below is 'worse than most'. expectedSlipDays is the average days late per delivery, counting on-time deliveries as 0; BasketGuard adds it to a promised date to get the likely date.", "averageOnTimePct": 59.7, "suppliers": [{"supplierId": "SUP-0003", "supplier": "Cocoa Ridge Chocolatiers", "delivered": 276, "onTime": 185, "late": 91, "inTransit": 20, "inTransitPastPromise": 10, "openPOs": 43, "openPOValue": 111615.0, "byRequested": 247, "onTimePct": 67.0, "byRequestedPct": 89.5, "avgDaysLateWhenLate": 2.1, "expectedSlipDays": 0.7, "rank": 1, "rating": "better than most"}]}
 ClassMethod SupplierOnTime() As %Status
 {
     quit ..LeaseRoute("LiveSupplierOnTime", "read")
@@ -260,7 +260,7 @@ ClassMethod LiveChristmas() As %Status [ Private ]
 }
 
 /// GET /humidity — stored hourly humidity around now, the alert threshold and open humidity issues (times in UTC).
-/// Response: {"location": "LOC-WARE-001", "threshold": 80, "timesAreUTC": true, "now": "2026-12-19 06:59:15", "hours": [{"time": "2026-12-18 07:00:00", "rh": 80, "tempC": -1.4, "source": "open-meteo"}], "openIssues": [{"uid": "BG-HUM-20261219044912", "description": "Humidity 86% forecast at the warehouse, 12-20 02:00 UTC. Protect cookies.", "severity": 2, "urgency": 2, "created": "2026-12-19 04:49:12.688"}]}
+/// Response: {"location": "LOC-WARE-001", "threshold": 80, "timesAreUTC": true, "now": "2026-12-19 06:59:15", "hours": [{"time": "2026-12-18 07:00:00", "rh": 80, "tempC": -1.4, "source": "open-meteo"}], "openIssues": [{"uid": "BG-HUM-20261219044912", "description": "Humidity 86% forecast at the warehouse, 12-20 02:00 UTC. Protect cookies.", "severity": 2, "urgency": 2, "raisedAt": "2026-12-19 04:49:12.688"}], "raisedAtIs": "the real clock time SCO raised the issue (UTC). The warehouse itself is replayed at 'now', so the two differ in the demo."}
 ClassMethod Humidity() As %Status
 {
     quit ..LeaseRoute("LiveHumidity", "read")
@@ -868,6 +868,48 @@ ClassMethod BadRequest(message As %String) As %Status [ Private ]
     quit $$$OK
 }
 
+/// The open decisions as plain HTML, in the page before its script runs (the script redraws them).
+ClassMethod CasesHTML() [ Private ]
+{
+    try {
+        set d = ##class(BasketGuard.Decisions).State(), open = d.open
+        write "<p><b>", ..EscapeHTML(d.headline), "</b></p>"
+        write "<p>Each problem below is an SCO issue with priced options (as of ", ..EscapeHTML($extract(d.asOf, 1, 10)), "). The JSON is at <a href=""decisions"">decisions</a>.</p><ul>"
+        for i = 0:1:open.%Size() - 1 {
+            set c = open.%Get(i), rec = ""
+            set opts = $select($isobject(c.analysis) && $isobject(c.analysis.options): c.analysis.options, 1: [])
+            for j = 0:1:opts.%Size() - 1 { set o = opts.%Get(j) if (rec = "") && o.recommended set rec = o }
+            if (rec = "") && opts.%Size() set rec = opts.%Get(0)
+            write "<li><b>", ..EscapeHTML(c.title), "</b>"
+            write:rec'="" ": recommended <i>", ..EscapeHTML(rec.name), "</i>. ", ..EscapeHTML(rec.description)
+            write "</li>"
+        }
+        write "</ul>"
+    } catch {
+        write "<p class=""muted"">Loading…</p>"
+    }
+}
+
+/// Every route of this API as a plain table, in the docs page before its script runs.
+ClassMethod RoutesHTML() [ Private ]
+{
+    try {
+        set spec = {}.%FromJSON(##class(BasketGuard.OpenAPI).SpecJSON($classname(), "", "BasketGuard API"))
+        write "<table><tr><th>Method</th><th>Path</th><th>What it does</th></tr>"
+        set it = spec.paths.%GetIterator()
+        while it.%GetNext(.path, .item) {
+            set it2 = item.%GetIterator()
+            while it2.%GetNext(.method, .op) {
+                continue:'$isobject(op)
+                write "<tr><td>", $zconvert(method, "U"), "</td><td><code>", ..EscapeHTML(path), "</code></td><td>", ..EscapeHTML(op.summary), "</td></tr>"
+            }
+        }
+        write "</table>"
+    } catch {
+        write "<p class=""muted"">Loading the OpenAPI description…</p>"
+    }
+}
+
 ClassMethod ServeFile(rel As %String) As %Status [ Private ]
 {
     set %response.ContentType = "text/html"
@@ -888,6 +930,9 @@ ClassMethod ServeFile(rel As %String) As %Status [ Private ]
         set marker = $extract(html, at, end - 3), part = ""
         if marker = "FONTS" set part = dir_"fonts/fonts.css"
         if $extract(marker, 1, 5) = "FILE:" set part = dir_$extract(marker, 6, *)
+        // Readers without JavaScript (and tools that only read the HTML) get the answers in the page itself.
+        if marker = "CASES" do ..CasesHTML()
+        if marker = "ROUTES" do ..RoutesHTML()
         if (part '= "") && (part '[ "..") && ##class(%File).Exists(part) {
             set inc = ##class(%Stream.FileCharacter).%New()
             set inc.TranslateTable = "UTF8"
