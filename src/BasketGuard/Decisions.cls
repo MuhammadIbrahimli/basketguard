@@ -297,7 +297,7 @@ ClassMethod State() As %DynamicObject
     // No summed "savings" figure: each option carries its own dollars and says what they are.
     quit {"asOf": (cases.asOf), "currency": "USD", "headline": (headline),
           "estimateNote": "Dollar figures are estimates per option, not measured savings: a shortage option's figure is money spent, a damp-air option's is stock still at risk, a spoiling-stock option's is stock lost (it assumes local outlets pay back about 50% of cost for lots inside the ship window). The damp-air plan uses sample (synthetic) zone logger data.",
-          "recommendedHours": ($fnumber(+$get(hours), "", 0)), "open": (open), "pending": (pending), "done": (..Done()), "lastFailure": (..LastFailure()),
+          "recommendedHours": (+$fnumber(+$get(hours), "", 0)), "open": (open), "pending": (pending), "done": (..Done()), "lastFailure": (..LastFailure()),
           "how": "Each problem is an SCO Issue. The planner chooses one native scenario. The card shows whether SCO Workflow or the direct closing API handled the choice."}
 }
 
