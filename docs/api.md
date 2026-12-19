@@ -17,10 +17,12 @@ All routes are under `/api/basketguard`. A local install uses IRIS password auth
 | `GET /shortages/whatif` | what if more of a short part arrives: which store orders can ship, and when (`?part=PART001&units=50&arrives=2026-12-16`) |
 | `GET /demo/state` | read-only shared-demo idle window and last visitor change |
 | `GET /decisions` | open SCO issues, priced options, workflow status, and decisions made in the last 24 hours |
-| `POST /decisions/{issue}` | select an SCO option (`{"option":1,"why":"..."}`); an asynchronous workflow submission returns 202 |
-| `POST /decisions/{issue}/undo` | restore saved values, record who undid the decision, and open a linked SCO issue; optional `{"why":"..."}` |
+| `POST /decisions/{uid}` | select an SCO option (`{"option":1,"why":"..."}`); an asynchronous workflow submission returns 202 |
+| `POST /decisions/{uid}/undo` | restore saved values, record who undid the decision, and open a linked SCO issue; optional `{"why":"..."}` |
 | `GET /decisions/{uid}/documents/{docId}` | Download an active, unsent 850- or 856-style JSON draft; returns 404 after Undo or Reset. |
-| `GET /selftest` | the checks behind "Check everything", with pass or fail |
+| `GET /selftest` | the checks behind "Check everything", with pass, fail or skipped |
+| `GET /sco/{entity}` | SCO's own Data API answer for `issues`, `bgproblems`, `bgzones`, `bgzoneslots`, `bgzonereadings`, `bgweatherreadings`, `bghumiditylimits`, `purchaseorders`, `purchaseorderlines`, `supplyshipments` or `salesshipments`, read-only (no login on the live demo) |
+| `GET /sco/{entity}/{uid}` | one record from SCO's own Data API |
 | `POST /demo/reset` | put stock, zones, decisions and the date back as installed |
 | `GET /asof` · `PUT /asof` | the as-of date (`{"asOf":"2026-12-14"}`), which rebuilds the cubes |
 | `GET /openapi.json` · `GET /docs` | OpenAPI 3.0.3 for this API (or `?class=` any REST class) · interactive explorer |

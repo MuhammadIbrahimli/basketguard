@@ -47,7 +47,7 @@ docker compose exec sco bash /opt/basketguard/scripts/unit_tests.sh
 
 | What you are judging | Where to see it | How long |
 |---|---|---|
-| **Uses SCO itself, not a copy of its data** | Live demo, **Do this first**: each card is a real SCO issue that SCO raised itself, through an issue KPI, and that waits in SCO workflow ([how](#sco-raises-the-issues)). Decide, then open **Changed fields** to see the native SCO records it wrote; **Undo** restores them and SCO reopens a linked issue. Field-by-field list: [Every write](#every-write-field-by-field-and-how-sco-reads-it-back) | 1 min |
+| **Uses SCO itself, not a copy of its data** | Live demo, **Do this first**: each card is a real SCO issue that SCO raised itself, through an issue KPI, and that waits in SCO workflow ([how](#sco-raises-the-issues)). Decide, then open **Changed fields** to see the native SCO records it wrote; **Undo** restores them and SCO reopens a linked issue. Field-by-field list: [Every write](#every-write-field-by-field-and-how-sco-reads-it-back); SCO's own records without a login: [`/api/basketguard/sco/issues`](https://basketguard.developer.iris-cloud.app/api/basketguard/sco/issues) | 1 min |
 | **Supplier documents in, native SCO records out** | Live demo, **Preview a new supplier despatch**: preview the UBL 2.1 sample, record it, Undo. Then **Paste your own UBL despatch** and edit the quantity or dates: the same strict checks run on your document | 2 min |
 | **Analytics and KPIs** | The five tiles under **Do this first** are SCO Business KPIs (names under each tile); four SCO analytics cubes back them; [Power BI report](https://github.com/MuhammadIbrahimli/basketguard/tree/main/bi) | 1 min |
 | **Real problem, real decision** | The first line of the dashboard: one decision in Sam's words, then three priced options per problem; the humidity forecast is turned into a zone-by-zone move plan using our synthetic sample [logger dataset](https://github.com/MuhammadIbrahimli/basketguard/blob/main/data/own/README.md) | 30 s |
@@ -63,30 +63,8 @@ What changed, version by version: [CHANGELOG.md](https://github.com/MuhammadIbra
 
 ## What Sam sees on Monday morning
 
-[![The BasketGuard dashboard: the day in one sentence and the "Do this first" block](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/dashboard.png)](https://basketguard.developer.iris-cloud.app/api/basketguard/)
+The dashboard opens with one decision in Sam's words, then **Do this first**: one card per problem (a short part, damp air, spoiling stock), each a real SCO issue that SCO raised through an issue KPI, with SCO's priced options and a button that carries the choice out and closes the issue. Below: the five KPI tiles with their targets, baskets at risk with a *What if more arrive?* check, the Christmas Eve countdown, the humidity chart and zone plan, the supplier scorecard, the next lot to pick, and **Done today** with **Changed fields** and **Undo**. Each option's dollars say what they are (spent, still at risk, lost), with work time beside them; there is no summed savings figure. The full tour, panel by panel: [docs/dashboard-tour.md](docs/dashboard-tour.md).
 
-As of Monday, December 14, 2026 (the contest snapshot), the dashboard opens with:
-
-1. **One decision**, in large type: *23 store orders wait for 50 more Candy Canes (12 ct). Chase Cocoa Ridge Chocolatiers' truck that was expected Tue, Dec 8: its 440 units cover them once the supplier confirms. 2 more problems below.* Under it, one line that reconciles the counts: 304 open store orders ship by Mon, Dec 28 ($26,895); 127 of them are already past their ship date; 23 ($1,995) cannot be packed until more Candy Canes arrive.
-2. **Do this first: decide in SCO**, the largest block. One card per open SCO issue, each with three options priced by SCO's issue analysis and a button that carries the choice out and closes the issue:
-   - *Short part:* chase the supplier's truck that is already late (records CrunchCo's requested arrival on the truck; its expected arrival and the store orders stay as they are until the supplier confirms), buy the missing units from another listed supplier, or wait (the orders ship a day later).
-   - *Damp air* (Open-Meteo weather for those days): move the stock above its limit to Mezzanine C, move only the worst item, or leave it.
-   - *Spoiling lots:* pull the expired lots and sell the rest locally, pull only the expired lots, or leave them.
-
-   Cards follow the clock, not the money: the overdue shortage first, then damp air (peaks within 48 hours), then lots that expire over days. Each option's dollars say what they are: money spent (short parts), stock still at risk (damp air) or stock lost (spoiling lots; the local-sale option assumes 50% recovery), with work time beside them. There is no summed "savings" figure. **Done today** lists what was decided, by whom and why, with **Undo**. The sheet replays Monday, December 14, and so does the weather: Open-Meteo's recorded weather for December 14 to 16 stands in for Monday's 48-hour forecast (set the as-of date to today for the live forecast).
-3. **Five SCO Business KPIs** in one ruled row: supplier on-time %, % of stock that can no longer ship, late store orders, value of those orders, and peak humidity over the next 48 hours.
-4. **Christmas Eve countdown:** every store order asked for by Dec 24, the day it lands (truck time from that store's past deliveries) and, when it lands after the asked day, why: the date is too close, a missing part, or waiting its turn for stock.
-5. **Baskets at risk.** Each short part, the orders and dollars it blocks, and the next delivery, with how far away the truck was last reported. Delivery dates are *likely* dates: the supplier's promise plus that supplier's average delay so far. Under it, **What if more arrive?**: pick the part, how many units and the day they land, and see which store orders can then ship and which still wait. With the 50 Candy Canes the plan says are short arriving today, all 23 waiting orders ($1,995) can ship; with 20, ten of them can.
-6. **Humidity** for the next 72 hours with the alert line. The SCO issue the feed opened is shown under the chart.
-7. **Supplier scorecard** with on-time bars and shipments in transit past their promised date.
-8. **Next lot to pick.** Choose an item and get the lot to pack first, plus the lots that were skipped and why.
-9. **Move before the damp spell.** Each storage zone's expected indoor peak for the coming forecast, and the stock that will sit above its humidity limit, with where to move it: *Caramel Popcorn Tin: 2,040 units from Dock A to Mezzanine C, caramel turns sticky above 60%* (the zone peaks follow the outside weather). Only stock that can still ship is moved (the same 21-day rule as the lot API), and moves stay within each zone's free capacity.
-10. The **lots that cannot ship** because they are expired or expire within 21 days.
-11. **Revenue by basket**, shipped and still open.
-
-An **As of** date at the top lets Sam replay any day. Changing it rebuilds the cubes, so the KPIs and the plan always agree.
-
-The page is laid out like a printed shipping sheet: paper, ink, one green for what is fine and brick red only for real problems, so the eye goes to the first step. Fonts ship with the app ([SIL OFL](https://github.com/MuhammadIbrahimli/basketguard/blob/main/dashboard/fonts/README.md)).
 
 ## How each task maps to SCO
 
@@ -104,42 +82,23 @@ The five KPIs are ordinary SCO Business KPIs, so they also appear in SCO's own K
 
 ### SCO raises the issues
 
-BasketGuard does not open its issues itself. Each problem Sam has to decide (a short part, damp air, spoiling stock) is a record of **BGProblem**, an SCO custom object that the installer creates with SCO's own model API (`POST /api/SC/scmodel/v1/objects`, definition in [`sco/BGProblem.json`](sco/BGProblem.json)); BasketGuard writes the records through the generated Data API (`/api/SC/scdata/v1/bgproblems`). Three **issue KPIs** (`issueKpi: true`; [`kpi/BG_ShortPartIssue.json`](kpi/BG_ShortPartIssue.json), `BG_DampAirIssue`, `BG_SpoilingStockIssue`) list the open problems of their kind from cube `BGProblems`, and SCO's own `UpdateKpiIssues` (`POST /api/SC/scbi/v1/kpiissues`) raises one issue per open problem, with `triggerType` `KPI`, the KPI's name as trigger and the KPI's analysis service as its process. When a problem is decided or gone, its record leaves the list and SCO's next KPI run closes the issue. BasketGuard then adds Sam's wording (category, title, severity, urgency) to SCO's issue through the Issue API. You can see both sides in SCO: `GET /api/SC/scdata/v1/bgproblems` lists each problem with the issues SCO raised for it, and `GET /api/SC/scdata/v1/issues` shows those issues with `triggerType: "KPI"`.
+BasketGuard finds the problems (its own logic over SCO's data), but it does not open their issues itself. Each problem Sam has to decide (a short part, damp air, spoiling stock) is a record of **BGProblem**, an SCO custom object that the installer creates with SCO's own model API (`POST /api/SC/scmodel/v1/objects`, definition in [`sco/BGProblem.json`](sco/BGProblem.json)); BasketGuard writes the records through the generated Data API (`/api/SC/scdata/v1/bgproblems`). Three **issue KPIs** (`issueKpi: true`; [`kpi/BG_ShortPartIssue.json`](kpi/BG_ShortPartIssue.json), `BG_DampAirIssue`, `BG_SpoilingStockIssue`) list the open problems of their kind from cube `BGProblems`, and SCO's own `UpdateKpiIssues` (`POST /api/SC/scbi/v1/kpiissues`) raises one issue per open problem, with `triggerType` `KPI`, the KPI's name as trigger and the KPI's analysis service as its process. When a problem is decided or gone, its record leaves the list and SCO's next KPI run closes the issue. BasketGuard then adds Sam's wording (category, title, severity, urgency) to SCO's issue through the Issue API. You can see both sides in SCO: `GET /api/SC/scdata/v1/bgproblems` lists each problem with the issues SCO raised for it, and `GET /api/SC/scdata/v1/issues` shows those issues with `triggerType: "KPI"`.
 
 ## Every write, field by field, and how SCO reads it back
 
-A decision changes only the records below, and every change goes through SCO's published Data Model API: `datamodelAPI.impl`, the code behind `/api/SC/scdata/v1`, called in-process (`CreatePurchaseOrder`, `UpdateSupplyShipment`, `DeleteSalesShipment` and so on, in `BasketGuard.DataApi`), so SCO validates every write. Issues are raised by SCO's own issue KPIs ([SCO raises the issues](#sco-raises-the-issues)), get Sam's wording through `UpdateIssue`, and are analysed, closed and completed through `scbiAPI` (`RunIssueAnalysis`, `CloseIssue`, `CompleteWorkflow`). The API calls run inside one IRIS transaction with the decision record and its change log, so a decision commits or rolls back as a whole. A test (`tests/test_sco_api_usage.py`) fails the build if any code writes an `SC_Data` table with SQL, saves an issue directly, or names an SCO class other than the published API implementations, the business-process extension points and the one exception listed below.
-
-| Decision | SCO table | What changes |
-|---|---|---|
-| Chase a late truck | `SupplyShipment` | `requestedTimeOfArrival` only; the supplier's `estimatedTimeOfArrival` is left alone |
-| Expedite an open order line | `PurchaseOrderLine` | `requestedDeliveryDate` |
-| Buy | `PurchaseOrder` + `PurchaseOrderLine` | a new open, unsent order and its one line |
-| Buy, or a faster order line, that frees a store order | `SalesShipment` + `SalesShipmentLine` | a new `Planned` dispatch, zero units shipped, `notifyCarrier` off |
-| Pull or sell locally | `ProductInventory` | `status` of the chosen lots (`BG-Pulled` or `BG-LocalSale`; SCO defines this field with no predefined values, and its own `ProductInventoryCube` shows it as *Inventory Status*) |
-| Move before the damp spell | BasketGuard zone tables | share of stock per zone and free capacity |
-
-Every changed field goes into the decision's change log with its old and new value. Open **Changed fields** under **Done today**, or read `done[].changes` from `GET /api/basketguard/decisions`:
+Every change BasketGuard makes to SCO goes through SCO's published APIs, in one IRIS transaction with its change log: business records and BasketGuard's own custom objects through the Data Model API (`datamodelAPI.impl`, the code behind `/api/SC/scdata/v1`), issues through SCO's issue KPIs and Issue API, analysis, closing and workflow through `scbiAPI`. The Candy Canes chase writes exactly one field:
 
 ```json
 [{"table": "SC_Data.SupplyShipment", "id": "79", "field": "requestedTimeOfArrival", "old": "2026-12-10 09:00:00", "new": "2026-12-14 08:00:00"}]
 ```
 
-SCO's Data API then shows the same records: `GET /api/SC/scdata/v1/purchaseorders/{uid}` for a new order, `GET /api/SC/scdata/v1/salesshipments/{uid}` for a planned dispatch (status `Planned`), and `GET /api/SC/scdata/v1/issues` for the closed issue with who decided and why. The end-to-end tests read every new record back this way. **Undo** compares each field with the logged new value first and puts back the old values and removes the records it created. If a later edit exists, undo stops and says so.
+On the live demo, read SCO's own answer without a login at `/api/basketguard/sco/{entity}` (for example [issues](https://basketguard.developer.iris-cloud.app/api/basketguard/sco/issues) or [bgproblems](https://basketguard.developer.iris-cloud.app/api/basketguard/sco/bgproblems)): the same JSON as `/api/SC/scdata/v1/{entity}`. The table of writes per decision, how Undo checks for later edits, the build-breaking guard test, and the three places BasketGuard goes past SCO's published APIs: [docs/sco-writes.md](docs/sco-writes.md).
 
-**Where BasketGuard goes past SCO's published APIs**, stated plainly:
-
-- The workflow callback moves the issue through `SC.Core.Util.IssueUtil.WorkflowActionStatus`, the same step SCO's own workflow action runs, because the Issue API has no public call for it.
-- On a busy server SCO can accept a choice (the issue shows `workflow action triggered`) and then hold its workflow callback in the production queue for many minutes. If the callback has not arrived 90 seconds after SCO accepted the choice, BasketGuard carries out that accepted choice itself, through the same code the callback runs, and **Done today** says so. A saved decision blocks any second run, so a late callback changes nothing.
-- BasketGuard fills SCO's issue analysis object (root cause, impact, scenarios) inside SCO's own analysis business process, the extension point SCO gives for custom analysis, and records the chosen option on it (`actionTaken`, `resolution`) when the decision is carried out.
 
 ## Zone-by-zone humidity plan (our own synthetic sample dataset)
 
-The contest data has one humidity number for the whole warehouse, but the dock bays get damp long before a dehumidified mezzanine does. BasketGuard ships its own dataset in [`data/own/`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/data/own/README.md): four storage zones, where each part is slotted, the humidity limit of each product family, and two weeks of hourly temperature and humidity readings from a logger in each zone next to a rooftop logger outside (1,344 rows, synthetic, made by `scripts/make_zone_dataset.py` from a fixed seed with the same physics).
+The contest data has one humidity number for the whole warehouse; BasketGuard adds a small synthetic dataset (four zones, slotting, humidity limits, two weeks of hourly zone and rooftop logger readings), stored as SCO custom objects. Per zone it learns temperature and moisture from outside, works out each zone's humidity for every hour of the next 48 (Magnus formula), and moves stock that will sit above its limit to the driest zone with room. On the replayed days Dock A reaches 99% on Tuesday at 7 AM, when outside is 97% at 14 °C; a held-out test on the loggers is off by 1.4 points on average. How it works and how far to trust it: [docs/zone-plan.md](docs/zone-plan.md).
 
-`BasketGuard.Zones` (Embedded Python) works from the physics, not a straight line on outside humidity: outside air carries a water-vapour pressure (its dew point), each zone has its own temperature, and a zone's relative humidity is its vapour pressure over saturation at that temperature. Per zone it fits two least-squares lines over the logger readings: zone temperature from outside temperature, and zone vapour pressure from outside vapour pressure (people, trucks and product add moisture; the mezzanine's dehumidifier takes it out). So the unheated Dock A, which follows outside temperature, stays as damp as outside, while the heated Aisle B reads drier. It works this out for every hour of the next 48, takes each zone's peak, joins SCO's `ProductInventory` and `Product` tables, and lists the stock that can still ship and will sit above its limit, with a move to the driest zone that has room. The humidity issue opens only when some stock will go above its own limit in its zone; the outside 80% stays as the KPI's watch line. Expired and soon-expiring lots are left out, because the plan already sends them to local sales or donation. The humidity Issue in SCO carries the move as `zonePlan`, and `GET /zones?outdoorPeak=95` answers "what if it gets wetter".
-
-The accuracy check fits each zone using only readings before its final 48 hours, then scores those held-out readings. It reports average and worst errors in RH percentage points and hits, misses, false alarms and correctly below-limit readings. BasketGuard flags lower confidence when average error reaches 5 points, the worst miss reaches 10 points, or a move's dry destination is too close to the limit. These synthetic loggers test the method, not a real site or a confidence interval.
 
 ## Interactive API docs (Community Idea DPI-I-767)
 
@@ -179,7 +138,7 @@ The same steps run on every push in [CI](https://github.com/MuhammadIbrahimli/ba
 
 ### Install with IPM
 
-The public IPM registry has release 1.4.2. GitHub `main` is newer (see [CHANGELOG.md](CHANGELOG.md)); to run the newest code, use the Docker install above.
+The public IPM registry has release 1.4.2; `module.xml` on GitHub `main` is 1.5.0, which adds what [CHANGELOG.md](CHANGELOG.md) lists since 1.4.2. To run the newest code, use the Docker install above.
 
 On an SCO instance: `zpm "install basketguard"` from the [public IPM registry](https://pm.community.intersystems.com/packages/basketguard) (it installs into namespace `SC`; plain IRIS lacks SCO's tables and KPI API). Steps for a fresh SCO container and how to check it worked: [docs/install-ipm.md](https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/install-ipm.md).
 

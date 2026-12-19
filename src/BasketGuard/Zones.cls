@@ -120,6 +120,10 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
             # The zone's own peak over the hours ahead: dew point outside, temperature inside.
             best = max(hours, key=lambda h: predict_zone(z["fit"], h[0], h[1]))
             z.update(predictedPeakRH=predict_zone(z["fit"], best[0], best[1]), peakAt=best[2], tempAtPeakC=zone_temp(z["fit"], best[1]))
+            # The outside air at the zone's own peak hour, and the zone's own dew point then: a zone can
+            # be damper than outside because it also gives off moisture (wet pallets, door traffic).
+            z["outsideAtPeak"] = {"rh": best[0], "tempC": best[1], "dewPointC": dew_point_c(best[0], best[1])}
+            z["dewPointAtPeakC"] = dew_point_c(min(100.0, z["predictedPeakRH"]), z["tempAtPeakC"])
         elif "base" in z:
             z["predictedPeakRH"] = predict(z["base"], z["gain"], peak)
         else:

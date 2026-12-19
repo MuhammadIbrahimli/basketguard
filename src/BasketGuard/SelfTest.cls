@@ -6,7 +6,7 @@ Class BasketGuard.SelfTest
 /// auth: the caller's Authorization header, so the KPI checks go through SCO's own KPI API as they do.
 ClassMethod Run(auth As %String = "") As %DynamicObject
 {
-    set out = {"checks": [], "passed": 0, "failed": 0, "ranAt": ($zdatetime($ztimestamp, 3)_" UTC")}
+    set out = {"checks": [], "passed": 0, "failed": 0, "skipped": 0, "ranAt": ($zdatetime($ztimestamp, 3)_" UTC")}
     set started = $zhorolog
     do ..Add(out, "Contest data", "Every row of the contest CSV files is in SCO's SC_Data tables", "Data")
     do ..Add(out, "Task 1", "The five BasketGuard Business KPIs answer through SCO's own KPI code", "Kpis", auth)
@@ -37,7 +37,7 @@ ClassMethod Add(out As %DynamicObject, task As %String, name As %String, method 
         set ok = 0, detail = "Error: "_$system.Status.GetErrorText(ex.AsStatus())
     }
     do out.checks.%Push({"task": (task), "name": (name), "pass": (''ok), "skipped": ($extract(detail, 1, 8) = "Skipped:"), "detail": (detail)})
-    if ok { set out.passed = out.passed + 1 } else { set out.failed = out.failed + 1 }
+    if 'ok { set out.failed = out.failed + 1 } elseif $extract(detail, 1, 8) = "Skipped:" { set out.skipped = out.skipped + 1 } else { set out.passed = out.passed + 1 }
 }
 
 ClassMethod Data(Output detail As %String, arg = "") As %Boolean

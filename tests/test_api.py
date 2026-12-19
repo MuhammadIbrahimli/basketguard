@@ -117,14 +117,18 @@ check("issue is visible in SCO's own Issues API", len(hum) >= 1, str(iss)[:200])
 check("SCO raised the humidity issue itself, through the damp-air issue KPI",
       any(i.get("triggerType") == "KPI" and i.get("triggerObjectId") == "BG_DampAirIssue" and i.get("impactedObjectType") == "BGProblem" for i in hum),
       [(i.get("uid"), i.get("triggerType"), i.get("triggerObjectId")) for i in hum])
-code, probs = call("/api/SC/scdata/v1/bgproblems")
-plist = probs if isinstance(probs, list) else (probs.get("items") or probs.get("data") or [])
+kpi_hum = [i for i in hum if i.get("impactedObjectType") == "BGProblem"]
+code, prob = call("/api/SC/scdata/v1/bgproblems/" + (kpi_hum[0]["impactedObjectId"] if kpi_hum else "none"))
+check("the problem behind the humidity issue is an SCO custom-object record in SCO's Data API",
+      code == 200 and isinstance(prob, dict) and prob.get("kind") == "zone" and prob.get("state") == "open", str(prob)[:300])
 for path, least in (("bgzones", 4), ("bgzonereadings", 100), ("bgweatherreadings", 48), ("bgzoneslots", 10), ("bghumiditylimits", 3)):
     code, rows = call("/api/SC/scdata/v1/" + path)
     rows = rows if isinstance(rows, list) else (rows.get("items") or rows.get("data") or [])
     check(f"BasketGuard's own data is an SCO custom object in SCO's Data API: /{path}", code == 200 and len(rows) >= least, (code, len(rows)))
-check("the problems behind the issues are SCO custom-object records in SCO's Data API",
-      code == 200 and any(p.get("kind") == "zone" and p.get("state") == "open" for p in plist), str(probs)[:300])
+code, proxied = call(A + "/sco/bgproblems")
+check("GET /sco/bgproblems passes SCO's own Data API answer through, read-only", code == 200 and isinstance(proxied, list) and any(p.get("kind") for p in proxied), str(proxied)[:200])
+code, bad = call(A + "/sco/nosuchthing")
+check("GET /sco/{entity} refuses an entity outside its list", code == 400, code)
 code, v = kpi("BG_WarehouseHumidity")
 check("humidity KPI shows the 48h peak", code == 200 and v and v[0]["value"] >= 80, v)
 
@@ -154,7 +158,7 @@ check("what-if: dry air means nothing to move", code == 200 and not dry["moves"]
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented, including Undo and the inbound sample", len(ops) == 37 and
+check("every UrlMap route is documented, including Undo and the inbound sample", len(ops) == 39 and
       {("get", "/christmas"), ("get", "/demo/inbound-notice"), ("post", "/demo/inbound-notice"),
        ("get", "/demo/partner-sample"), ("get", "/demo/partner-sample/preview"),
        ("post", "/demo/partner-sample/apply/{proof}"), ("post", "/demo/partner-sample/undo"),

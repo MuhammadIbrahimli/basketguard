@@ -274,7 +274,7 @@
     </div>
   </main>
 </div>
-<script>window.BG_STATIC = {"savedAt": "2026-12-19 12:38 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-19 13:22 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -552,9 +552,9 @@ async function loadZones() {
     const f = d.forecast;
     if (f.peakOutdoorRH == null) { $("zones").innerHTML = `<p>${esc(d.headline)}</p>`; return; }
     const zc = v => v >= 75 ? "var(--brick)" : v >= 65 ? "var(--ink)" : "var(--pine)";
-    let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Outside peak ${f.peakOutdoorRH}%${f.dewPointC != null ? ` at ${f.tempC}°C, dew point ${f.dewPointC}°C` : ""} (${esc(sourceName(f.source))}). Inside, each zone's humidity is the outside moisture it takes in over saturation at its own temperature; both lines are learned from two weeks of logger readings, so an unheated dock stays as damp as outside while a heated aisle reads drier.</span><br>${tag("warn", "Sample data")} <span class="muted">The zone loggers are synthetic, made for this demo; the outside weather is real Open-Meteo data.</span></p>`;
-    h += `<table><tr><th>Zone</th><th style="width:30%">Expected peak inside</th><th class="n">Zone temperature then</th><th class="n">Takes in outside moisture</th><th class="n">Training fit (R²)</th><th class="n">Stock above its limit</th></tr>` +
-      d.zones.map(z => `<tr><td><b>${esc(z.zoneId)}</b><br><span class="muted">${esc(z.name)}</span></td><td><div class="bar"><span style="width:${z.predictedPeakRH}%;background:${zc(z.predictedPeakRH)}"></span></div><span class="muted">${z.predictedPeakRH}%${z.peakAt ? " · " + esc(whTime(z.peakAt)) : ""}</span></td><td class="n">${z.tempAtPeakC != null ? z.tempAtPeakC + "°C" : "–"}</td><td class="n" title="Slope of the fitted line from outside to inside moisture">${z.gain >= 0.97 ? "all of it" : Math.round(z.gain * 100) + "%"}</td><td class="n">${z.r2}</td><td class="n">${z.unitsAtRisk ? `${num(z.unitsAtRisk)} units, ${z.productsAtRisk} item${z.productsAtRisk === 1 ? "" : "s"}` : "none"}</td></tr>`).join("") + "</table>";
+    let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Outside peak ${f.peakOutdoorRH}%${f.dewPointC != null ? ` at ${f.tempC}°C, dew point ${f.dewPointC}°C` : ""} (${esc(sourceName(f.source))}). Inside, each zone's humidity is the moisture it takes in from outside (plus a little of its own, from door traffic and pallets) over saturation at its own temperature, for every hour ahead; both lines are learned from two weeks of logger readings. A zone peaks when the outside air is both warm and damp, which need not be the hour of the outside humidity peak: the table shows the outside air at each zone's own peak.</span><br>${tag("warn", "Sample data")} <span class="muted">The zone loggers are synthetic, made for this demo; the outside weather is real Open-Meteo data.</span></p>`;
+    h += `<table><tr><th>Zone</th><th style="width:30%">Expected peak inside</th><th class="n">Zone temperature then</th><th class="n" title="Outside air at the zone's own peak hour">Outside then</th><th class="n">Takes in outside moisture</th><th class="n">Training fit (R²)</th><th class="n">Stock above its limit</th></tr>` +
+      d.zones.map(z => `<tr><td><b>${esc(z.zoneId)}</b><br><span class="muted">${esc(z.name)}</span></td><td><div class="bar"><span style="width:${z.predictedPeakRH}%;background:${zc(z.predictedPeakRH)}"></span></div><span class="muted">${z.predictedPeakRH}%${z.peakAt ? " · " + esc(whTime(z.peakAt)) : ""}</span></td><td class="n">${z.tempAtPeakC != null ? z.tempAtPeakC + "°C" : "–"}${z.dewPointAtPeakC != null ? `<br><span class="muted">dew point ${z.dewPointAtPeakC}°C</span>` : ""}</td><td class="n">${z.outsideAtPeak ? `${z.outsideAtPeak.rh}% at ${z.outsideAtPeak.tempC}°C<br><span class="muted">dew point ${z.outsideAtPeak.dewPointC}°C</span>` : "–"}</td><td class="n" title="Slope of the fitted line from outside to inside moisture">${z.gain >= 0.97 ? "all of it" : Math.round(z.gain * 100) + "%"}</td><td class="n">${z.r2}</td><td class="n">${z.unitsAtRisk ? `${num(z.unitsAtRisk)} units, ${z.productsAtRisk} item${z.productsAtRisk === 1 ? "" : "s"}` : "none"}</td></tr>`).join("") + "</table>";
     if (d.moves.length) h += `<table style="margin-top:28px"><tr><th>Move</th><th class="n">Units</th><th class="n">Value</th><th>From</th><th>To</th><th>Why</th></tr>` +
       d.moves.map(m => `<tr><td>${esc(m.name)}</td><td class="n">${num(m.unitsToMove)}</td><td class="n">${usd(m.value)}</td><td>${esc(m.fromZoneName || m.fromZone)} <span class="muted">${m.fromPeakRH}%</span></td><td>${esc(m.toZoneName || m.toZone)} <span class="muted">${m.toPeakRH}%</span></td><td class="muted">${esc(m.whatGoesWrong)} above ${m.limitRH}%${m.confidenceNote ? `<br>${tag("warn", m.confidence === "low" ? "Low confidence" : "Not checked")} ${esc(m.confidenceNote)}` : ""}</td></tr>`).join("") + "</table>";
     if (d.unmoved.length) h += `<p style="color:var(--brick)"><b>No dry zone has room for ${num(d.unmoved.reduce((a, u) => a + u.unitsLeft, 0))} more units</b> (${usd(d.valueNotMoved)}): close the bay doors and run the dehumidifiers in the zones they stay in.</p>`;
@@ -701,7 +701,7 @@ async function loadDecisions() {
     // Redraw only what changed, so a poll never closes a fold or moves a button under the pointer.
     const casesHtml = d.open.length ? d.open.map(c => {
       const k = KINDS[c.kind] || ["plain", c.kind], a = c.analysis;
-      const head = `${tag(k[0], k[1])} ${tag("plain", c.raisedBy ? "Raised by SCO's issue KPI " + c.raisedBy : "SCO issue")}<span class="muted" style="font-size:12px" title="SCO issue id"> ${esc(c.uid)}</span><h3>${esc(c.title)}</h3>`;
+      const head = `${tag(k[0], k[1])} <span title="SCO issue ${esc(c.uid)}">${tag("plain", c.raisedBy ? "Raised by SCO's issue KPI " + c.raisedBy : "SCO issue")}</span><h3>${esc(c.title)}</h3>`;
       if (a.status !== "ready") return `<div class="case">${head}${workflowNote(c.workflow)}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
       const opts = a.options.map(o => `<label class="opt${o.recommended ? " rec" : ""}"><input type="radio" name="opt-${esc(c.uid)}" value="${esc(o.number)}"${o.recommended ? " checked" : ""}>` +
         `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="${esc(costMeaning(c.kind, o)[1])}">${usd(o.costImpact)} ${costMeaning(c.kind, o)[0]}</span><span class="t" title="Work time">${hours(o.timeImpact)}</span><span class="ds">${esc(o.description)}</span></label>`).join("");
@@ -754,7 +754,7 @@ async function selfTest() {
   const box = $("checks");
   box.hidden = false; box.innerHTML = `<h2 class="sec" style="border:0;padding:0">Check everything</h2><p class="muted">Running the checks on the server…</p>`;
   const d = await get("/selftest");
-  box.innerHTML = `<h2 class="sec" style="border:0;padding:0">Check everything: ${d.allPassed ? tag("good", `all ${d.passed} passed`) : tag("bad", `${d.failed} of ${d.passed + d.failed} failed`)}</h2>` +
+  box.innerHTML = `<h2 class="sec" style="border:0;padding:0">Check everything: ${d.allPassed ? tag("good", `all ${d.passed} passed`) + (d.skipped ? " " + tag("plain", `${d.skipped} skipped`) : "") : tag("bad", `${d.failed} of ${d.passed + d.failed + (d.skipped || 0)} failed`)}</h2>` +
     `<table><tr><th>Result</th><th>Task</th><th>What is checked</th><th>Found</th></tr>` +
     d.checks.map(c => `<tr><td>${c.skipped ? tag("plain", "skipped") : c.pass ? tag("good", "pass") : tag("bad", "fail")}</td><td>${esc(c.task)}</td><td>${esc(c.name)}</td><td class="muted">${esc(c.detail)}</td></tr>`).join("") +
     `</table><p class="muted">Ran on the server at ${esc(d.ranAt)} in ${esc(d.seconds)} s. API: GET ${esc(API)}/selftest</p>`;
