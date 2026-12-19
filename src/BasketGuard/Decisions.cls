@@ -283,6 +283,7 @@ ClassMethod State() As %DynamicObject
         throw ex
     }
     lock -^BasketGuard("decisions")
+    do ..RescueAcceptedChoices()
     do ..ReconcileWorkflowNotes()
     set n = open.%Size()
     set headline = $select(n = 0: "Nothing waits for a decision right now.",
@@ -477,6 +478,33 @@ ClassMethod AuditWorker()
 
 /// Keep a later SCO Workflow note, but preserve the planner's actual submitted why.
 /// Touch only our closed issues whose resolution user still matches our receipt.
+/// SCO accepted a choice (the issue is "workflow action triggered") but its workflow callback
+/// has not arrived after 90 seconds: on a busy server the production can queue it for a long time.
+/// Carry out the accepted choice once through the same path the callback uses. A saved decision
+/// blocks any second run, so a late callback changes nothing.
+ClassMethod RescueAcceptedChoices()
+{
+    set uid = ""
+    for {
+        set uid = $order(^BasketGuard("workflowSubmit", uid), 1, sent)
+        quit:uid=""
+        continue:((##class(BasketGuard.Demo).Now() - $listget(sent, 5)) < 90)
+        set state = "" &sql(SELECT status INTO :state FROM SC_Data.Issue WHERE uid = :uid)
+        continue:state'="workflow action triggered"
+        lock +^BasketGuard("decisions"):1
+        continue:'$test
+        try {
+            set sent = $get(^BasketGuard("workflowSubmit", uid)), decided = ""
+            &sql(SELECT TOP 1 ID INTO :decided FROM BasketGuard_Data.Decision WHERE issueUid = :uid)
+            if (sent '= "") && (decided = "") {
+                set ^BasketGuard("workflowRescued", uid) = ##class(BasketGuard.Demo).Now()
+                do ..FinalizeWorkflow(uid, $listget(sent, 1), $listget(sent, 2), $listget(sent, 3), $listget(sent, 4))
+            }
+        } catch { }
+        lock -^BasketGuard("decisions")
+    }
+}
+
 ClassMethod ReconcileWorkflowNotes()
 {
     lock +^BasketGuard("decisions"):0
@@ -620,7 +648,7 @@ ClassMethod Done() As %DynamicArray
         set json = ..ReadJournal(d)
         do out.%Push({"issue": (d.issueUid), "kind": (d.kind), "title": (d.title), "option": (d.optionNumber), "optionName": (d.optionName),
                       "decidedBy": (d.decidedBy), "decidedAt": (d.decidedAt), "why": (d.why), "costAfter": (+d.costAfter),
-                      "valueProtected": (+d.valueProtected), "summary": (done.summary), "path": (d.path),
+                      "valueProtected": (+d.valueProtected), "summary": (done.summary), "path": (d.path), "lateCallback": ($data(^BasketGuard("workflowRescued", d.issueUid)) > 0),
                       "undoneAt": (d.undoneAt), "undoneBy": (d.undoneBy), "reopenedIssue": (d.reopenedIssue),
                       "canUndo": ((json '= "") && (d.undoneAt = "")), "changes": (..FieldChanges(json)),
                       "documents": (..DocumentList(json, d.undoneAt '= ""))})
@@ -744,7 +772,7 @@ ClassMethod Reset() As %DynamicObject
         &sql(UPDATE SC_Data.ProductInventory SET status = NULL WHERE status IN ('BG-Pulled', 'BG-LocalSale'))
         set lots = $select(SQLCODE = 0: %ROWCOUNT, 1: 0)
         &sql(DELETE FROM BasketGuard_Data.Decision)
-        kill ^BasketGuard("workflowLastError"), ^BasketGuard("analysisAsked")
+        kill ^BasketGuard("workflowLastError"), ^BasketGuard("analysisAsked"), ^BasketGuard("workflowRescued")
         set ^BasketGuard("asOf") = ##class(BasketGuard.Util).#DEFAULTASOF
         tcommit
         $$$ThrowOnError(##class(BasketGuard.Installer).BuildCubes())

@@ -273,7 +273,7 @@
     </div>
   </main>
 </div>
-<script>window.BG_STATIC = {"savedAt": "2026-12-19 03:51 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-19 04:52 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -625,7 +625,7 @@ function decisionRecord(x) {
   const undo = x.undoneAt ? `<p class="muted">Undone by ${esc(x.undoneBy ?? "")} at ${esc(x.undoneAt)} UTC. New SCO issue: ${esc(x.reopenedIssue ?? "")}.</p>` :
     (!STATIC && x.canUndo ? `<button type="button" class="undoBtn" data-uid="${esc(x.issue)}">Undo</button>` : "");
   return `<li>${tag("good", (KINDS[x.kind] || ["", x.kind])[1])} <b>${esc(x.optionName)}</b>: ${esc(x.summary || "")}
-    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.</span>${plannedDispatchProof(changes, !!x.undoneAt)}${detail}${docLinks}${undo}</li>`;
+    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.${x.lateCallback ? " SCO accepted this choice but its workflow callback was late, so BasketGuard carried out the accepted choice itself." : ""}</span>${plannedDispatchProof(changes, !!x.undoneAt)}${detail}${docLinks}${undo}</li>`;
 }
 async function undoDecision(b) {
   const msg = $("undoStatus");

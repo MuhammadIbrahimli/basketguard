@@ -154,6 +154,7 @@ SCO's Data API then shows the same records: `GET /api/SC/scdata/v1/purchaseorder
 
 - Business records (the table above) are written with SQL in one IRIS transaction, not through the Data API's create and update calls, so that a decision and its change log commit or roll back together and **Undo** can restore exact old values. SCO's Data API and UI read them back.
 - The workflow callback moves the issue through `SC.Core.Util.IssueUtil.WorkflowActionStatus`, the same step SCO's own workflow action runs, because the Issue API has no public call for it.
+- On a busy server SCO can accept a choice (the issue shows `workflow action triggered`) and then hold its workflow callback in the production queue for many minutes. If the callback has not arrived 90 seconds after SCO accepted the choice, BasketGuard carries out that accepted choice itself, through the same code the callback runs, and **Done today** says so. A saved decision blocks any second run, so a late callback changes nothing.
 - BasketGuard fills SCO's issue analysis object (root cause, impact, scenarios) inside SCO's own analysis business process, the extension point SCO gives for custom analysis.
 
 ## Zone-by-zone humidity plan (our own synthetic sample dataset)
