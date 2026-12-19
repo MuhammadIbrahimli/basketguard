@@ -174,6 +174,12 @@ def shortage_case(brief, costs, lead_days):
             "options": opts}
 
 
+def stock_value(q, costs):
+    """All stock on hand at what CrunchCo pays per unit: the scale for the expiry figures."""
+    return sum(float(n or 0) * costs.get(item, 0) for item, n in q(
+        "SELECT %EXACT(productId), quantity FROM SC_Data.ProductInventory WHERE quantity > 0"))
+
+
 def expiry_lots(q, as_of, window_days):
     now = dt(as_of)
     out = []
@@ -188,7 +194,7 @@ def expiry_lots(q, as_of, window_days):
     return out
 
 
-def expiry_case(lots, costs, window_days):
+def expiry_case(lots, costs, window_days, on_hand=0):
     dead = [x for x in lots if x["days"] <= 0 and x["status"] != PULLED]
     soon = [x for x in lots if x["days"] > 0 and x["status"] not in (PULLED, LOCAL)]
     if not dead and not soon:
@@ -214,12 +220,13 @@ def expiry_case(lots, costs, window_days):
                        dv + sv, 0, {"pull": False, "local": False}))
     return {"kind": "expiry", "category": "BG-Expiry", "objectType": "Location", "objectId": "LOC-WARE-001",
             "title": "%s of stock cannot go to stores (%s)" % (usd(dv + sv), count(len(dead) + len(soon), "lot")), "atStake": money(dv + sv),
-            "root": "%s already expired and %s expire within %d days, inside the store ship window."
-                    % (count(len(dead), "lot"), count(len(soon), "lot"), window_days),
+            "root": "%s already expired and %s expire within %d days, inside the store ship window.%s"
+                    % (count(len(dead), "lot"), count(len(soon), "lot"), window_days,
+                       " That is %.0f%% of the %s of stock on hand, at what CrunchCo pays per unit." % (100 * (dv + sv) / on_hand, usd(on_hand)) if on_hand else ""),
             "impact": "%s is already lost to expiry; %s more expires unsold unless the lots go to local outlets now." % (usd(dv), usd(sv)),
             "recommendation": opts[0]["name"],
             "lead": "%s cannot go to stores: %s." % (count(len(dead) + len(soon), "lot"), opts[0]["name"][0].lower() + opts[0]["name"][1:]),
-            "fingerprint": fingerprint(["expiry", sorted(x["uid"] for x in dead), sorted(x["uid"] for x in soon), opts]),
+            "fingerprint": fingerprint(["expiry", sorted(x["uid"] for x in dead), sorted(x["uid"] for x in soon), opts, round(on_hand)]),
             "options": opts}
 
 
@@ -227,7 +234,7 @@ def cases(q, brief, plan, as_of, window_days):
     costs = unit_costs(q)
     lead = {p: int(v) for p, v in q("SELECT %EXACT(uid), defaultLeadTime FROM SC_Data.Product WHERE defaultLeadTime > 0")}
     out = [c for c in (zone_case(plan), shortage_case(brief, costs, lead),
-                       expiry_case(expiry_lots(q, as_of, window_days), costs, window_days)) if c]
+                       expiry_case(expiry_lots(q, as_of, window_days), costs, window_days, stock_value(q, costs))) if c]
     nothing = sum(min(o["costImpact"] for o in c["options"] if o["action"] in ({"moves": "none"}, {"type": "wait"}, {"pull": False, "local": False}))
                   for c in out)
     return {"cases": out, "costOfDoingNothing": money(nothing),
