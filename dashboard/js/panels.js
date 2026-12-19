@@ -27,6 +27,7 @@ async function loadMonday() {
   try {
     const d = await get("/monday");
     if (!isLatest()) return;
+    briefMonday = d; renderShiftBrief();
     const h = d.headline;
     $("today").textContent = "Sam's shipping sheet · " + fmtLong(d.asOf);
     const s0 = d.shortages[0];

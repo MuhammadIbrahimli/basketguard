@@ -24,6 +24,22 @@
   .hello > div:first-child { flex:1 1 540px; min-width:0; }
   .date { margin:0 0 6px; font-size:11.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--pine); font-weight:500; }
   h1 { font:600 46px/1.1 var(--serif); letter-spacing:-.015em; margin:0; max-width:22em; }
+  .shift-brief { padding:20px 18px 15px; margin-top:14px; background:var(--sheet); border-left:4px solid var(--pine); }
+  .shift-brief h1 { font-size:clamp(25px,4vw,38px); }
+  .shift-brief dl { margin:12px 0 0; display:grid; gap:8px; }
+  .shift-brief dl > div { display:grid; grid-template-columns:155px minmax(0,1fr); gap:2px 12px; align-items:baseline; }
+  .shift-brief dt { font-weight:600; color:var(--pine); }
+  .shift-brief dd { margin:0; overflow-wrap:anywhere; }
+  .brief-button:not([hidden]) { display:inline-block; background:var(--pine); color:var(--sheet); padding:5px 9px; margin:4px 0 0 6px; border:1px solid var(--pine); text-decoration:none; }
+  .brief-button:hover { text-decoration:underline; }
+  .brief-note { color:var(--muted); font-size:12px; margin:10px 0 0; }
+  #firstDecision { scroll-margin-top:12px; }
+  .hello #lede { font:600 27px/1.2 var(--serif); margin:0; }
+  @media (max-width:600px) {
+    .shift-brief { padding:13px 12px 12px; margin-top:10px; }
+    .shift-brief dl > div { grid-template-columns:minmax(0,1fr); }
+    .brief-button:not([hidden]) { margin-left:0; }
+  }
   .summary { font:400 21px/1.4 var(--serif); margin:12px 0 4px; max-width:34em; text-wrap:pretty; }
   .what { margin:0; color:var(--muted); }
 

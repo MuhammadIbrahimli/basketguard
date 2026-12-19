@@ -2,7 +2,13 @@
 
 [![Clean install and tests](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml/badge.svg)](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml)
 
-BasketGuard is Sam's Monday-morning sheet inside InterSystems Supply Chain Orchestrator (SCO). It is Monday, December 14, ten days before Christmas Eve. 23 store orders wait for 50 more Candy Canes, and a Cocoa Ridge Chocolatiers truck with 440 of them was due on December 8. BasketGuard puts that first, with two other problems (damp air at the dock, stock that expires too soon to ship). Each problem is a real SCO issue with priced options. Sam picks one, SCO records it, and **Undo** puts every changed field back.
+BasketGuard is Sam's warehouse shift sheet inside InterSystems Supply Chain Orchestrator (SCO).
+
+- **What changed:** The Cocoa Ridge truck due December 8 still hasn't arrived in the Monday, December 14 snapshot. It carries 440 Candy Canes.
+- **Do now:** [Open the live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/), then **Review first decision** to chase that truck. This records a request, not a confirmed arrival.
+- **Orders affected:** 23 store orders worth **$1,994.58** are waiting for 50 more Candy Canes. These are contest-sample order values, not measured savings.
+
+SCO shows the options and records the chosen action. **Undo** puts the changed fields back.
 
 [![One decision in five steps: open the live demo with no login, SCO raised the issue through an issue KPI and prices the options, decide in SCO, one field written to SC_Data, Undo](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/one-decision.png)](https://basketguard.developer.iris-cloud.app/api/basketguard/)
 
