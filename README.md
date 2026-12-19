@@ -205,6 +205,7 @@ git clone https://github.com/MuhammadIbrahimli/basketguard && cd basketguard
 ./scripts/install.sh
 ./scripts/unit_tests.sh        # %UnitTest classes in tests/unit, run inside IRIS
 python3 tests/test_api.py      # 288 end-to-end checks, standard library only (Windows: python)
+python3 tests/test_oracle.py   # independent oracle: recomputes supplier on-time, next lots and unshippable lots from the CSVs and compares with the API
 node tests/dashboard_smoke.js  # optional: runs the dashboard script against the live API
 node tests/docs_smoke.js       # optional: the API explorer lists every route and "Try it" works
 ```

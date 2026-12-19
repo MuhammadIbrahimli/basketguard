@@ -33,6 +33,9 @@ jobs:
       - name: Unit tests inside IRIS (%UnitTest)
         run: ./scripts/unit_tests.sh
 
+      - name: Independent oracle (CSV recomputation vs the API)
+        run: python3 tests/test_oracle.py
+
       - name: End-to-end API tests
         run: python3 tests/test_api.py
 
