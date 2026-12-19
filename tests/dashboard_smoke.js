@@ -15,6 +15,25 @@ global.document = { getElementById: el, querySelectorAll: () => [], querySelecto
 global.CSS = { escape: s => s };
 global.location = { pathname: new URL(base).pathname + "/", hash: "" };
 const assert = require("node:assert/strict");
+// The shift brief reuses the current card and matching budget; absent or stale plans never promise a saved order.
+const briefCode = script.slice(script.indexOf("function shiftBriefText("), script.indexOf("function renderShiftBrief("));
+const shiftBrief = new Function("num", briefCode + "\nreturn shiftBriefText;")(n => String(n));
+const asOf = "2026-12-14 08:00:00";
+const current = {asOf, open:[{kind:"shortage", title:"Candy Canes short", atStake:1994.58, analysis:{options:[
+  {name:"Chase Cocoa Ridge Chocolatiers' late truck", recommended:1, description:"A truck with 440 units was due Tue, Dec 8; it is now likely Tue, Dec 15. Ask for delivery first."}
+]}}]};
+const plan = {asOf, shortages:[{name:"Candy Canes", ordersAtRisk:23, valueAtRisk:1994.58}]};
+const brief = shiftBrief(current, plan);
+assert.match(brief.change, /440 units.*Dec 8.*Dec 15/);
+assert.equal(brief.action, current.open[0].analysis.options[0].name);
+assert.match(brief.orders, /23 orders wait.*\$1,994\.58.*not confirmed/);
+assert.equal(brief.review, true);
+assert.doesNotMatch(shiftBrief(current, {...plan, asOf:"2026-12-15"}).orders, /1994|1,994|23 orders/);
+assert.doesNotMatch(shiftBrief(current, {...plan, shortages:[{name:"Other part", ordersAtRisk:23,valueAtRisk:1994.58}]}).orders, /23 orders/);
+assert.equal(shiftBrief({open:[]}, plan).review, false);
+assert.match(shiftBrief({open:[]}, plan).change, /No previous-shift comparison/);
+assert.match(html, /href="#firstDecision" hidden>Review first decision/);
+console.log("SHIFT BRIEF OK");
 // Two overlapping refreshes: only the newer one may draw its panel.
 const seqHelpers = script.slice(script.indexOf("const loadSeq = {};"), script.indexOf("async function loadTiles()"));
 const latestOnlyFixture = new Function(seqHelpers + "\nreturn latestOnly;")();

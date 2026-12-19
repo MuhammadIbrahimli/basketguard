@@ -149,9 +149,39 @@ async function loadShift() {
       later + `<p class="muted" style="font-size:12.5px">${esc(d.assumptions)}</p>`;
   } catch (e) { if (fresh()) $("shift").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
+// Display existing SCO decisions and the matching Monday totals. No new shift history or planning rules.
+let briefDecisions, briefMonday;
+function shiftBriefText(decisions, monday) {
+  const first = decisions.open[0];
+  const choice = first?.analysis?.options?.find(o => o.recommended);
+  const shortage = first?.kind === "shortage" && monday?.asOf === decisions.asOf ? monday.shortages?.[0] : null;
+  const matched = shortage && first.title.startsWith(shortage.name) && Number(first.atStake) === Number(shortage.valueAtRisk);
+  const statement = choice?.description?.startsWith("A truck with ") ? choice.description.split(/\.\s/, 1)[0] + "." : "";
+  return {
+    change: statement || first?.followUp || "No previous-shift comparison is saved. The full plan below shows what is open now.",
+    action: choice?.name || (first ? first.analysis?.recommendation || "Review the first open issue." :
+      decisions.pending ? "SCO is updating the plan." : "No decision is waiting."),
+    orders: matched
+      ? `${num(shortage.ordersAtRisk)} ${shortage.ordersAtRisk === 1 ? "order waits" : "orders wait"} for ${shortage.name} · ${Number(shortage.valueAtRisk).toLocaleString("en-US", {style:"currency",currency:"USD"})}. Could be unblocked if the part arrives; delivery is not confirmed.`
+      : "No store-order count and value are shown for this decision.",
+    review: Boolean(first)
+  };
+}
+function renderShiftBrief() {
+  if (!briefDecisions) return;
+  const b = shiftBriefText(briefDecisions, briefMonday);
+  $("briefChange").textContent = b.change;
+  $("briefAction").textContent = b.action;
+  $("briefOrders").textContent = b.orders;
+  $("briefReview").hidden = !b.review;
+}
+
 async function loadDecisions() {
+  const isLatest = latestOnly("decisions");
   try {
     const d = await get("/decisions");
+    if (!isLatest()) return;
+    briefDecisions = d; renderShiftBrief();
     LEDE = d.headline;
     // A short heading: the first sentence says what waits; the next sentences say what to do.
     const cut = d.headline.search(/\.\s/);
@@ -163,17 +193,18 @@ async function loadDecisions() {
     $("stake").innerHTML = d.open.length ? `<span style="text-transform:none;letter-spacing:0;font:13px var(--sans)">Dollar figures are estimates from the contest data, not measured savings; "$0" means no money spent, and work time is shown beside it${recHours ? ` (the recommended options take about ${Math.round(recHours)} crew-hours in all; the crew plan below fits them into today's shift)` : ""}. Each option says what it assumes. Order: short parts first, because those store orders are already past their due day and the fix is quick; then damp air, which peaks within 48 hours; then spoiling lots, which expire over days.</span>` : "";
     const cases = $("cases"), drafts = decisionDrafts(cases);
     // Redraw only what changed, so a poll never closes a fold or moves a button under the pointer.
-    const casesHtml = d.open.length ? d.open.map(c => {
+    const casesHtml = d.open.length ? d.open.map((c, i) => {
+      const firstId = i === 0 ? ' id="firstDecision" tabindex="-1"' : "";
       const k = KINDS[c.kind] || ["plain", c.kind], a = c.analysis;
       const head = `${tag(k[0], k[1])} <span title="SCO issue ${esc(c.uid)}">${tag("plain", c.raisedBy ? "Raised by SCO's issue KPI " + c.raisedBy : "SCO issue")}</span><h3>${esc(c.title)}</h3>`;
       const fu = c.followUp ? `<p class="err">Follow-up: an earlier decision on this problem did not hold by the next shift. ${esc(c.followUp)}</p>` : "";
       const preview = a.status !== "ready" && a.preview && a.options && a.options.length;
-      if (a.status !== "ready" && !preview) return `<div class="case">${head}${fu}${workflowNote(c.workflow)}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
+      if (a.status !== "ready" && !preview) return `<div class="case"${firstId}>${head}${fu}${workflowNote(c.workflow)}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
       const off = preview ? " disabled" : "";
       const opts = a.options.map(o => `<label class="opt${o.recommended ? " rec" : ""}"><input type="radio" name="opt-${esc(c.uid)}" value="${esc(o.number)}"${o.recommended ? " checked" : ""}${off}>` +
         `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="${esc(costMeaning(c.kind, o)[1])}">${usd(o.costImpact)} ${costMeaning(c.kind, o)[0]}</span><span class="t" title="Work time">${hours(o.timeImpact)}</span><span class="ds">${esc(o.description)}</span></label>`).join("");
       const wait = preview ? `<p class="muted">${esc(a.message)} These are the options SCO is storing; you can choose one in about a minute.</p>` : "";
-      return `<div class="case" data-issue="${esc(c.uid)}">${head}${fu}${workflowNote(c.workflow)}<p class="why">${esc(a.rootCause)}</p>${wait}<div class="opts">${opts}</div>
+      return `<div class="case"${firstId} data-issue="${esc(c.uid)}">${head}${fu}${workflowNote(c.workflow)}<p class="why">${esc(a.rootCause)}</p>${wait}<div class="opts">${opts}</div>
         <div class="decide"><input type="text" maxlength="400" placeholder="Why this option (saved on the SCO issue)" id="why-${esc(c.uid)}" aria-label="Why">
         <button data-uid="${esc(c.uid)}" class="decideBtn"${preview || ["pending", "error"].includes(c.workflow?.status) ? " disabled" : ""}>${preview ? "SCO is storing the options…" : "Decide and close the issue"}</button></div><p class="muted" id="msg-${esc(c.uid)}"></p></div>`;
     }).join("") : `<p class="lead">${esc(d.headline)}</p>`;
@@ -212,7 +243,7 @@ async function loadDecisions() {
     if (d.lastFailure) submittedDecisions.delete(d.lastFailure.issue);
     const awaiting = d.open.some(c => submittedDecisions.has(c.uid));
     if ((d.pending || awaiting) && !STATIC) pollTimer = setTimeout(loadDecisions, 5000);
-  } catch (e) { $("cases").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  } catch (e) { if (isLatest()) $("cases").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 async function decide(b) {
   const uid = b.dataset.uid, pick = document.querySelector(`input[name="opt-${CSS.escape(uid)}"]:checked`);

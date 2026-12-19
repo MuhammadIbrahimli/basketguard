@@ -19,10 +19,20 @@
   <div class="brand">BasketGuard <span>CrunchCo Distribution Center</span></div>
   <nav><a id="docsLink" href="#">API docs</a><a href="https://github.com/MuhammadIbrahimli/basketguard">Source and install</a></nav>
 </header>
+  <section class="shift-brief" aria-labelledby="shiftBriefTitle">
+    <h1 id="shiftBriefTitle">Sam’s shift brief</h1>
+    <dl>
+      <div><dt>What changed</dt><dd id="briefChange">Loading the current plan…</dd></div>
+      <div><dt>Do now</dt><dd><span id="briefAction">Loading the first decision…</span>
+        <a class="brief-button" id="briefReview" href="#firstDecision" hidden>Review first decision</a></dd></div>
+      <div><dt>Store orders affected</dt><dd id="briefOrders">Loading the order impact…</dd></div>
+    </dl>
+    <p class="brief-note">Contest sample. Order value is not money saved.</p>
+  </section>
   <section class="hello">
     <div>
       <p class="date" id="today">Monday plan</p>
-      <h1 id="lede">Sam's shipping sheet</h1>
+      <h2 id="lede">Sam's shipping sheet</h2>
       <p class="summary" id="ledeMore" hidden></p>
       <p class="summary" id="asofText">Loading…</p>
       <p class="what">What is short, late or about to spoil this week, and what to do first.</p>
