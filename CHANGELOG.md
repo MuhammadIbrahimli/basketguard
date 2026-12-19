@@ -4,6 +4,7 @@ What changed in BasketGuard, newest first. The README describes the current `mai
 
 ## 1.5.0 on `main` (Dec 19; not yet in the IPM registry)
 
+- **Follow-up checks**: each decision saves what it promises for the next shift (SCO custom object `BGExpectation`); when the plan date reaches that shift BasketGuard checks it, and a promise that did not hold comes back as a follow-up issue that SCO raises through the same issue KPI, with fresh options. **Done today** shows held, did not hold or pending, with a button that moves the plan date to the check.
 - **Your crew today**: the recommended options fitted into the crew and the shift (`GET /shift?crew=6&hours=8`), timed by deadline and dollars per crew-hour, with what waits for the next shift and what waiting costs; **Save** writes today's tasks as SCO work orders (custom object `BGWorkOrder`), **Remove** deletes them, Reset demo clears them.
 - SCO raises BasketGuard's issues itself: three issue KPIs over the SCO custom object `BGProblem`; SCO's `UpdateKpiIssues` raises and closes them.
 - The zone dataset, the weather readings and the humidity limits are SCO custom objects, written through SCO's Data Model API.

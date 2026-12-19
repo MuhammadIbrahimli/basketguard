@@ -19,6 +19,7 @@ ClassMethod Run(auth As %String = "") As %DynamicObject
     do ..Add(out, "Shift", "The crew plan fits 6 people x 8 hours and every task ends before its deadline", "Shift")
     do ..Add(out, "Decisions", "Each problem to decide is an open SCO Issue that SCO's issue analysis fills with options", "Decisions")
     do ..Add(out, "Decisions", "Every decision Sam made closed its SCO Issue, with who decided and why", "Closed")
+    do ..Add(out, "Decisions", "Every decision's promise for the next shift is an SCO record, and none that is due is left unchecked", "FollowUps")
     do ..Add(out, "Decisions", "Undo records link the closed original to a replacement SCO issue", "UndoLinks")
     do ..Add(out, "Decisions", "Draft documents are not sent; Undo cancels downloads", "DraftDocuments")
     do ..Add(out, "Shortage", "Unsent BasketGuard purchase orders have a positive quantity and a part", "PlannedOrders")
@@ -161,6 +162,19 @@ ClassMethod Shift(Output detail As %String, arg = "") As %Boolean
     while it.%GetNext(, .t) { set used = used + t.hours, late = late + ''t.late }
     set detail = p.today.%Size()_" tasks today (about "_$justify(used, 0, 0)_" of "_p.crewHours_" crew-hours), "_p.nextShift.%Size()_" for the next shift, "_late_" late"
     quit (used <= (p.crewHours + 0.5)) && 'late
+}
+
+ClassMethod FollowUps(Output detail As %String, arg = "") As %Boolean
+{
+    if '##class(BasketGuard.FollowUp).Ready() { set detail = "Skipped: the SCO custom object BGExpectation is not installed." quit 1 }
+    set asOf = ##class(BasketGuard.Util).AsOf(), n = 0, late = 0, held = 0, broken = 0
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT state, dueAsOf FROM SC_Data.BGExpectation")
+    while rs.%Next() {
+        set n = n + 1, held = held + (rs.state = "kept"), broken = broken + (rs.state = "broken")
+        set:(rs.state = "waiting")&&((rs.dueAsOf = asOf) || (asOf ]] rs.dueAsOf)) late = late + 1
+    }
+    set detail = n_" promises saved: "_held_" held, "_broken_" did not hold, "_late_" due and unchecked"
+    quit 'late
 }
 
 ClassMethod Decisions(Output detail As %String, arg = "") As %Boolean

@@ -227,6 +227,8 @@ ClassMethod State() As %DynamicObject
     lock +^BasketGuard("decisions"):10
     else  quit {"asOf": (cases.asOf), "open": [], "pending": 1, "done": [], "headline": "SCO is saving a decision. Refresh in a moment."}
     try {
+        // Promises of earlier decisions that are due at this plan date; a broken one comes back as a follow-up issue.
+        do ##class(BasketGuard.FollowUp).CheckDue(cases)
         set it = cases.cases.%GetIterator()
         while it.%GetNext(, .c) {
             set issue = ..OpenIssueFor(c)
@@ -258,7 +260,7 @@ ClassMethod State() As %DynamicObject
             set rank = $case(c.kind, "shortage": 1, "zone": 2, : 3)
             if (c.lead '= "") && ((lead = "") || (rank < leadRank)) set lead = c.lead, leadRank = rank
             set row = {"uid": (issue.uid), "kind": (c.kind), "title": (c.title), "atStake": (c.atStake), "severity": (issue.severity),
-                       "urgency": (issue.urgency), "opened": (issue.recordCreatedTime), "raisedBy": ($select(issue.triggerType = "KPI": issue.triggerObjectId, 1: "")), "problem": (##class(BasketGuard.Problems).Problem(issue)), "analysis": (..AnalysisJSON(a, c)), "workflow": (##class(BasketGuard.Workflow).Status(issue,a))}
+                       "urgency": (issue.urgency), "opened": (issue.recordCreatedTime), "raisedBy": ($select(issue.triggerType = "KPI": issue.triggerObjectId, 1: "")), "problem": (##class(BasketGuard.Problems).Problem(issue)), "followUp": (##class(BasketGuard.FollowUp).Note(issue)), "analysis": (..AnalysisJSON(a, c)), "workflow": (##class(BasketGuard.Workflow).Status(issue,a))}
             // A choice SCO could not carry out shows its reason instead of "carrying out" forever.
             if (row.workflow.status = "pending") && $data(^BasketGuard("workflowSubmit", issue.uid)) && ($get(^BasketGuard("workflowDiagnostic", issue.uid)) '= "") {
                 set row.workflow = {"status": "error", "message": ("SCO could not carry out this choice: "_$piece(^BasketGuard("workflowDiagnostic", issue.uid), ": ", 2, *)_" Nothing was changed. Reset demo to start again.")}
@@ -559,6 +561,9 @@ ClassMethod WorkflowFailure(uid As %String, sc As %Status) As %Status [ Private 
 ClassMethod RecordDecision(uid, c, a, opt, nothing, why, user, path) As %DynamicObject [ Private ]
 {
     set transaction = $tlevel
+    // What this option promises for the next shift, judged before it changes anything.
+    set promise = ""
+    try { set promise = ##class(BasketGuard.FollowUp).PromiseJSON(c.kind, opt.action.%ToJSON(), c.objectId) } catch { }
     tstart
     try {
         set done = {}.%FromJSON(..ApplyJSON(c.kind, opt.action.%ToJSON(), c.objectId))
@@ -606,11 +611,13 @@ ClassMethod RecordDecision(uid, c, a, opt, nothing, why, user, path) As %Dynamic
         set d.journal = ##class(%Stream.GlobalCharacter).%New()
         $$$ThrowOnError(d.journal.Write(json))
         $$$ThrowOnError(d.%Save())
+        do ##class(BasketGuard.FollowUp).Expect(uid, c.kind, c.objectId, promise)
         set fields = ..FieldChanges(json)
         set out = {"httpStatus": 200, "issue": (uid), "closedBySco": true, "path": (path),
                    "option": (optionNumber), "optionName": (opt.name), "decidedBy": (d.decidedBy),
                    "decidedAt": (d.decidedAt), "why": (d.why), "costAfter": (+opt.costImpact),
-                   "valueProtected": (+d.valueProtected), "done": (done), "changes": (fields), "documents": (..DocumentList(json))}
+                   "valueProtected": (+d.valueProtected), "done": (done), "changes": (fields), "documents": (..DocumentList(json)),
+                   "check": (##class(BasketGuard.FollowUp).For(uid))}
         do ##class(BasketGuard.Demo).Touch("decision", user)
         tcommit
     } catch ex {
@@ -674,7 +681,7 @@ ClassMethod Done() As %DynamicArray
                       "valueProtected": (+d.valueProtected), "summary": (done.summary), "path": (d.path), "lateCallback": ($data(^BasketGuard("workflowRescued", d.issueUid)) > 0),
                       "undoneAt": (d.undoneAt), "undoneBy": (d.undoneBy), "reopenedIssue": (d.reopenedIssue),
                       "canUndo": ((json '= "") && (d.undoneAt = "")), "changes": (..FieldChanges(json)),
-                      "documents": (..DocumentList(json, d.undoneAt '= ""))})
+                      "documents": (..DocumentList(json, d.undoneAt '= "")), "check": (##class(BasketGuard.FollowUp).For(d.issueUid))})
     }
     quit out
 }
@@ -723,6 +730,7 @@ ClassMethod UndoLocked(uid, why, user) As %DynamicObject [ Private ]
         "issueData": ($extract({"reopenedFrom": (uid)}.%ToJSON(), 1, 512)), "reopenedFrom": (uid)}
     set d.undoneBy = $extract(user, 1, 64), d.undoneAt = $zdatetime($ztimestamp, 3), d.undoReason = $extract($zstrip(why, "<>W"), 1, 512)
     $$$ThrowOnError(d.%Save())
+    do ##class(BasketGuard.FollowUp).Undone(uid)
     do ##class(BasketGuard.Demo).Touch("undo", user)
     tcommit
     // SCO raises the reopened issue through the kind's issue KPI, on a new BGProblem record.
@@ -832,6 +840,7 @@ ClassMethod Reset() As %DynamicObject
         }
         &sql(DELETE FROM BasketGuard_Data.Decision)
         set workOrders = ##class(BasketGuard.Shift).Remove("*")
+        set checks = ##class(BasketGuard.FollowUp).Remove()
         kill ^BasketGuard("workflowLastError"), ^BasketGuard("analysisAsked"), ^BasketGuard("workflowRescued")
         set ^BasketGuard("asOf") = ##class(BasketGuard.Util).#DEFAULTASOF
         tcommit

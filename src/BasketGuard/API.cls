@@ -329,7 +329,7 @@ ClassMethod LiveRevenue() As %Status [ Private ]
 /// GET /sco/{entity} — SCO's own Data API answer, read-only and without a login on the live
 /// demo, so anyone can check BasketGuard's claims against SCO itself. entity is one of SCO's
 /// Data API paths: issues, bgproblems, bgzones, bgzoneslots, bgzonereadings, bgweatherreadings,
-/// bghumiditylimits, bgworkorders, purchaseorders, purchaseorderlines, supplyshipments, salesshipments. The
+/// bghumiditylimits, bgworkorders, bgexpectations, purchaseorders, purchaseorderlines, supplyshipments, salesshipments. The
 /// answer is exactly what /api/SC/scdata/v1/{entity} returns (SCO lists at most 100 records).
 ClassMethod ScoRead(entity As %String) As %Status
 {
@@ -346,10 +346,10 @@ ClassMethod LiveScoRead(arg As %String) As %Status [ Private ]
 {
     set entity = $piece(arg, "|"), uid = $piece(arg, "|", 2, *)
     set names = {"issues": "Issue", "bgproblems": "BGProblem", "bgzones": "BGZone", "bgzoneslots": "BGZoneSlot", "bgzonereadings": "BGZoneReading",
-                 "bgweatherreadings": "BGWeatherReading", "bghumiditylimits": "BGHumidityLimit", "bgworkorders": "BGWorkOrder", "purchaseorders": "PurchaseOrder",
+                 "bgweatherreadings": "BGWeatherReading", "bghumiditylimits": "BGHumidityLimit", "bgworkorders": "BGWorkOrder", "bgexpectations": "BGExpectation", "purchaseorders": "PurchaseOrder",
                  "purchaseorderlines": "PurchaseOrderLine", "supplyshipments": "SupplyShipment", "salesshipments": "SalesShipment"}
     set one = names.%Get(entity)
-    if one = "" quit ..BadRequest("Unknown SCO entity. Use one of: issues, bgproblems, bgzones, bgzoneslots, bgzonereadings, bgweatherreadings, bghumiditylimits, bgworkorders, purchaseorders, purchaseorderlines, supplyshipments, salesshipments.")
+    if one = "" quit ..BadRequest("Unknown SCO entity. Use one of: issues, bgproblems, bgzones, bgzoneslots, bgzonereadings, bgweatherreadings, bghumiditylimits, bgworkorders, bgexpectations, purchaseorders, purchaseorderlines, supplyshipments, salesshipments.")
     set method = $select(uid '= "": "Get"_one_"ById", 1: "Get"_one_"s")
     // SCO's implementation writes trace lines to the current device and its answer to %response.
     set io = $io, null = "/dev/null"
