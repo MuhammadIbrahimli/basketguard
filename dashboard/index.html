@@ -759,7 +759,8 @@ async function loadDecisions() {
         b.disabled = true;
         try {
           await get("/asof", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({asOf: b.dataset.asof})});
-          await loadAll();
+          $("asof").value = b.dataset.asof;
+          await loadAll(); findLot();
         } catch (e) { $("undoStatus").className = "err"; $("undoStatus").textContent = "Date not changed: " + e.message; b.disabled = false; }
       });
     }
