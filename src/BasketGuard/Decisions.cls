@@ -241,7 +241,13 @@ ClassMethod State() As %DynamicObject
                 }
             }
             set seen = seen_$listbuild(issue.uid)
-            if '$isobject(a) || ((a.status = "completed" || (a.status = "failed")) && (a.supportingData '= c.fingerprint)) {
+            // Ask SCO for (another) analysis when there is none, the numbers changed, or a run failed.
+            // At most one ask per issue a minute: on a slow server repeated asks queue duplicate runs,
+            // and SCO then fails the duplicates with "Issue Analysis is not in Created state".
+            set stale = '$isobject(a) || ((a.status = "completed" || (a.status = "failed")) && (a.supportingData '= c.fingerprint))
+            set retry = $isobject(a) && (a.status = "failed") && (a.runSequence < 3)
+            if (stale || retry) && ((##class(BasketGuard.Demo).Now() - $get(^BasketGuard("analysisAsked", issue.uid))) > 60) {
+                set ^BasketGuard("analysisAsked", issue.uid) = ##class(BasketGuard.Demo).Now()
                 do ..Sco("RunIssueAnalysis", issue.uid)
                 set a = ..LatestAnalysis(issue)
             }
@@ -255,10 +261,11 @@ ClassMethod State() As %DynamicObject
             set row = {"uid": (issue.uid), "kind": (c.kind), "title": (c.title), "atStake": (c.atStake), "severity": (issue.severity),
                        "urgency": (issue.urgency), "opened": (issue.recordCreatedTime), "analysis": (..AnalysisJSON(a, c)), "workflow": (##class(BasketGuard.Workflow).Status(issue,a))}
             // A choice SCO could not carry out shows its reason instead of "carrying out" forever.
-            if (row.workflow.status = "pending") && ($get(^BasketGuard("workflowDiagnostic", issue.uid)) '= "") {
+            if (row.workflow.status = "pending") && $data(^BasketGuard("workflowSubmit", issue.uid)) && ($get(^BasketGuard("workflowDiagnostic", issue.uid)) '= "") {
                 set row.workflow = {"status": "error", "message": ("SCO could not carry out this choice: "_$piece(^BasketGuard("workflowDiagnostic", issue.uid), ": ", 2, *)_" Nothing was changed. Reset demo to start again.")}
             }
-            if (row.analysis.status '= "ready") || (row.workflow.status = "pending") set pending = pending + 1
+            // A run that failed for good is not waited on, so the page stops polling.
+            if (row.analysis.status '= "failed") && ((row.analysis.status '= "ready") || (row.workflow.status = "pending")) set pending = pending + 1
             // Cards come in the headline's order, so the first card is the decision the headline names.
             set byRank(rank, $increment(byRank)) = row
         }
@@ -335,7 +342,8 @@ ClassMethod AnalysisJSON(a, c As %DynamicObject) As %DynamicObject
 {
     if '$isobject(a) quit {"status": "requested", "message": "Asking SCO to analyse this issue."}
     if (a.status '= "completed") && (a.status '= "workflow") && (a.status '= "failed") quit {"status": "analysing", "run": (a.runSequence), "message": "SCO is analysing this issue; its queue picks up new work every 30 seconds."}
-    if a.status = "failed" quit {"status": "failed", "run": (a.runSequence), "message": (a.statusMessage)}
+    if (a.status = "failed") && (a.runSequence < 3) quit {"status": "analysing", "run": (a.runSequence), "message": "SCO's analysis run failed; BasketGuard asked SCO to run it again."}
+    if a.status = "failed" quit {"status": "failed", "run": (a.runSequence), "message": ("SCO's analysis failed three times: "_a.statusMessage)}
     if a.supportingData '= c.fingerprint quit {"status": "analysing", "run": (a.runSequence), "message": "The numbers changed; SCO is analysing the issue again."}
     set opts = []
     for i = 1:1:a.scenarios.Count() {
@@ -400,6 +408,7 @@ ClassMethod DecideLocked(uid As %String, optionNumber As %String, why As %String
         if $data(^BasketGuard("workflowSubmit", uid)) quit {"httpStatus": 409, "error": "SCO is already handling this choice."}
         set why = $extract($zstrip(why, "<>W"), 1, 400)
         set ^BasketGuard("workflowSubmit", uid) = $listbuild(a.%Id(), optionNumber, user, why, ##class(BasketGuard.Demo).Now())
+        kill ^BasketGuard("workflowDiagnostic", uid)
         quit {"submitWorkflow": true, "why": (why)}
     }
     if a.status '= "completed" quit {"httpStatus": 409, "error": "Wait for SCO to open the workflow task."}
@@ -492,7 +501,8 @@ ClassMethod WorkflowFailure(uid As %String, sc As %Status) As %Status [ Private 
     set text = $extract($system.Status.GetErrorText(sc), 1, 900)
     set ^BasketGuard("workflowDiagnostic", uid) = text
     // The dashboard shows the last failure for a few minutes, so a choice never vanishes silently.
-    set ^BasketGuard("workflowLastError") = $listbuild(uid, text, ##class(BasketGuard.Demo).Now())
+    // Only for a choice someone made here: a task SCO cancels (reset, new analysis) is not a failure.
+    if $data(^BasketGuard("workflowSubmit", uid)) set ^BasketGuard("workflowLastError") = $listbuild(uid, text, ##class(BasketGuard.Demo).Now())
     quit sc
 }
 
@@ -734,7 +744,7 @@ ClassMethod Reset() As %DynamicObject
         &sql(UPDATE SC_Data.ProductInventory SET status = NULL WHERE status IN ('BG-Pulled', 'BG-LocalSale'))
         set lots = $select(SQLCODE = 0: %ROWCOUNT, 1: 0)
         &sql(DELETE FROM BasketGuard_Data.Decision)
-        kill ^BasketGuard("workflowLastError")
+        kill ^BasketGuard("workflowLastError"), ^BasketGuard("analysisAsked")
         set ^BasketGuard("asOf") = ##class(BasketGuard.Util).#DEFAULTASOF
         tcommit
         $$$ThrowOnError(##class(BasketGuard.Installer).BuildCubes())
