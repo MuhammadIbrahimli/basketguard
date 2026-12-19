@@ -8,9 +8,15 @@ dataset that describes four storage zones of the CrunchCo Distribution Center
 family, and two weeks of hourly indoor readings from one logger per zone, next to a
 rooftop logger for outside air.
 
-The readings are synthetic: a seeded random walk for outside air and a per-zone
-response (indoor = base + gain * outdoor + noise) that BasketGuard has to learn back
-from the data. Run it again and you get byte-identical files.
+The readings are synthetic but follow the physics: outside air has a temperature and a
+relative humidity, so a water-vapour pressure (its dew point). Each zone has its own
+temperature (the unheated dock follows outside air, the heated aisles and the
+dehumidified mezzanine do not) and its own vapour pressure (outside moisture coming in,
+plus what people, trucks and product add, minus what a dehumidifier takes out). A zone's
+relative humidity is its vapour pressure over saturation at its own temperature, so cold,
+damp air that is warmed indoors reads dry, and an unheated dock stays as damp as outside.
+BasketGuard has to learn each zone's two lines back from the data. Run it again and you
+get byte-identical files.
 
     python3 scripts/make_zone_dataset.py            # writes data/own/
 """
@@ -26,13 +32,20 @@ SEED = 20261214
 START = datetime(2026, 11, 30, 0, 0)   # warehouse local time (America/New_York)
 HOURS = 14 * 24
 
-# zone id, name, near dock doors, dehumidifier, free capacity (units), base, gain, noise
+# zone id, name, near dock doors, dehumidifier, free capacity (units),
+# zone temperature = t0 + t1 * outside temperature (C),
+# zone vapour pressure = v0 + v1 * outside vapour pressure (hPa), noise on the vapour pressure
 ZONES = [
-    ("Z-DOCK-A", "Dock A, beside bay doors 1-4", "Y", "N", 2000, 12.0, 0.75, 2.5),
-    ("Z-AISLE-B", "Aisle B, middle racking", "N", "N", 8000, 22.0, 0.40, 2.0),
-    ("Z-MEZZ-C", "Mezzanine C, dehumidified cage", "N", "Y", 15000, 30.0, 0.20, 1.2),
-    ("Z-PACK-D", "Packing area D, near the kitting tables", "N", "N", 3000, 18.0, 0.55, 2.2),
+    ("Z-DOCK-A", "Dock A, beside bay doors 1-4", "Y", "N", 2000, 3.0, 0.80, 0.6, 1.00, 0.25),
+    ("Z-AISLE-B", "Aisle B, middle racking", "N", "N", 8000, 15.0, 0.15, 1.0, 0.90, 0.25),
+    ("Z-MEZZ-C", "Mezzanine C, dehumidified cage", "N", "Y", 15000, 17.0, 0.10, 2.0, 0.40, 0.15),
+    ("Z-PACK-D", "Packing area D, near the kitting tables", "N", "N", 3000, 12.0, 0.30, 1.5, 0.95, 0.25),
 ]
+
+
+def saturation_hpa(t):
+    """Saturation vapour pressure over water (Magnus formula, WMO coefficients), hPa."""
+    return 6.112 * math.exp(17.62 * t / (243.12 + t))
 
 # Where each component sits (share of its warehouse stock per zone).
 SLOTTING = {
@@ -71,16 +84,20 @@ LIMITS = [
 
 
 def outdoor_series(rng):
-    """Hourly outside relative humidity: daily cycle plus two damp fronts."""
-    values, drift = [], 0.0
+    """Hourly outside relative humidity and temperature: daily cycles plus two damp, mild fronts."""
+    values, drift, tdrift = [], 0.0, 0.0
     for h in range(HOURS):
         t = START + timedelta(hours=h)
         daily = 9 * math.cos((t.hour - 5) / 24 * 2 * math.pi)   # dampest before dawn
-        front = 0.0
+        warm = -4 * math.cos((t.hour - 3) / 24 * 2 * math.pi)   # warmest mid-afternoon
+        front = mild = 0.0
         for centre, width, height in ((3.5 * 24, 30, 22), (10 * 24, 40, 26)):
-            front += height * math.exp(-((h - centre) / width) ** 2)
+            bump = math.exp(-((h - centre) / width) ** 2)
+            front += height * bump
+            mild += 7 * bump                                     # a damp front brings milder air
         drift = max(-8, min(8, drift + rng.gauss(0, 0.8)))
-        values.append(max(25.0, min(99.0, 62 + daily + front + drift)))
+        tdrift = max(-4, min(4, tdrift + rng.gauss(0, 0.3)))
+        values.append((max(25.0, min(99.0, 62 + daily + front + drift)), round(3 + warm + mild + tdrift, 1)))
     return values
 
 
@@ -105,12 +122,15 @@ def main():
     outdoor = outdoor_series(rng)
     with open(os.path.join(OUT, "zoneReadings.csv"), "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["ReadingTime", "ZoneId", "IndoorRH", "OutdoorRH"])
-        for h, out in enumerate(outdoor):
+        w.writerow(["ReadingTime", "ZoneId", "IndoorRH", "OutdoorRH", "IndoorTempC", "OutdoorTempC"])
+        for h, (out, tout) in enumerate(outdoor):
             t = (START + timedelta(hours=h)).strftime("%Y-%m-%d %H:%M:%S")
-            for zone, _, _, _, _, base, gain, noise in ZONES:
-                indoor = max(20.0, min(99.0, base + gain * out + rng.gauss(0, noise)))
-                w.writerow([t, zone, f"{indoor:.1f}", f"{out:.1f}"])
+            vout = out / 100 * saturation_hpa(tout)
+            for zone, _, _, _, _, t0, t1, v0, v1, noise in ZONES:
+                tin = round(t0 + t1 * tout + rng.gauss(0, 0.3), 1)
+                vin = v0 + v1 * vout + rng.gauss(0, noise)
+                indoor = max(15.0, min(99.0, 100 * vin / saturation_hpa(tin)))
+                w.writerow([t, zone, f"{indoor:.1f}", f"{out:.1f}", f"{tin:.1f}", f"{tout:.1f}"])
     print(f"wrote {len(ZONES)} zones, {sum(len(s) for s in SLOTTING.values())} slots, "
           f"{len(LIMITS)} limits, {HOURS * len(ZONES)} readings to {OUT}")
 

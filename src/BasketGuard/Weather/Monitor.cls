@@ -1,7 +1,8 @@
 /// Task 3: humidity alerts for the warehouse.
 /// Poll() pulls hourly relative humidity for the warehouse coordinates from Open-Meteo
 /// (free, no key), stores it, rebuilds the humidity cube, and opens an SCO Issue
-/// when the next 48 hours reach the threshold. BasketGuard.Weather.Service calls it
+/// when, in the next 48 hours, some stock will sit above its humidity limit in its zone
+/// (BasketGuard.Zones: outside dew point, zone temperature). BasketGuard.Weather.Service calls it
 /// on a schedule from the SCO interoperability production.
 Class BasketGuard.Weather.Monitor
 {
@@ -172,15 +173,20 @@ ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObj
         &sql(SELECT ID INTO :openId FROM SC_Data.Issue WHERE uid = :openUid)
         set:SQLCODE=0 issue = ##class(SC.Data.Issue).%OpenId(openId)
     }
-    if rh < thr {
+    // The alert follows the zones, not the outside number: the issue opens when some stock will
+    // sit above its own humidity limit in its zone (dew point outside, temperature inside),
+    // and the outside threshold is kept only as the KPI's watch line.
+    set plan = ##class(BasketGuard.Zones).Plan(), worst = ""
+    if $isobject(plan.zones) && plan.zones.%Size() set worst = plan.zones.%Get(0)
+    if +plan.valueAtRisk <= 0 {
         // An issue opened from the bundled sample feed is not real: once the live forecast
         // stays dry, close it so the dashboard and SCO show the real weather again.
         if $isobject(issue) && (issue.triggerObjectId = "sample-file") && ($extract(source, 1, 10) = "open-meteo") {
             set sc = ##class(BasketGuard.IssueApi).Update(openUid, {"status": "closed", "closeTime": (##class(BasketGuard.IssueApi).Time()),
-                "resolutionNote": ("Opened from the bundled sample forecast; the live forecast stays below "_thr_"%.")})
-            if $$$ISOK(sc) quit {"peak": (peak), "issue": "", "action": ("Closed sample-data issue "_openUid_": the live forecast stays below "_thr_"%.")}
+                "resolutionNote": "Opened from the bundled sample forecast; with the real weather no stock goes above its limit."})
+            if $$$ISOK(sc) quit {"peak": (peak), "issue": "", "action": ("Closed sample-data issue "_openUid_": with the real weather no stock goes above its limit.")}
         }
-        quit {"peak": (peak), "issue": ($select(hasOpen: openUid, 1: "")), "action": ("Humidity stays below "_thr_"% for the next 48 hours.")}
+        quit {"peak": (peak), "issue": ($select(hasOpen: openUid, 1: "")), "action": ("Outside humidity peaks at "_(+rh)_"%, but no zone goes above the limit of the items stored there in the next 48 hours.")}
     }
     set isNew = '$isobject(issue)
     // Sam already chose what to do about this damp spell: no second issue for the same spell.
@@ -203,12 +209,16 @@ ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObj
     }
     // SCO's issue analysis runs BasketGuard's decision process, which offers Sam the options.
     set body.processName = ##class(BasketGuard.Decisions).#PROCESS
-    set description = $extract("Humidity "_(+rh)_"% "_$select(source = "open-meteo-replay": "expected", 1: "forecast")_" at the warehouse, "_..WarehouseTime(at)_" warehouse time. Protect cookies.", 1, 128)
+    set hasZone = $isobject(worst) && (worst.predictedPeakRH '= "")
+    set when = ..WarehouseTime($select(hasZone && (worst.peakAt '= ""): worst.peakAt, 1: at))
+    set inside = $select(hasZone: "; "_worst.shortName_" reaches "_(+worst.predictedPeakRH)_"% inside by "_when, 1: ", "_when)
+    set description = $extract("Humidity "_(+rh)_"% outside"_inside_". $"_$fnumber(plan.valueAtRisk, ",", 0)_" of stock above its limit.", 1, 128)
     set body.description = description
-    set body.severity = $select(rh >= 90: 1, 1: 2)
+    // Severity follows the money at stake, the same rule as the shortage and expiry issues.
+    set body.severity = $select(+plan.valueAtRisk >= 10000: 1, 1: 2)
     set hours = ##class(BasketGuard.Util).DaysBetween(now, at) * 24
     set body.urgency = $select(hours < 12: 1, hours < 24: 2, 1: 3)
-    set data = {"peakHumidity": (+rh), "peakAt": (at), "threshold": (thr), "softGoodsUnits": (..SoftGoodsUnits()),
+    set data = {"peakHumidity": (+rh), "peakAt": (at), "threshold": (thr), "valueAtRisk": (+plan.valueAtRisk), "softGoodsUnits": (..SoftGoodsUnits()),
         "advice": "Move cookies and gingerbread away from dock doors, close bay doors, run dehumidifiers."}
     if reopened '= "" do data.%Set("reopenedFrom", reopened)
     set note = ##class(BasketGuard.Zones).IssueNote()

@@ -11,6 +11,12 @@ Property indoorRH As %Numeric(SCALE = 1);
 
 Property outdoorRH As %Numeric(SCALE = 1);
 
+/// Zone temperature at the logger, C.
+Property indoorTempC As %Numeric(SCALE = 1);
+
+/// Outside temperature at the rooftop logger, C.
+Property outdoorTempC As %Numeric(SCALE = 1);
+
 Index ZoneTime On (zoneId, readingTime) [ Unique ];
 
 }
