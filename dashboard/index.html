@@ -492,7 +492,9 @@ async function loadRevenue() {
     if (!isLatest()) return;
     const max = Math.max(...d.products.map(p => p.shippedRevenue + p.openRevenue));
     $("revenue").innerHTML = `<p class="muted"><span class="key" style="background:var(--pine)"></span>shipped <span class="key" style="background:var(--pine-soft);margin-left:6px"></span>still open</p><table><tr><th>Basket</th><th style="width:30%" aria-label="Shipped and open revenue"></th><th class="n">Shipped</th><th class="n">Open</th></tr>` +
-      d.products.map(p => `<tr><td>${esc(p.name)}</td><td><div class="bar" style="display:flex"><span style="width:${p.shippedRevenue / max * 100}%;background:var(--pine)"></span><span style="width:${p.openRevenue / max * 100}%;background:var(--pine-soft)"></span></div></td><td class="n">${usd(p.shippedRevenue)}</td><td class="n">${usd(p.openRevenue)}</td></tr>`).join("") + "</table>";
+      d.products.map(p => `<tr><td>${esc(p.name)}</td><td><div class="bar" style="display:flex"><span style="width:${p.shippedRevenue / max * 100}%;background:var(--pine)"></span><span style="width:${p.openRevenue / max * 100}%;background:var(--pine-soft)"></span></div></td><td class="n">${usd(p.shippedRevenue)}</td><td class="n">${usd(p.openRevenue)}</td></tr>`).join("") +
+      `<tr><td><b>All baskets</b></td><td></td><td class="n"><b>${usd(d.products.reduce((a, p) => a + p.shippedRevenue, 0))}</b></td><td class="n"><b>${usd(d.products.reduce((a, p) => a + p.openRevenue, 0))}</b></td></tr></table>` +
+      `<p class="muted" style="font-size:12.5px">Open counts every open store order line, whatever its ship date; the first line of the sheet counts only the open orders that ship in the next 14 days.</p>`;
   } catch (e) { $("revenue").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
