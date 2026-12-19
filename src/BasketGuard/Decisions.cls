@@ -253,7 +253,7 @@ ClassMethod State() As %DynamicObject
             set last = c.options.%Get(c.options.%Size() - 1), best = last
             set oi = c.options.%GetIterator()
             while oi.%GetNext(, .o) { set:o.recommended best = o }
-            set nothing = nothing + last.costImpact, protect = protect + (last.costImpact - best.costImpact)
+            set nothing = nothing + last.costImpact, protect = protect + (last.costImpact - best.costImpact), hours = $get(hours) + best.timeImpact
             // The first line is one decision: the short part (real store orders) first, then damp air, then spoiling stock.
             set rank = $case(c.kind, "shortage": 1, "zone": 2, : 3)
             if (c.lead '= "") && ((lead = "") || (rank < leadRank)) set lead = c.lead, leadRank = rank
@@ -295,7 +295,7 @@ ClassMethod State() As %DynamicObject
     // No summed "savings" figure: each option carries its own dollars and says what they are.
     quit {"asOf": (cases.asOf), "currency": "USD", "headline": (headline),
           "estimateNote": "Dollar figures are estimates per option, not measured savings: a shortage option's figure is money spent, a damp-air option's is stock still at risk, a spoiling-stock option's is stock lost (it assumes local outlets pay back about 50% of cost for lots inside the ship window). The damp-air plan uses sample (synthetic) zone logger data.",
-          "open": (open), "pending": (pending), "done": (..Done()), "lastFailure": (..LastFailure()),
+          "recommendedHours": ($fnumber(+$get(hours), "", 0)), "open": (open), "pending": (pending), "done": (..Done()), "lastFailure": (..LastFailure()),
           "how": "Each problem is an SCO Issue. The planner chooses one native scenario. The card shows whether SCO Workflow or the direct closing API handled the choice."}
 }
 

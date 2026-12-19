@@ -274,7 +274,7 @@
     </div>
   </main>
 </div>
-<script>window.BG_STATIC = {"savedAt": "2026-12-19 12:20 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-19 12:38 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -695,10 +695,11 @@ async function loadDecisions() {
     LEDE = d.headline;
     $("lede").textContent = d.headline;
     // No summed "savings" figure up here: each option shows its own dollars and the assumption behind them.
-    const recHours = d.open.reduce((t, c) => t + ((c.analysis?.options || []).find(o => o.recommended)?.timeImpact || 0), 0);
+    const recHours = d.recommendedHours || 0;
     $("stake").innerHTML = d.open.length ? `<span style="text-transform:none;letter-spacing:0;font:13px var(--sans)">Dollar figures are estimates from the contest data, not measured savings; "$0" means no money spent, and work time is shown beside it${recHours ? ` (the recommended options take about ${Math.round(recHours)} work hours in all)` : ""}. Each option says what it assumes. Order: short parts first, because those store orders are already past their due day and the fix is quick; then damp air, which peaks within 48 hours; then spoiling lots, which expire over days.</span>` : "";
     const cases = $("cases"), drafts = decisionDrafts(cases);
-    cases.innerHTML = d.open.length ? d.open.map(c => {
+    // Redraw only what changed, so a poll never closes a fold or moves a button under the pointer.
+    const casesHtml = d.open.length ? d.open.map(c => {
       const k = KINDS[c.kind] || ["plain", c.kind], a = c.analysis;
       const head = `${tag(k[0], k[1])} ${tag("plain", c.raisedBy ? "Raised by SCO's issue KPI " + c.raisedBy : "SCO issue")}<span class="muted" style="font-size:12px" title="SCO issue id"> ${esc(c.uid)}</span><h3>${esc(c.title)}</h3>`;
       if (a.status !== "ready") return `<div class="case">${head}${workflowNote(c.workflow)}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
@@ -708,14 +709,20 @@ async function loadDecisions() {
         <div class="decide"><input type="text" maxlength="400" placeholder="Why this option (saved on the SCO issue)" id="why-${esc(c.uid)}" aria-label="Why">
         <button data-uid="${esc(c.uid)}" class="decideBtn"${["pending", "error"].includes(c.workflow?.status) ? " disabled" : ""}>Decide and close the issue</button></div><p class="muted" id="msg-${esc(c.uid)}"></p></div>`;
     }).join("") : `<p class="lead">${esc(d.headline)}</p>`;
-    restoreDecisionDrafts(cases, drafts);
-    document.querySelectorAll(".decideBtn").forEach(b => b.onclick = () => decide(b));
-    if (STATIC) document.querySelectorAll(".decideBtn, .decide input, .opt input").forEach(x => x.disabled = true);
+    if (casesHtml !== cases.dataset.drawn) {
+      cases.innerHTML = casesHtml; cases.dataset.drawn = casesHtml;
+      restoreDecisionDrafts(cases, drafts);
+      document.querySelectorAll(".decideBtn").forEach(b => b.onclick = () => decide(b));
+      if (STATIC) document.querySelectorAll(".decideBtn, .decide input, .opt input").forEach(x => x.disabled = true);
+    }
     const fail = d.lastFailure && d.lastFailure.issue
       ? `<p class="err">SCO did not carry out the choice on issue ${esc(d.lastFailure.issue)}: ${esc(d.lastFailure.message)} Nothing was changed; the problem is open again above.</p>` : "";
     $("done").hidden = !d.done.length && !fail;
-    $("done").innerHTML = fail + (d.done.length ? `<h2 class="sec" style="border:0;padding:0">Done today</h2><ul class="also">` + d.done.map(decisionRecord).join("") + "</ul>" : "");
-    document.querySelectorAll(".undoBtn").forEach(b => b.onclick = () => undoDecision(b));
+    const doneHtml = fail + (d.done.length ? `<h2 class="sec" style="border:0;padding:0">Done today</h2><ul class="also">` + d.done.map(decisionRecord).join("") + "</ul>" : "");
+    if (doneHtml !== $("done").dataset.drawn) {
+      $("done").innerHTML = doneHtml; $("done").dataset.drawn = doneHtml;
+      document.querySelectorAll(".undoBtn").forEach(b => b.onclick = () => undoDecision(b));
+    }
     let refresh = false;
     for (const rec of d.done) {
       if (submittedDecisions.delete(rec.issue)) refresh = true;
