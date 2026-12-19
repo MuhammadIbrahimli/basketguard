@@ -891,6 +891,7 @@ $("selftest").onclick = () => run("selftest", selfTest, why => $("checks").inner
 const resetWarehouse = id => run(id, async () => {
   if (!confirm("Put the demo back as installed? Moved stock goes back, pulled lots return to the racks and the date resets.")) return;
   await get("/demo/reset", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+  $("undoStatus").textContent = ""; $("undoStatus").className = "";
   const a = await get("/asof"); $("asof").value = a.asOf.slice(0, 10);
   await loadAll(); findLot();
 }, why => $("asofText").textContent = "Reset failed: " + why);

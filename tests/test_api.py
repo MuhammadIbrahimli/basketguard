@@ -153,6 +153,19 @@ check("every UrlMap route is documented, including Undo and the inbound sample",
        ("get", "/bi/supplier-shipments"), ("get", "/shortages/whatif")} <= set(ops), len(ops))
 check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
 check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
+documented = {"/lots/next/{item}": "/lots/next/PART003", "/suppliers/ontime": "/suppliers/ontime", "/humidity": "/humidity",
+              "/decisions": "/decisions", "/kpi/{name}": "/kpi/BG_SupplierOnTime", "/christmas": "/christmas",
+              "/zones": "/zones", "/monday": "/monday", "/shortages/whatif": "/shortages/whatif?part=PART001&units=50&arrives=2026-12-14"}
+drift = {}
+for path, live in documented.items():
+    schema = spec["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+    answer = call(A + live)[1]
+    keys = set(schema.get("properties", {}))
+    if not keys or not isinstance(answer, dict) or keys - set(answer):
+        drift[path] = sorted(keys - set(answer) if isinstance(answer, dict) else keys)
+check("response schemas are documented for the main GET routes and match the live answers", not drift, drift)
+check("the lot API schema names the picked lot and every skipped lot", {"nextLot", "skipped", "shipWindowDays"} <= set(
+    spec["paths"]["/lots/next/{item}"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]["properties"]), "")
 check("operation ids are unique", len({o["operationId"] for ms in spec["paths"].values() for o in ms.values()}) == len(ops), "")
 code, sco = call(A + "/openapi.json?class=scbiAPI.disp")
 check("works for SCO's own KPI API class too", code == 200 and "/kpi/values/{kpiName}" in sco["paths"] and sco["servers"][0]["url"] == "/api/SC/scbi/v1", sco.get("servers"))
