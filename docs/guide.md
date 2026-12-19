@@ -113,6 +113,8 @@ cloud/             Developer Cloud build script and web server config (with the 
 scripts/           install.sh, load_data.py, make_zone_dataset.py, build_static_demo.py, build_fonts.py, dev_sync.sh
 kpi/               SCO Business KPI definitions (JSON)
 dashboard/         dashboard and API explorer (plain HTML, JS and SVG; nothing loaded from outside)
+dashboard/app.css  the dashboard's styles; dashboard/js/ its script in four parts (core, panels,
+                   decisions, demo), put together into one page by the server
 dashboard/fonts/   Source Serif 4 and IBM Plex, latin subsets (SIL OFL, licenses included)
 docs/              online demo: the dashboard on a saved snapshot (GitHub Pages)
 weather/           sample weather file (made-up data, see above)

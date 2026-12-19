@@ -871,22 +871,34 @@ ClassMethod BadRequest(message As %String) As %Status [ Private ]
 ClassMethod ServeFile(rel As %String) As %Status [ Private ]
 {
     set %response.ContentType = "text/html"
-    set file = $get(^BasketGuard("home"))_rel
+    set home = $get(^BasketGuard("home")), file = home_rel
     set stream = ##class(%Stream.FileCharacter).%New()
     set stream.TranslateTable = "UTF8"
     if '##class(%File).Exists(file) { write "<p>File not found: ", ..EscapeHTML(file), "</p>" quit $$$OK }
     do stream.LinkToFile(file)
-    // The bundled fonts go into the page where it says /*BG_FONTS*/, so no extra route is needed.
-    set html = stream.Read(3000000)
-    write $piece(html, "/*BG_FONTS*/", 1)
-    if html [ "/*BG_FONTS*/" {
-        set fonts = ##class(%Stream.FileCharacter).%New()
-        set fonts.TranslateTable = "UTF8"
-        do fonts.LinkToFile($get(^BasketGuard("home"))_"/dashboard/fonts/fonts.css")
-        do fonts.OutputToDevice()
-        write $piece(html, "/*BG_FONTS*/", 2, *)
+    // The page is kept in parts (dashboard/app.css, dashboard/js/*.js, the bundled fonts) and put
+    // together here, where it says /*BG_FONTS*/ or /*BG_FILE:name*/, so the browser gets one page.
+    set html = stream.Read(3000000), dir = home_"/dashboard/"
+    for {
+        set at = $find(html, "/*BG_")
+        quit:'at
+        set end = $find(html, "*/", at)
+        quit:'end
+        write $extract(html, 1, at - 6)
+        set marker = $extract(html, at, end - 3), part = ""
+        if marker = "FONTS" set part = dir_"fonts/fonts.css"
+        if $extract(marker, 1, 5) = "FILE:" set part = dir_$extract(marker, 6, *)
+        if (part '= "") && (part '[ "..") && ##class(%File).Exists(part) {
+            set inc = ##class(%Stream.FileCharacter).%New()
+            set inc.TranslateTable = "UTF8"
+            do inc.LinkToFile(part)
+            do inc.OutputToDevice()
+        }
+        set html = $extract(html, end, *)
     }
+    write html
     quit $$$OK
 }
+
 
 }

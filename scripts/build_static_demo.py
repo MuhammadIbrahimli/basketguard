@@ -54,11 +54,19 @@ def summary():
             % (h.escape(d.get("headline", "")), h.escape(d.get("asOf", "")[:10]), "".join(rows)))
 
 
+def assemble(html):
+    """Put the page together from its parts, as the server does (BasketGuard.API ServeFile)."""
+    def part(m):
+        name = "fonts/fonts.css" if m.group(1) == "FONTS" else m.group(1)[5:]
+        with open(os.path.join(ROOT, "dashboard", name), encoding="utf-8") as f:
+            return f.read()
+    return re.sub(r"/\*BG_(FONTS|FILE:[A-Za-z0-9_./-]+)\*/", part, html)
+
+
 def write_page(saved):
     with open(os.path.join(ROOT, "dashboard", "index.html"), encoding="utf-8") as f:
         html = f.read()
-    with open(os.path.join(ROOT, "dashboard", "fonts", "fonts.css"), encoding="utf-8") as f:
-        html = html.replace("/*BG_FONTS*/", f.read(), 1)
+    html = assemble(html)
     # The no-JavaScript links point at live routes; in the snapshot they open the saved JSON files.
     def local(m):
         target = m.group(1)

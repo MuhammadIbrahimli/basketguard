@@ -4,6 +4,7 @@ What changed in BasketGuard, newest first. The README describes the current `mai
 
 ## Since 1.5.0 (on `main` and the live demo)
 
+- The dashboard source is split into `dashboard/index.html` (markup), `dashboard/app.css` and four script files in `dashboard/js/`; the server puts them together into the same single page as before.
 - The README leads with Sam's Monday and a table of the four contest tasks; one way to run it locally, and CI runs the README's install and test commands word for word.
 - Data loads through SCO's own loader (`SC.Core.Util.DataLoader.LoadData`); the BOM rows and the fields it leaves out (coordinates, lot numbers, shipment transport mode and last position) are written through SCO's Data API, not SQL.
 - `GET /lots/next/{item}` lists every shippable lot (`shippable`), not only the next one.
