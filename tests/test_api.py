@@ -112,7 +112,15 @@ code, h = call(A + "/humidity")
 check("exactly one open humidity issue (no duplicates)", code == 200 and len(h["openIssues"]) == 1, h.get("openIssues"))
 code, iss = call("/api/SC/scdata/v1/issues")
 items = iss if isinstance(iss, list) else (iss.get("issues") or iss.get("items") or iss.get("data") or [])
-check("issue is visible in SCO's own Issues API", any(str(i.get("uid", "")).startswith("BG-HUM-") for i in items), str(iss)[:200])
+hum = [i for i in items if i.get("issueCategory") == "Humidity" and i.get("status") != "closed"]
+check("issue is visible in SCO's own Issues API", len(hum) >= 1, str(iss)[:200])
+check("SCO raised the humidity issue itself, through the damp-air issue KPI",
+      any(i.get("triggerType") == "KPI" and i.get("triggerObjectId") == "BG_DampAirIssue" and i.get("impactedObjectType") == "BGProblem" for i in hum),
+      [(i.get("uid"), i.get("triggerType"), i.get("triggerObjectId")) for i in hum])
+code, probs = call("/api/SC/scdata/v1/bgproblems")
+plist = probs if isinstance(probs, list) else (probs.get("items") or probs.get("data") or [])
+check("the problems behind the issues are SCO custom-object records in SCO's Data API",
+      code == 200 and any(p.get("kind") == "zone" and p.get("state") == "open" for p in plist), str(probs)[:300])
 code, v = kpi("BG_WarehouseHumidity")
 check("humidity KPI shows the 48h peak", code == 200 and v and v[0]["value"] >= 80, v)
 

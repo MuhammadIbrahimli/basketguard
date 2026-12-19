@@ -1,0 +1,20 @@
+{
+  "name": "BG_SpoilingStockIssue",
+  "label": "Open problems: spoiling stock",
+  "description": "Lots are expired or expire inside the store ship window. SCO raises one issue for each open BasketGuard problem of this kind.",
+  "type": "DeepSee",
+  "baseObject": "BGProblem",
+  "status": "Active",
+  "issueKpi": true,
+  "defaultIssueSeverity": 2,
+  "analysisService": "BasketGuard.BP.DecisionAnalysis",
+  "watchingThreshold": 1,
+  "warningThreshold": 1,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "BGProblems",
+    "kpiMeasure": "Problems",
+    "valueType": "raw",
+    "kpiConditions": ["[Kind].[H1].[Kind].&[expiry]", "[State].[H1].[State].&[open]"]
+  }
+}
