@@ -2,7 +2,15 @@
 
 What changed in BasketGuard, newest first. The README describes the current `main`.
 
-## On `main` since 1.4.2 (Dec 19)
+## 1.5.0 on `main` (Dec 19; not yet in the IPM registry)
+
+- SCO raises BasketGuard's issues itself: three issue KPIs over the SCO custom object `BGProblem`; SCO's `UpdateKpiIssues` raises and closes them.
+- The zone dataset, the weather readings and the humidity limits are SCO custom objects, written through SCO's Data Model API.
+- One-command install: `docker compose up -d --wait`; tests run inside the container.
+- On the live demo, `/api/basketguard/sco/{entity}` shows SCO's own Data API answer without a login, and a read on a copy in use is sent to a free copy.
+- The chase writes only the truck's requested arrival; each option's dollars say spent, still at risk or lost.
+
+## Earlier on `main` since 1.4.2 (Dec 19)
 
 - Every write to SCO's business records goes through SCO's Data Model API (`datamodelAPI.impl`), not SQL; the guard test fails on any SQL write to `SC_Data`.
 - Response schemas in the API docs, checked against the live answers; an independent oracle test recomputes key answers from the CSVs.

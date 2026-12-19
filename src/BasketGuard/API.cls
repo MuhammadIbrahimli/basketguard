@@ -46,6 +46,8 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/demo/state" Method="GET" Call="DemoState"/>
   <Route Url="/demo/reset" Method="POST" Call="DemoReset"/>
   <Route Url="/selftest" Method="GET" Call="SelfTest"/>
+  <Route Url="/sco/:entity" Method="GET" Call="ScoRead"/>
+  <Route Url="/sco/:entity/:uid" Method="GET" Call="ScoReadOne"/>
   <Route Url="/openapi.json" Method="GET" Call="OpenAPISpec"/>
   <Route Url="/docs" Method="GET" Call="Docs"/>
 </Routes>
@@ -265,6 +267,46 @@ ClassMethod LiveRevenue() As %Status [ Private ]
         do out.%Push({"product": (rs.productId), "name": (rs.name), "shippedRevenue": (+rs.shipped), "openRevenue": (+rs.openv), "units": (+rs.units)})
     }
     write {"currency": "USD", "products": (out)}.%ToJSON()
+    quit $$$OK
+}
+
+/// GET /sco/{entity} — SCO's own Data API answer, read-only and without a login on the live
+/// demo, so anyone can check BasketGuard's claims against SCO itself. entity is one of SCO's
+/// Data API paths: issues, bgproblems, bgzones, bgzoneslots, bgzonereadings, bgweatherreadings,
+/// bghumiditylimits, purchaseorders, purchaseorderlines, supplyshipments, salesshipments. The
+/// answer is exactly what /api/SC/scdata/v1/{entity} returns (SCO lists at most 100 records).
+ClassMethod ScoRead(entity As %String) As %Status
+{
+    quit ..LeaseRoute("LiveScoRead", "read", entity)
+}
+
+/// GET /sco/{entity}/{uid} — one record from SCO's own Data API, as /api/SC/scdata/v1/{entity}/{uid}.
+ClassMethod ScoReadOne(entity As %String, uid As %String) As %Status
+{
+    quit ..LeaseRoute("LiveScoRead", "read", entity_"|"_uid)
+}
+
+ClassMethod LiveScoRead(arg As %String) As %Status [ Private ]
+{
+    set entity = $piece(arg, "|"), uid = $piece(arg, "|", 2, *)
+    set names = {"issues": "Issue", "bgproblems": "BGProblem", "bgzones": "BGZone", "bgzoneslots": "BGZoneSlot", "bgzonereadings": "BGZoneReading",
+                 "bgweatherreadings": "BGWeatherReading", "bghumiditylimits": "BGHumidityLimit", "purchaseorders": "PurchaseOrder",
+                 "purchaseorderlines": "PurchaseOrderLine", "supplyshipments": "SupplyShipment", "salesshipments": "SalesShipment"}
+    set one = names.%Get(entity)
+    if one = "" quit ..BadRequest("Unknown SCO entity. Use one of: issues, bgproblems, bgzones, bgzoneslots, bgzonereadings, bgweatherreadings, bghumiditylimits, purchaseorders, purchaseorderlines, supplyshipments, salesshipments.")
+    set method = $select(uid '= "": "Get"_one_"ById", 1: "Get"_one_"s")
+    // SCO's implementation writes trace lines to the current device and its answer to %response.
+    set io = $io, null = "/dev/null"
+    open null:("W"):2
+    set quiet = $test
+    use:quiet null
+    try {
+        set r = $select(uid '= "": $classmethod("datamodelAPI.impl", method, uid), 1: $classmethod("datamodelAPI.impl", method))
+    } catch ex {
+        set r = {"Status": "Error", "Message": (ex.DisplayString())}
+    }
+    if quiet { use io  close null }
+    write $select($isobject(r): r.%ToJSON(), 1: r)
     quit $$$OK
 }
 
