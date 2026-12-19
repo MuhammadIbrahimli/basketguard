@@ -122,9 +122,9 @@ A decision changes only the records below, and every change goes through SCO's p
 Every changed field goes into the decision's change log with its old and new value. Open **Changed fields** under **Done today**, or read `done[].changes` from `GET /api/basketguard/decisions`:
 
 ```json
-[{"table": "SC_Data.PurchaseOrderLine", "id": "342", "field": "requestedDeliveryDate", "old": "", "new": "2026-12-14 08:00:00"},
- {"table": "SC_Data.SalesShipment", "id": "4205", "field": "status", "old": null, "new": "Planned"},
- {"table": "SC_Data.SalesShipment", "id": "4205", "field": "notifyCarrier", "old": null, "new": 0}]
+[{"table": "SC_Data.SupplyShipment", "id": "79", "field": "estimatedTimeOfArrival", "old": "2026-12-08 09:00:00", "new": "2026-12-14 08:00:00"},
+ {"table": "SC_Data.SalesShipment", "id": "4228", "field": "status", "old": null, "new": "Planned"},
+ {"table": "SC_Data.SalesShipment", "id": "4228", "field": "notes", "old": null, "new": "BasketGuard: not sent, demo; planned dispatch 2026-12-14, waits for the supplier to confirm the inbound date"}]
 ```
 
 SCO's Data API then shows the same records: `GET /api/SC/scdata/v1/purchaseorders/{uid}` for a new order, `GET /api/SC/scdata/v1/salesshipments/{uid}` for a planned dispatch (status `Planned`), and `GET /api/SC/scdata/v1/issues` for the closed issue with who decided and why. The end-to-end tests read every new record back this way. **Undo** compares each field with the logged new value first and puts back the old values and removes the records it created. If a later edit exists, undo stops and says so.
