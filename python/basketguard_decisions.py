@@ -61,7 +61,7 @@ def zone_case(plan):
     if worst and len(worst) < len(moves):
         opts.append(option(2, ("Move only the worst item" if len(worst) == 1 else "Move only the %d worst items" % len(worst)),
                            "Move the items that will be 15 points or more above their limit (%s); leave the rest. Quicker, but %s of stock stays at risk."
-                           % (", ".join(m["name"] for m in worst), usd(left(worst))),
+                           % (_names(worst, "name"), usd(left(worst))),
                            left(worst), units(worst) / MOVE_UNITS_PER_HOUR, {"moves": "worst"}))
     opts.append(option(len(opts) + 1, "Leave the stock where it is",
                        "Outside humidity peaks at %.0f%%. %s of stock in %s sits above its limit inside: %s."
@@ -79,7 +79,7 @@ def zone_case(plan):
                        {"open-meteo": "today's live Open-Meteo forecast", "open-meteo-replay": "Open-Meteo weather for the replayed days", "sample-file": "bundled sample forecast"}.get(plan["forecast"].get("source"), "forecast"),
                        _names(moves + plan["unmoved"], "fromZoneName"),
                        "go" if len({m["fromZoneName"] for m in moves + plan["unmoved"]}) > 1 else "goes"),
-            "impact": "%s across %s would go %s." % (usd(total), count(len(moves) + len(plan["unmoved"]), "stock slot"),
+            "impact": "%s across %s would go %s." % (usd(total), count(len({(m["productId"], m["fromZone"]) for m in moves + plan["unmoved"]}), "stock slot"),
                                                      "soft, sticky or bloomed") + held_out,
             "recommendation": "Move %s to %s before the peak." % (count(units(moves), "unit"), _names(moves, "toZoneName")),
             "lead": "Move %s to %s before the damp peak (zone readings are sample data)." % (count(units(moves), "unit"), _names(moves, "toZoneName")),
@@ -111,8 +111,8 @@ def shortage_case(brief, costs, lead_days):
             where = (" It was last reported %s km from the warehouse%s." % (format(e["kmAway"], ","), " on " + spoken(e["seenAt"], now) if e.get("seenAt") else "")
                      if e.get("kmAway") is not None else "")
             text = ("A truck with %s units left %s and was due %s; it is now expected %s.%s Ask them to get it in on %s. "
-                    "No purchase ($0). In SCO this sets the truck's expected arrival to %s and plans the store dispatches it frees, "
-                    "both marked as waiting for the supplier to confirm; nothing is sent, and Undo puts both back."
+                    "No purchase ($0). In SCO this records CrunchCo's requested arrival (%s) on the truck; its expected arrival and the waiting orders "
+                    "stay as they are until the supplier confirms, so nothing is planned or sent yet. Undo removes the request."
                     % (format(int(e["qty"]), ","), e["supplier"], spoken(e["eta"], now), spoken(e["likely"], now), where, spoken(arrives, now), spoken(arrives, now)))
         else:
             name = "Plan a faster arrival from %s" % e["supplier"]
@@ -142,10 +142,10 @@ def shortage_case(brief, costs, lead_days):
                            recommended=not opts or not opts[0]["recommended"]))
     if inbound:
         late_by = max(0, (dt(inbound["likely"]).date() - now.date()).days)
-        wait_text = ("No purchase ($0), nothing lost: %s worth %s (%s) wait until the next delivery lands, likely %s, "
-                     "so they ship %s later than if the late truck is chased; the first was due %s."
-                     % (count(s["ordersAtRisk"], "store order"), usd(value), ", ".join(s["baskets"]), spoken(inbound["likely"], now),
-                        count(late_by, "day") if late_by else "no", spoken(s["firstShipBy"], now)))
+        wait_text = ("No purchase ($0): %s worth %s (%s), the first due %s, wait for the next delivery, likely %s, "
+                     "and ship %s later than if the late truck comes in on time."
+                     % (count(s["ordersAtRisk"], "store order"), usd(value), ", ".join(s["baskets"]), spoken(s["firstShipBy"], now),
+                        spoken(inbound["likely"], now), count(late_by, "day") if late_by else "no"))
         wait_cost = 0
     else:
         wait_text = ("%s worth %s (%s) stay unpacked: nothing is on the way, so these orders are lost unless stock is bought."

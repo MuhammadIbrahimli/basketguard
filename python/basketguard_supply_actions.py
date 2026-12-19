@@ -27,7 +27,9 @@ def apply(q, journal, action, part, as_of):
                      "JOIN SC_Data.SupplyShipmentLine l ON l.supplyShipmentId = s.uid "
                      "WHERE s.uid = ? AND s.supplierId = ? AND l.productId = ? AND s.actualTimeOfArrival IS NULL",
                      uid, supplier, part)
-            table, field = "SC_Data.SupplyShipment", "estimatedTimeOfArrival"
+            # A truck on the road: record what CrunchCo asks for (requested arrival). The supplier's
+            # estimate stays as it is until they confirm, so nothing downstream is planned on a phone call.
+            table, field = "SC_Data.SupplyShipment", "requestedTimeOfArrival"
         elif action.get("purchaseOrder") and action.get("line"):
             uid = action["purchaseOrder"]
             rows = q("SELECT DISTINCT l.ID FROM SC_Data.PurchaseOrder p "
@@ -51,6 +53,10 @@ def apply(q, journal, action, part, as_of):
         if arrives.date() == now.date():
             target = now.strftime("%Y-%m-%d %H:%M:%S")
         journal.update(table, rowid, {field: target})
+        if field == "requestedTimeOfArrival":
+            return {"summary": f"Recorded in SCO that CrunchCo asks for shipment {uid} on {day(arrives)} (requested arrival). "
+                               "Its expected arrival stays as it is until the supplier confirms, so no store dispatch is planned yet. Supplier not contacted from here.",
+                    "arrival": day(arrives), "supplierOrder": uid, "awaitsConfirmation": True}
         return {"summary": f"Updated SCO receipt {uid} to {day(arrives)}. Supplier not contacted: this is a planning date until they confirm it.",
                 "arrival": day(arrives), "supplierOrder": uid}
     if kind != "buy":

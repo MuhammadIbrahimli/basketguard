@@ -248,7 +248,7 @@ kinds = {c["kind"] for c in d.get("open", [])}
 check("damp air, the short part and spoiling stock each have an open SCO issue", kinds == {"zone", "shortage", "expiry"}, kinds)
 check("headline is one decision: chase the receipt for the short part, no cost claim and no summed savings figure",
       "store orders wait for" in d["headline"] and ("Chase" in d["headline"] or "Ask" in d["headline"]) and "nothing extra" not in d["headline"] and "save" not in d["headline"]
-      and "more problems below" in d["headline"] and d["costOfDoingNothing"] > d["recommendedSaves"] > 0
+      and "more problems below" in d["headline"] and "costOfDoingNothing" not in d and "recommendedSaves" not in d
       and "50%" in d.get("estimateNote", "") and "synthetic" in d.get("estimateNote", ""), d.get("headline"))
 check("the first card is the decision the headline names", (d.get("open") or [{}])[0].get("kind") == "shortage", [c["kind"] for c in d.get("open", [])])
 check("a choice SCO could not carry out is reported, not hidden (lastFailure field)", "lastFailure" in d and (d["lastFailure"] in ("", None) or "message" in d["lastFailure"]), d.get("lastFailure"))
@@ -393,7 +393,25 @@ shortage = by["shortage"]
 expedite = next((o for o in shortage["analysis"]["options"] if o["name"].startswith(("Plan a faster", "Chase"))), {})
 check("SCO offers to bring an existing receipt forward", bool(expedite), shortage["analysis"])
 query = A + f"/shortages/whatif?part={short['part']}&units=20"
-if expedite:
+if expedite and expedite["name"].startswith("Chase"):
+    # A late truck: chasing records CrunchCo's requested arrival only; nothing is planned until the supplier confirms.
+    _, before_supply = call(query)
+    code, rec = pick(shortage, expedite["number"], "Truck is 55 km away; chase it before buying")
+    changes = rec.get("changes", [])
+    check("chase records only the requested arrival on the truck, no estimate change, no dispatch, no purchase",
+          code == 202 and len(changes) == 1 and changes[0]["table"] == "SC_Data.SupplyShipment" and changes[0]["field"] == "requestedTimeOfArrival"
+          and changes[0]["new"].startswith("2026-12-14"), (code, changes))
+    check("chase says it waits for the supplier to confirm", "until the supplier confirms" in rec.get("summary", "") and not rec.get("documents"), rec.get("summary"))
+    _, after_supply = call(query)
+    check("chase changes no planned arrival until the supplier confirms", after_supply.get("baselineInbound") == before_supply.get("baselineInbound"), after_supply.get("baselineInbound"))
+    code, d = call(A + "/decisions")
+    check("no second shortage issue opens for the chased part", code == 200 and "shortage" not in {c["kind"] for c in d["open"]}, [c["kind"] for c in d["open"]])
+    status, restored = undo(shortage)
+    _, restored_supply = call(query)
+    check("undo removes the requested arrival", status == 200 and restored.get("undone") and restored_supply.get("baselineInbound") == before_supply.get("baselineInbound"), (status, restored))
+    if restored.get("reopenedIssue"):
+        shortage = find_ready(restored["reopenedIssue"])
+elif expedite:
     _, before_supply = call(query)
     code, rec = pick(shortage, expedite["number"], "Bring this receipt forward for holiday orders")
     changes = rec.get("changes", [])
