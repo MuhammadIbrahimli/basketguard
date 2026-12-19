@@ -116,7 +116,7 @@ A decision changes only the records below, and every change goes through SCO's p
 | Expedite an open order line | `PurchaseOrderLine` | `requestedDeliveryDate` |
 | Buy | `PurchaseOrder` + `PurchaseOrderLine` | a new open, unsent order and its one line |
 | Buy, or a faster order line, that frees a store order | `SalesShipment` + `SalesShipmentLine` | a new `Planned` dispatch, zero units shipped, `notifyCarrier` off |
-| Pull or sell locally | `ProductInventory` | `status` of the chosen lots |
+| Pull or sell locally | `ProductInventory` | `status` of the chosen lots (`BG-Pulled` or `BG-LocalSale`; SCO defines this field with no predefined values, and its own `ProductInventoryCube` shows it as *Inventory Status*) |
 | Move before the damp spell | BasketGuard zone tables | share of stock per zone and free capacity |
 
 Every changed field goes into the decision's change log with its old and new value. Open **Changed fields** under **Done today**, or read `done[].changes` from `GET /api/basketguard/decisions`:
