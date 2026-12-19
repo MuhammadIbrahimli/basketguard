@@ -165,6 +165,22 @@ def _ledger(q, now, horizon, window_days, as_of, project_receipts=None):
             "JOIN SC_Data.SupplyShipment s ON s.uid = l.supplyShipmentId")
     if project_receipts is not None:
         receipt_rows = project_receipts(receipt_rows)
+    # Where each truck on the road was last reported, as km from where it is going (great-circle distance).
+    def point(text):
+        try:
+            lat, lon = (float(x) for x in str(text or "").split(","))
+            return lat, lon
+        except ValueError:
+            return None
+    places = {uid: point(c) for uid, c in q("SELECT uid, coordinates FROM SC_Data.Location")}
+    seen = {}
+    for sid_, coord, at, dest in q("SELECT uid, latestCoordinate, latestCoordinateTime, destinationLocationId "
+                                   "FROM SC_Data.SupplyShipment WHERE actualTimeOfArrival IS NULL"):
+        a, b = point(coord), places.get(dest)
+        if a and b:
+            from math import asin, cos, radians, sin, sqrt
+            h = sin(radians(b[0] - a[0]) / 2) ** 2 + cos(radians(a[0])) * cos(radians(b[0])) * sin(radians(b[1] - a[1]) / 2) ** 2
+            seen[sid_] = {"kmAway": round(2 * 6371 * asin(sqrt(h))), "seenAt": day(dt(at)) if at else None}
     for sid, sup, eta, committed, actual, item, qty, poline in receipt_rows:
         shipped_po_line[poline] += float(qty or 0)
         if actual:
@@ -173,7 +189,7 @@ def _ledger(q, now, horizon, window_days, as_of, project_receipts=None):
         e = dt(eta) or dt(committed) or now
         likely = max(e, now + timedelta(days=slip if e < now else 0))
         inbound[item].append((likely, float(qty), {"type": "in transit", "supplierId": sup, "shipment": sid, "purchaseOrderLine": poline,
-                                                   "eta": day(e), "likely": day(likely)}))
+                                                   "eta": day(e), "likely": day(likely), **seen.get(sid, {})}))
     for po, sup, req, line, item, qty, line_req in q(
             "SELECT p.uid, p.supplierId, p.requestedDeliveryDate, l.uid, l.productId, l.quantity, l.requestedDeliveryDate "
             "FROM SC_Data.PurchaseOrderLine l JOIN SC_Data.PurchaseOrder p ON p.uid = l.purchaseOrderId "

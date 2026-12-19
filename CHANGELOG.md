@@ -1,0 +1,41 @@
+# Changelog
+
+What changed in BasketGuard, newest first. The README describes the current `main`.
+
+## On `main` since 1.4.2 (Dec 19)
+
+- Every write to SCO's business records goes through SCO's Data Model API (`datamodelAPI.impl`), not SQL; the guard test fails on any SQL write to `SC_Data`.
+- Response schemas in the API docs, checked against the live answers; an independent oracle test recomputes key answers from the CSVs.
+- The shortage card says what each option really does: chasing the late truck sets the expected date and plans the freed dispatches, both waiting for the supplier to confirm; waiting is a one-day delay, not a loss. The truck's last reported distance is shown.
+- One headline line reconciles the open, late and blocked store orders.
+
+## Earlier on `main` after 1.4.2
+
+- **One decision on the first screen**, with the cards in the same order: chase the Cocoa Ridge truck that was due December 8 and carries the 440 missing Candy Canes. The option says plainly that it buys nothing and needs the supplier to confirm.
+- **One ship-window rule** in whole calendar days for the lot API, the KPI, the plan and the zone plan; the lot API counts from the app's as-of date.
+- **Honest labels**: dollar figures marked as estimates, synthetic zone data marked as sample data, KPI targets on every tile, one rounding everywhere.
+- **A decision can no longer hang** on "carrying out" when the server is busy, and **Reset demo** clears any choice that never finished.
+
+## 1.4.2
+
+- **Christmas Eve countdown.** For every store order that asked for delivery by December 24: the day it ships, the day it lands at the store (truck time from that store's past deliveries), and, when it lands after the day the store asked for, the reason: the date is closer than a truck can make it, a missing part, or waiting its turn for stock. Decide in SCO and the countdown changes with the plan. API: `GET /christmas`.
+- **Where each number comes from.** Under every dashboard section, a link opens the exact API answer it was drawn from and names the SCO tables behind it.
+- The live demo holds three separate SCO warehouses, so visitors who come at the same time each get their own; a visitor whose copy is busy is sent to a free one.
+- [Every write, field by field](#every-write-field-by-field-and-how-sco-reads-it-back): each write a decision makes, the change log it keeps, and the SCO Data API calls that show the result.
+
+## 1.4.0
+
+- Buy and Expedite also plan the store dispatch the new stock frees up, as a Planned SCO sales shipment with nothing shipped yet.
+- Buy saves an unsent 850-style purchase draft and a planned dispatch saves an unsent 856-style draft, both downloadable under **Done today**.
+- Undo removes the planned records and cancels the drafts, along with the original change.
+- The shared live demo reserves a warehouse for one visitor for 20 minutes.
+- The README opens with **Try it in 60 seconds** for judges.
+
+## 1.3.0
+
+- Choose a priced option on the dashboard or in the SCO Workflow Inbox.
+- See the planner, the reason and the exact fields that changed.
+- Undo a recent decision and get a new SCO issue linked to the original.
+- Update an inbound arrival or create an unsent purchase order for the missing part.
+- Reset the demo to restore its original data, including supplier orders.
+- Check zone forecast errors and limit warnings on the last 48 hours of synthetic logger readings.

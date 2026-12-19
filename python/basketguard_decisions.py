@@ -107,13 +107,16 @@ def shortage_case(brief, costs, lead_days):
         arrives = day(now)
         if late_truck:
             name = "Chase %s late truck" % owner(e["supplier"])
-            text = ("A truck with %s units left %s and was due %s; it is now expected %s. Ask them to get it in on %s. "
-                    "No purchase ($0): this moves the expected date in SCO only, and the supplier has to confirm."
-                    % (format(int(e["qty"]), ","), e["supplier"], spoken(e["eta"], now), spoken(e["likely"], now), spoken(arrives, now)))
+            where = (" It was last reported %s km from the warehouse%s." % (format(e["kmAway"], ","), " on " + spoken(e["seenAt"], now) if e.get("seenAt") else "")
+                     if e.get("kmAway") is not None else "")
+            text = ("A truck with %s units left %s and was due %s; it is now expected %s.%s Ask them to get it in on %s. "
+                    "No purchase ($0). In SCO this sets the truck's expected arrival to %s and plans the store dispatches it frees, "
+                    "both marked as waiting for the supplier to confirm; nothing is sent, and Undo puts both back."
+                    % (format(int(e["qty"]), ","), e["supplier"], spoken(e["eta"], now), spoken(e["likely"], now), where, spoken(arrives, now), spoken(arrives, now)))
         else:
             name = "Plan a faster arrival from %s" % e["supplier"]
             text = ("%s %s units are expected %s. Move the planning date to %s on the %s. "
-                    "No purchase ($0): this updates SCO only; ask the supplier to confirm."
+                    "No purchase ($0). In SCO this sets the planning date and plans the store dispatches it frees, both waiting for the supplier to confirm; nothing is sent."
                     % (owner(e["supplier"]), format(int(e["qty"]), ","), spoken(e["likely"], now), spoken(arrives, now), what))
         opts.append(option(1, name, text,
                            0 if covers else value, hours, {"type": "expedite", "supplier": e["supplier"],
@@ -131,20 +134,28 @@ def shortage_case(brief, costs, lead_days):
             best = other
     if best:
         opts.append(option(len(opts) + 1, "Buy %s extra from %s" % (count(short, "unit"), best["supplier"]),
-                           "%s %s at what CrunchCo usually pays; the usual lead time is %s."
-                           % (why_best, usd(cost_extra), count(lead_days.get(s["part"]) or 0, "day") if lead_days.get(s["part"]) else "not on file"),
+                           "%s SCO lists it as a supplier of %s. %s at what CrunchCo usually pays; the usual lead time is %s."
+                           % (why_best, s["name"], usd(cost_extra), count(lead_days.get(s["part"]) or 0, "day") if lead_days.get(s["part"]) else "not on file"),
                            cost_extra, (lead_days.get(s["part"]) or 0) * 24, {"type": "buy", "supplier": best["supplier"], "supplierId": best["supplierId"],
                             "arrives": day(now + timedelta(days=max(1, lead_days.get(s["part"]) or 0))), "units": short},
                            recommended=not opts or not opts[0]["recommended"]))
-    opts.append(option(len(opts) + 1, "Wait for the regular deliveries",
-                       "%s worth %s stay unpacked (%s) until stock arrives%s."
-                       % (count(s["ordersAtRisk"], "store order"), usd(value), ", ".join(s["baskets"]),
-                          ", likely %s" % spoken(inbound["likely"], now) if inbound else "; nothing is on the way"),
-                       value, None if not inbound else max(0, (dt(inbound["likely"]) - now).days) * 24, {"type": "wait"}))
+    if inbound:
+        late_by = max(0, (dt(inbound["likely"]).date() - now.date()).days)
+        wait_text = ("No purchase ($0), nothing lost: %s worth %s (%s) wait until the next delivery lands, likely %s, "
+                     "so they ship %s later than if the late truck is chased; the first was due %s."
+                     % (count(s["ordersAtRisk"], "store order"), usd(value), ", ".join(s["baskets"]), spoken(inbound["likely"], now),
+                        count(late_by, "day") if late_by else "no", spoken(s["firstShipBy"], now)))
+        wait_cost = 0
+    else:
+        wait_text = ("%s worth %s (%s) stay unpacked: nothing is on the way, so these orders are lost unless stock is bought."
+                     % (count(s["ordersAtRisk"], "store order"), usd(value), ", ".join(s["baskets"])))
+        wait_cost = value
+    opts.append(option(len(opts) + 1, "Wait for the regular deliveries", wait_text,
+                       wait_cost, None if not inbound else max(0, (dt(inbound["likely"]) - now).days) * 24, {"type": "wait"}))
     rec = next((o for o in opts if o["recommended"]), opts[0])
     wait = "%s wait for %s more %s." % (count(s["ordersAtRisk"], "store order"), format(int(short), ","), s["name"])
     if rec["action"].get("type") == "expedite" and late_truck:
-        do = "Chase %s truck that was due %s: its %s cover them." % (owner(rec["action"]["supplier"]), spoken(expedited["eta"], now), count(expedited["qty"], "unit"))
+        do = "Chase %s truck that was due %s: its %s cover them once the supplier confirms." % (owner(rec["action"]["supplier"]), spoken(expedited["eta"], now), count(expedited["qty"], "unit"))
     elif rec["action"].get("type") == "expedite":
         do = "Ask %s to deliver on %s instead of %s." % (rec["action"]["supplier"], spoken(rec["action"]["arrives"], now), spoken(expedited["likely"], now))
     elif rec["action"].get("type") == "buy":

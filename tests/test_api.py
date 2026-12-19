@@ -269,8 +269,14 @@ check("the issues are SCO's own (visible in SCO's Issues API)", all(c["uid"] in 
 for c in d["open"]:
     opts = c["analysis"]["options"]
     rec = [o for o in opts if o["recommended"]]
-    check(f"{c['kind']}: 2-3 options in dollars, one recommended, cheaper than doing nothing",
-          2 <= len(opts) <= 3 and len(rec) == 1 and rec[0]["costImpact"] < opts[-1]["costImpact"] and all("$" in o["description"] for o in opts), opts)
+    # A shortage with stock on the way: waiting loses nothing, it only ships later, so the recommended
+    # option is no dearer than waiting and is the faster one; elsewhere it must be cheaper than doing nothing.
+    no_dearer = rec and (rec[0]["costImpact"] <= opts[-1]["costImpact"] if c["kind"] == "shortage" and opts[-1]["costImpact"] == 0
+                         else rec[0]["costImpact"] < opts[-1]["costImpact"])
+    check(f"{c['kind']}: 2-3 options in dollars, one recommended, no dearer than doing nothing",
+          2 <= len(opts) <= 3 and len(rec) == 1 and no_dearer and all("$" in o["description"] for o in opts), opts)
+    if c["kind"] == "shortage" and opts[-1]["costImpact"] == 0:
+        check("shortage: waiting is priced as a delay, not a loss", "ship 1 day later" in opts[-1]["description"] or "later than" in opts[-1]["description"], opts[-1])
 zone = by["zone"]
 check("the zone SCO analysis reports held-out logger error", "last 48h" in zone["analysis"].get("impact", "") and "MAE" in zone["analysis"].get("impact", ""), zone["analysis"].get("impact"))
 code, r = call(A + "/decisions/" + zone["uid"], "POST", {})
