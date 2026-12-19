@@ -2,7 +2,7 @@
 
 What changed in BasketGuard, newest first. The README describes the current `main`.
 
-## 1.5.0 on `main` (Dec 19; not yet in the IPM registry)
+## 1.5.0 (Dec 19)
 
 - **Follow-up checks**: each decision saves what it promises for the next shift (SCO custom object `BGExpectation`); when the plan date reaches that shift BasketGuard checks it, and a promise that did not hold comes back as a follow-up issue that SCO raises through the same issue KPI, with fresh options. **Done today** shows held, did not hold or pending, with a button that moves the plan date to the check.
 - **Your crew today**: the recommended options fitted into the crew and the shift (`GET /shift?crew=6&hours=8`), timed by deadline and dollars per crew-hour, with what waits for the next shift and what waiting costs; **Save** writes today's tasks as SCO work orders (custom object `BGWorkOrder`), **Remove** deletes them, Reset demo clears them.

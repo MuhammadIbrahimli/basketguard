@@ -148,7 +148,7 @@ The same steps run on every push in [CI](https://github.com/MuhammadIbrahimli/ba
 
 ### Install with IPM
 
-The public IPM registry has release 1.4.2; `module.xml` on GitHub `main` is 1.5.0, which adds what [CHANGELOG.md](CHANGELOG.md) lists since 1.4.2. To run the newest code, use the Docker install above.
+Release 1.5.0 is the version on GitHub `main`, the live demo and the public IPM registry; what changed is in [CHANGELOG.md](CHANGELOG.md).
 
 On an SCO instance: `zpm "install basketguard"` from the [public IPM registry](https://pm.community.intersystems.com/packages/basketguard) (it installs into namespace `SC`; plain IRIS lacks SCO's tables and KPI API). Steps for a fresh SCO container and how to check it worked: [docs/install-ipm.md](https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/install-ipm.md).
 
