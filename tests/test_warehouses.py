@@ -48,8 +48,8 @@ def decision_state(op, app):
     return json.loads(body)
 
 
-def decide(op, app, kind, reason):
-    """Choose option 1 on the open issue of this kind and wait for SCO's workflow to finish it."""
+def decide(op, app, kind, reason, option="1"):
+    """Choose an option (1 by default) on the open issue of this kind and wait for SCO's workflow to finish it."""
     for _ in range(60):
         state = decision_state(op, app)
         issues = [i for i in state.get("open", []) if i.get("kind") == kind]
@@ -59,7 +59,7 @@ def decide(op, app, kind, reason):
     else:
         return None, "the issue never reached the Workflow Inbox"
     uid = issues[0]["uid"]
-    code, _, body = call(op, app + "/decisions/" + uid, "POST", {"option": "1", "why": reason})
+    code, _, body = call(op, app + "/decisions/" + uid, "POST", {"option": option, "why": reason})
     if code != 202:
         return None, f"expected native acceptance (202), got {code}: {body[:300]}"
     for _ in range(60):
@@ -86,7 +86,8 @@ check("B is sent to a free copy", code == 302 and loc == "/api/basketguard-2/", 
 state = json.loads(call(B, "/api/basketguard-2/demo/state")[2])
 check("copy 2 is free and says which copy it is", not state.get("blocked") and state.get("warehouse") == {"number": 2, "of": 3}, state)
 check("copy 2 starts without A's decision", not decision_state(B, "/api/basketguard-2").get("done"))
-uid_b, info = decide(B, "/api/basketguard-2", "shortage", reason_b)
+# B buys the missing units (option 2): a purchase writes a native PO and its UBL draft; the chase in option 1 writes no document.
+uid_b, info = decide(B, "/api/basketguard-2", "shortage", reason_b, option="2")
 check("B decides through SCO workflow in copy 2", uid_b is not None, info)
 done_a = [(d["issue"], d["why"]) for d in decision_state(A, "/api/basketguard").get("done", [])]
 check("A's warehouse has only A's decision", done_a == [(uid_a, reason_a)], done_a)
