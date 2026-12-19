@@ -566,6 +566,35 @@ check("reset puts the stock back in the damp zones", z["moves"] and abs(z["value
 code, d = call(A + "/decisions")
 check("reset forgets the decisions", code == 200 and not d["done"], d.get("done"))
 
+# Follow-up check: a decision promises an outcome for the next shift; when it does not hold,
+# SCO raises a follow-up issue through the same issue KPI, with fresh options.
+code, d = call(A + "/decisions")
+zone2 = next((c for c in d["open"] if c["kind"] == "zone"), None)
+zone2 = find_ready(zone2["uid"]) if zone2 else {}
+worst = next((o for o in zone2.get("analysis", {}).get("options", []) if "worst" in o["name"]), None)
+check("the zone issue offers moving only the worst items", worst is not None, zone2.get("analysis"))
+if worst:
+    code, r = pick(zone2, worst["number"], "Only the worst ones today")
+    ck = r.get("check") or {}
+    check("the decision saves what it promises for the next shift (SCO custom object BGExpectation)",
+          ck.get("state") == "waiting" and ck.get("dueAsOf", "").startswith("2026-12-15") and "humidity limit" in ck.get("promise", ""), ck)
+    code, recs = call(A + "/sco/bgexpectations")
+    check("the promise is an SCO record, read back through SCO's Data API", code == 200 and any(x.get("uid") == ck.get("uid") for x in recs), recs)
+    check("moving the plan date to the next shift is accepted", call(A + "/asof", "PUT", {"asOf": "2026-12-15"})[0] == 200)
+    code, d = call(A + "/decisions")
+    ck = next((x.get("check") or {} for x in d["done"] if x["issue"] == zone2["uid"]), {})
+    check("at the next shift the check finds the items left behind still above their limit",
+          ck.get("state") == "broken" and "still above" in ck.get("detail", "") and ck.get("followUpIssue"), ck)
+    fu = next((c for c in d["open"] if c["uid"] == ck.get("followUpIssue")), {})
+    check("SCO raises the follow-up issue through the damp-air issue KPI, and the card says why",
+          fu.get("kind") == "zone" and fu.get("raisedBy") == "BG_DampAirIssue" and "still above" in (fu.get("followUp") or ""), {k: fu.get(k) for k in ("uid", "raisedBy", "followUp")})
+    code, d2 = call(A + "/decisions")
+    check("the check runs once: a second read raises no second follow-up", sum(1 for c in d2["open"] if c["kind"] == "zone") == 1, [c["uid"] for c in d2["open"]])
+code, r = call(A + "/demo/reset", "POST", {})
+code2, recs = call(A + "/sco/bgexpectations")
+check("reset removes the saved checks and returns to Monday", code == 200 and r.get("asOf", "").startswith("2026-12-14") and recs == [], (r.get("asOf"), recs))
+call(A + "/humidity/poll?source=file", "POST", {})
+
 code, local = call(A + "/demo/state")
 check("a local install does not advertise or enable automatic reset", code == 200 and local.get("shared") is False, local)
 

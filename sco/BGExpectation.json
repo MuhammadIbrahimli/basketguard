@@ -1,0 +1,76 @@
+{
+  "objectName": "BGExpectation",
+  "description": "What a decision promised for the next shift and whether it held",
+  "attributes": [
+    {
+      "name": "decisionIssue",
+      "dataType": "String",
+      "required": 1,
+      "maxLength": 64,
+      "description": "The SCO issue Sam decided"
+    },
+    {
+      "name": "kind",
+      "dataType": "String",
+      "required": 1,
+      "maxLength": 20,
+      "description": "shortage or zone or expiry"
+    },
+    {
+      "name": "objectId",
+      "dataType": "String",
+      "required": 1,
+      "maxLength": 64,
+      "description": "The part or location of the problem"
+    },
+    {
+      "name": "promise",
+      "dataType": "String",
+      "required": 1,
+      "maxLength": 512,
+      "description": "What should be true by the next shift"
+    },
+    {
+      "name": "scope",
+      "dataType": "String",
+      "required": 0,
+      "maxLength": 4000,
+      "description": "Parts or items or lots the promise covers"
+    },
+    {
+      "name": "dueAsOf",
+      "dataType": "String",
+      "required": 1,
+      "maxLength": 19,
+      "description": "Plan date and time of the check"
+    },
+    {
+      "name": "state",
+      "dataType": "String",
+      "required": 1,
+      "maxLength": 20,
+      "description": "waiting or kept or broken or undone"
+    },
+    {
+      "name": "detail",
+      "dataType": "String",
+      "required": 0,
+      "maxLength": 512,
+      "description": "What the check found"
+    },
+    {
+      "name": "checkedAsOf",
+      "dataType": "String",
+      "required": 0,
+      "maxLength": 19,
+      "description": "Plan date and time of the last check"
+    },
+    {
+      "name": "followUpIssue",
+      "dataType": "String",
+      "required": 0,
+      "maxLength": 64,
+      "description": "The follow up issue SCO raised when the promise broke"
+    }
+  ]
+}

@@ -108,6 +108,17 @@ def plan_shift(q, brief, plan, cases, as_of, window_days, crew=6, hours=8):
             r["startUtc"], r["endUtc"] = utc(t["start"]), utc(t["end"])
         return r
     need = sum(t["hours"] for t in tasks)
+    # What the crew does today, by kind of work: what a shift lead hands out at 8 AM.
+    labels = {"shortage": "Call the supplier", "zone": "Move stock to dry zones", "pull": "Pull expired lots off the pick face", "local": "Send lots to local outlets"}
+    groups = {}
+    for t in today:
+        key = t["kind"] if t["kind"] != "expiry" else ("pull" if t["task"].startswith("Pull") else "local")
+        g = groups.setdefault(key, {"work": labels[key], "tasks": 0, "hours": 0.0, "protects": 0.0, "finishBy": t["deadline"], "doneAt": t["end"]})
+        g["tasks"] += 1; g["hours"] += t["hours"]; g["protects"] += t["protects"]
+        g["finishBy"] = min(g["finishBy"], t["deadline"]); g["doneAt"] = max(g["doneAt"], t["end"])
+    by_kind = [{"work": g["work"], "tasks": g["tasks"], "hours": round(g["hours"], 1), "people": round(g["hours"] / hours, 1),
+                "finishBy": clock(g["finishBy"]), "doneBy": clock(g["doneAt"]), "protects": money(g["protects"])}
+               for g in sorted(groups.values(), key=lambda g: g["finishBy"])]
     headline = ("Your crew of %d for %g hours (%g crew-hours) fits all %d tasks, %g hours of work." % (crew, hours, capacity, len(tasks), round(need, 1))
                 if not later else
                 "Your crew of %d for %g hours (%g crew-hours) fits %d of %d tasks. %d task%s (%g hours) wait for the next shift; %s."
@@ -115,9 +126,9 @@ def plan_shift(q, brief, plan, cases, as_of, window_days, crew=6, hours=8):
                    round(sum(t["hours"] for t in later), 1),
                    "waiting costs about %s" % usd(wait_cost) if wait_cost >= 1 else "none of them loses money by waiting a day"))
     return {"asOf": as_of, "crew": crew, "hoursPerPerson": hours, "crewHours": capacity,
-            "shiftStart": clock(shift_start), "shiftEnd": clock(shift_end), "timesAre": "warehouse time (America/New_York)",
+            "shiftStart": clock(shift_start), "shiftEnd": clock(shift_end), "timesAre": "warehouse time, America/New_York",
             "workNeededHours": round(need, 1), "headline": headline,
-            "today": [show(t) for t in today], "nextShift": [show(t) for t in later],
+            "byKind": by_kind, "today": [show(t) for t in today], "nextShift": [show(t) for t in later],
             "protectedToday": money(sum(t["protects"] for t in today)), "waitCost": money(wait_cost),
             "lateTasks": sum(1 for t in today if t["late"]),
             "assumptions": "Crew, shift length and work rates are assumptions you can change: a crew member moves %d units an hour between zones and tags and moves %d units an hour off the pick face; a supplier call takes %g hour. The contest data has no labour data."

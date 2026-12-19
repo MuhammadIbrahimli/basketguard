@@ -12,6 +12,7 @@ A decision changes only the records below, and every change goes through SCO's p
 | Buy, or a faster order line, that frees a store order | `SalesShipment` + `SalesShipmentLine` | a new `Planned` dispatch, zero units shipped, `notifyCarrier` off |
 | Pull or sell locally | `ProductInventory` | `status` of the chosen lots (`BG-Pulled` or `BG-LocalSale`; SCO defines this field with no predefined values, and its own `ProductInventoryCube` shows it as *Inventory Status*) |
 | Move before the damp spell | `BGZoneSlot` + `BGZone` (SCO custom objects) | share of stock per zone (parts per million) and free capacity |
+| Every decision that promises an outcome | `BGExpectation` (SCO custom object) | what should be true by the next shift, the parts, items or lots it covers, the check time; later the result (`kept` or `broken`) and the follow-up issue SCO raised |
 | Save the crew plan (not a decision; **Remove** deletes it) | `BGWorkOrder` (SCO custom object) | one record per task: what, crew-hours, start, end and deadline in UTC, dollars protected, state `planned` |
 
 Every changed field goes into the decision's change log with its old and new value. Open **Changed fields** under **Done today**, or read `done[].changes` from `GET /api/basketguard/decisions`:
