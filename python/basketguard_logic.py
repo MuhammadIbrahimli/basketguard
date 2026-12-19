@@ -268,14 +268,16 @@ def brief(q, as_of, horizon_days=14, window_days=21):
     ranked = sorted(card["suppliers"], key=lambda x: (-(x["onTimePct"] or 0), x["supplierId"]))
     shortages = []
     for p, s in shortage.items():
-        best = next((x for x in ranked if x["supplierId"] in L["partSuppliers"].get(p, set())), None)
+        for_part = [x for x in ranked if x["supplierId"] in L["partSuppliers"].get(p, set())]
+        best = for_part[0] if for_part else None
         coming = [{"likely": day(x[0]), "qty": x[1], "supplier": sup_by_id.get(x[2]["supplierId"], {}).get("supplier", x[2]["supplierId"]),
                    "supplierOnTimePct": sup_by_id.get(x[2]["supplierId"], {}).get("onTimePct"), **x[2]}
                   for x in inbound.get(p, []) if x[0] <= horizon][:5]
         shortages.append({"part": p, "name": products.get(p, p), "unitsShort": round(s["units"], 1), "ordersAtRisk": s["orders"],
                           "valueAtRisk": money(s["value"]), "firstShipBy": s["firstShipBy"], "baskets": sorted(s["baskets"]),
                           "shippableStock": round(stock.get(p, 0), 1), "inboundSoon": coming,
-                          "bestSupplier": ({"supplier": best["supplier"], "supplierId": best["supplierId"], "onTimePct": best["onTimePct"]} if best else None)})
+                          "bestSupplier": ({"supplier": best["supplier"], "supplierId": best["supplierId"], "onTimePct": best["onTimePct"]} if best else None),
+                          "partSuppliers": [{"supplier": x["supplier"], "supplierId": x["supplierId"], "onTimePct": x["onTimePct"]} for x in for_part]})
     shortages.sort(key=lambda s: -s["valueAtRisk"])
 
     late_orders = [o for o in orders.values() if o["late"]]

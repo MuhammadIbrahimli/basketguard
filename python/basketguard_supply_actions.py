@@ -51,7 +51,7 @@ def apply(q, journal, action, part, as_of):
         if arrives.date() == now.date():
             target = now.strftime("%Y-%m-%d %H:%M:%S")
         journal.update(table, rowid, {field: target})
-        return {"summary": f"Updated SCO receipt {uid} to {day(arrives)}. Supplier not contacted.",
+        return {"summary": f"Updated SCO receipt {uid} to {day(arrives)}. Supplier not contacted: this is a planning date until they confirm it.",
                 "arrival": day(arrives), "supplierOrder": uid}
     if kind != "buy":
         raise ValueError("Unknown shortage choice.")
