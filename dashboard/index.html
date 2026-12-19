@@ -323,7 +323,7 @@ function inboundList(rows, asOf) {
   const today = String(asOf || "").slice(0, 10);
   const late = r => r.type === "in transit" && r.eta && String(r.eta).slice(0, 10) < today;
   const sorted = rows.slice().sort((a, b) => (late(b) - late(a)) || String(a.eta || a.likely).localeCompare(String(b.eta || b.likely)));
-  return sorted.slice(0, 3).map(r => `${esc(r.supplier)}, ${num(r.qty)} units<br><span class="muted">${late(r) ? "truck due " + fmtDay(r.eta) + ", late" : r.type === "in transit" ? "truck on the way" : "open order"}; likely ${fmtDay(r.likely)}</span>`).join("<br>") +
+  return sorted.slice(0, 3).map(r => `${esc(r.supplier)}, ${num(r.qty)} units<br><span class="muted">${late(r) ? "truck due " + fmtDay(r.eta) + ", late" : r.type === "in transit" ? "truck on the way" : "open order"}; likely ${fmtDay(r.likely)}${r.kmAway != null ? `; last seen ${num(r.kmAway)} km away` : ""}</span>`).join("<br>") +
     (rows.length > 3 ? `<br><span class="muted">and ${rows.length - 3} more</span>` : "");
 }
 function latestOnly(name) { const n = (loadSeq[name] = (loadSeq[name] || 0) + 1); return () => loadSeq[name] === n; }
@@ -361,7 +361,11 @@ async function loadMonday() {
       ? `${num(h.ordersAtRisk)} store ${h.ordersAtRisk === 1 ? "order is" : "orders are"} at risk: ${s0.name} is ${num(Math.round(s0.unitsShort))} units short.`
       : h.ordersAlreadyLate > 0 ? `${num(h.ordersAlreadyLate)} store ${h.ordersAlreadyLate === 1 ? "order is" : "orders are"} past the ship date; everything due next can be packed.`
       : `Every store order due in the next ${d.horizonDays} days can be packed.`;
-    $("asofText").textContent = `${num(h.openOrdersDue)} store orders are due in the next ${d.horizonDays} days, worth ${usd(h.openValueDue)}. At risk: ${num(h.ordersAtRisk)} of them (${usd(h.valueAtRisk)}).`;
+    const until = new Date(new Date(d.asOf.slice(0, 10) + "T12:00:00Z").getTime() + d.horizonDays * 864e5).toISOString().slice(0, 10);
+    // One line that reconciles the counts Sam sees elsewhere: the late ones are part of the open ones, the blocked ones too.
+    $("asofText").textContent = `${num(h.openOrdersDue)} open store orders ship by ${fmtDay(until)}, worth ${usd(h.openValueDue)}; ` +
+      `${num(h.ordersAlreadyLate)} of them are already past their ship date and go on the first trucks. ` +
+      (h.ordersAtRisk ? `${num(h.ordersAtRisk)} of the ${num(h.openOrdersDue)} (${usd(h.valueAtRisk)}) cannot be packed until a missing part arrives.` : `None is blocked by a missing part.`);
     // The decisions above cover short parts, damp air and spoiling stock; late orders stay a note.
     const also = d.actions.filter(a => a.kind === "orders");
     $("actions").innerHTML = also.map(a => `<li>${tag("bad", "Late orders")} ${esc(a.text)}</li>`).join("");
@@ -672,7 +676,8 @@ async function loadDecisions() {
     LEDE = d.headline;
     $("lede").textContent = d.headline;
     // No summed "savings" figure up here: each option shows its own dollars and the assumption behind them.
-    $("stake").innerHTML = d.open.length ? `<span style="text-transform:none;letter-spacing:0;font:13px var(--sans)">Dollar figures are estimates from the contest data, not measured savings. Each option says what it assumes. Order: short parts first, because those store orders are already past their due day and the fix is quick; then damp air, which peaks within 48 hours; then spoiling lots, which expire over days.</span>` : "";
+    const recHours = d.open.reduce((t, c) => t + ((c.analysis?.options || []).find(o => o.recommended)?.timeImpact || 0), 0);
+    $("stake").innerHTML = d.open.length ? `<span style="text-transform:none;letter-spacing:0;font:13px var(--sans)">Dollar figures are estimates from the contest data, not measured savings; "$0" means no money spent, and work time is shown beside it${recHours ? ` (the recommended options take about ${Math.round(recHours)} work hours in all)` : ""}. Each option says what it assumes. Order: short parts first, because those store orders are already past their due day and the fix is quick; then damp air, which peaks within 48 hours; then spoiling lots, which expire over days.</span>` : "";
     const cases = $("cases"), drafts = decisionDrafts(cases);
     cases.innerHTML = d.open.length ? d.open.map(c => {
       const k = KINDS[c.kind] || ["plain", c.kind], a = c.analysis;

@@ -32,7 +32,7 @@ def plan(q, journal, before, after, part, as_of):
         shipment = "BG-ASN-" + uuid4().hex
         journal.insert("SC_Data.SalesShipment", {"uid": shipment, "customerId": customer, "status": "Planned",
                       "originLocationId": WAREHOUSE, "destinationLocationId": destination, "notifyCarrier": 0,
-                      "notes": "BasketGuard: not sent, demo; planned dispatch " + today})
+                      "notes": "BasketGuard: not sent, demo; planned dispatch " + today + ", waits for the supplier to confirm the inbound date"})
         payload = []
         for seq, (line, line_no, product, uom, qty) in enumerate(lines, start=1):
             n = seq * 10
