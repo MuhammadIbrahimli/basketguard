@@ -163,7 +163,7 @@ ClassMethod LiveShortageWhatIf() As %Status [ Private ]
 }
 
 /// GET /suppliers/ontime — supplier scorecard, worst first: on-time %, average days late, shipments in transit past their promise.
-/// Response: {"asOf": "2026-12-14 08:00:00", "definition": "On time = delivered no later than the supplier's committed arrival date.", "suppliers": [{"supplierId": "SUP-0001", "supplier": "North Pole Confections", "delivered": 304, "onTime": 169, "late": 135, "inTransit": 13, "inTransitPastPromise": 5, "openPOs": 28, "openPOValue": 88487.5, "onTimePct": 55.6, "avgDaysLateWhenLate": 2.5, "expectedSlipDays": 1.1, "rating": "poor"}]}
+/// Response: {"asOf": "2026-12-14 08:00:00", "definition": "On time = delivered no later than the supplier's committed arrival date. byRequested counts deliveries that arrived by the date CrunchCo asked for.", "suppliers": [{"supplierId": "SUP-0001", "supplier": "North Pole Confections", "delivered": 304, "onTime": 169, "late": 135, "inTransit": 13, "inTransitPastPromise": 5, "openPOs": 28, "openPOValue": 88487.5, "byRequested": 287, "onTimePct": 55.6, "byRequestedPct": 94.4, "avgDaysLateWhenLate": 2.5, "expectedSlipDays": 1.1, "rating": "poor"}]}
 ClassMethod SupplierOnTime() As %Status
 {
     quit ..LeaseRoute("LiveSupplierOnTime", "read")

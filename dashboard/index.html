@@ -387,14 +387,14 @@ async function loadMonday() {
     }
     const exp = d.expiringLots;
     $("expiring").innerHTML = exp.length ? `<table><tr><th>Item</th><th>Lot</th><th class="n">Units</th><th class="n">Value</th><th>Expires</th><th>State</th></tr>` +
-      exp.slice(0, 12).map(e => `<tr><td>${esc(e.itemName)}</td><td class="id">${esc(e.lot.slice(0, 8))}…</td><td class="n">${num(e.quantity)}</td><td class="n">${usd(e.value)}</td><td>${fmtDay(e.expirationDate)}</td><td>${tag(e.state === "expired" ? "bad" : e.state.startsWith("expires") ? "warn" : "plain", e.state)}</td></tr>`).join("") + `</table>` +
+      exp.slice(0, 12).map(e => `<tr><td>${esc(e.itemName)}</td><td class="id" style="word-break:break-all;font-size:12px">${esc(e.lot)}</td><td class="n">${num(e.quantity)}</td><td class="n">${usd(e.value)}</td><td>${fmtDay(e.expirationDate)}</td><td>${tag(e.state === "expired" ? "bad" : e.state.startsWith("expires") ? "warn" : "plain", e.state)}</td></tr>`).join("") + `</table>` +
       (h.valueExpired != null ? `<p>${usd(h.valueExpired)} already expired; ${usd(h.valueExpiring)} more expires inside the ship window. <span class="muted">Value at what CrunchCo pays per unit (its purchase orders).</span></p>` : "") +
       (d.headline.lotsExpiringOrExpired > 12 ? `<p class="muted">${d.headline.lotsExpiringOrExpired - 12} more lots in the API: GET ${esc(API)}/monday</p>` : "") : "<p>No lots are expired or inside the ship window.</p>";
     const sup = d.suppliers;
     const byName = Object.fromEntries((await kpi("BG_SupplierOnTime", "supplier")).map(x => [x.label, x.details && x.details.baseValue ? (100 * x.details.rawValue / x.details.baseValue).toFixed(1) : x.value]));
-    $("suppliers").innerHTML = `<table><tr><th>Supplier</th><th style="width:36%">On time</th><th class="n">Late, avg days</th><th class="n">In transit past promise</th></tr>` +
+    $("suppliers").innerHTML = `<table><tr><th>Supplier</th><th style="width:36%">On time</th><th class="n" title="Delivered by the date CrunchCo asked for">By requested date</th><th class="n">Late, avg days</th><th class="n">In transit past promise</th></tr>` +
       sup.map(s => { const p = byName[s.supplier] ?? s.onTimePct; const c = p >= 90 ? "var(--pine)" : p >= 75 ? "var(--ink)" : "var(--brick)";
-        return `<tr><td>${esc(s.supplier)}</td><td><div class="bar"><span style="width:${p}%;background:${c}"></span></div><span class="muted">${p}% of ${s.delivered}</span></td><td class="n">${s.avgDaysLateWhenLate}</td><td class="n">${s.inTransitPastPromise} of ${s.inTransit}</td></tr>`; }).join("") + "</table>";
+        return `<tr><td>${esc(s.supplier)}</td><td><div class="bar"><span style="width:${p}%;background:${c}"></span></div><span class="muted">${p}% of ${s.delivered}</span></td><td class="n">${s.byRequestedPct != null ? s.byRequestedPct + "%" : "–"}</td><td class="n">${s.avgDaysLateWhenLate}</td><td class="n">${s.inTransitPastPromise} of ${s.inTransit}</td></tr>`; }).join("") + "</table><p class=\"muted\">On time means by the date the supplier committed to; the second column is against the date CrunchCo asked for.</p>";
   } catch (e) { $("actions").innerHTML = `<li class="err">${esc(e.message)}</li>`; }
 }
 

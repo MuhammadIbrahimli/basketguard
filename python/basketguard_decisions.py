@@ -59,7 +59,8 @@ def zone_case(plan):
                       "; %s stays at risk because the dry zones are full" % usd(left(moves)) if left(moves) > 0.5 else ""),
                    left(moves), units(moves) / MOVE_UNITS_PER_HOUR, {"moves": "all"}, recommended=True)]
     if worst and len(worst) < len(moves):
-        opts.append(option(2, ("Move only the worst item" if len(worst) == 1 else "Move only the %d worst items" % len(worst)),
+        nworst = len({m["name"] for m in worst})
+        opts.append(option(2, ("Move only the worst item" if nworst == 1 else "Move only the %d worst items" % nworst),
                            "Move the items that will be 15 points or more above their limit (%s); leave the rest. Quicker, but %s of stock stays at risk."
                            % (_names(worst, "name"), usd(left(worst))),
                            left(worst), units(worst) / MOVE_UNITS_PER_HOUR, {"moves": "worst"}))
@@ -83,7 +84,7 @@ def zone_case(plan):
                                                      "soft, sticky or bloomed") + held_out,
             "recommendation": "Move %s to %s before the peak." % (count(units(moves), "unit"), _names(moves, "toZoneName")),
             "lead": "Move %s to %s before the damp peak (zone readings are sample data)." % (count(units(moves), "unit"), _names(moves, "toZoneName")),
-            "fingerprint": fingerprint(["zone", peak, [(m["productId"], m["fromZone"], m["toZone"], m["unitsToMove"]) for m in moves]]),
+            "fingerprint": fingerprint(["zone", 2, peak, [(m["productId"], m["fromZone"], m["toZone"], m["unitsToMove"]) for m in moves]]),
             "options": opts}
 
 
@@ -110,7 +111,7 @@ def shortage_case(brief, costs, lead_days):
             name = "Chase %s late truck" % owner(e["supplier"])
             where = (" It was last reported %s km from the warehouse%s." % (format(e["kmAway"], ","), " on " + spoken(e["seenAt"], now) if e.get("seenAt") else "")
                      if e.get("kmAway") is not None else "")
-            text = ("A truck with %s units left %s and was due %s; it is now expected %s.%s Ask them to get it in on %s. "
+            text = ("A truck with %s units left %s and was expected %s; it is now likely %s.%s Ask them to get it in on %s. "
                     "No purchase ($0). In SCO this records CrunchCo's requested arrival (%s) on the truck; its expected arrival and the waiting orders "
                     "stay as they are until the supplier confirms, so nothing is planned or sent yet. Undo removes the request."
                     % (format(int(e["qty"]), ","), e["supplier"], spoken(e["eta"], now), spoken(e["likely"], now), where, spoken(arrives, now), spoken(arrives, now)))
@@ -156,7 +157,7 @@ def shortage_case(brief, costs, lead_days):
     rec = next((o for o in opts if o["recommended"]), opts[0])
     wait = "%s wait for %s more %s." % (count(s["ordersAtRisk"], "store order"), format(int(short), ","), s["name"])
     if rec["action"].get("type") == "expedite" and late_truck:
-        do = "Chase %s truck that was due %s: its %s cover them once the supplier confirms." % (owner(rec["action"]["supplier"]), spoken(expedited["eta"], now), count(expedited["qty"], "unit"))
+        do = "Chase %s truck that was expected %s: its %s cover them once the supplier confirms." % (owner(rec["action"]["supplier"]), spoken(expedited["eta"], now), count(expedited["qty"], "unit"))
     elif rec["action"].get("type") == "expedite":
         do = "Ask %s to deliver on %s instead of %s." % (rec["action"]["supplier"], spoken(rec["action"]["arrives"], now), spoken(expedited["likely"], now))
     elif rec["action"].get("type") == "buy":
