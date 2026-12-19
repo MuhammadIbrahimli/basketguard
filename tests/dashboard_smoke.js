@@ -6,7 +6,7 @@ const auth = "Basic " + Buffer.from(process.argv[3] || "superuser:SYS").toString
 const html = fs.readFileSync(__dirname + "/../dashboard/index.html", "utf8");
 const script = html.split("<script>")[1].split("</script>")[0];
 const els = {};
-const el = id => els[id] || (els[id] = { id, innerHTML: "", textContent: "", value: "", onclick: null, querySelectorAll: () => [] });
+const el = id => els[id] || (els[id] = { id, innerHTML: "", textContent: "", value: "", onclick: null, dataset: {}, querySelectorAll: () => [] });
 global.document = { getElementById: el, querySelectorAll: () => [], querySelector: () => null, createElement: () => ({}) };
 global.CSS = { escape: s => s };
 global.location = { pathname: new URL(base).pathname + "/", hash: "" };
