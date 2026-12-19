@@ -38,6 +38,27 @@ def _names(items, key):
     return ", ".join(seen)
 
 
+def _damp_hour(plan):
+    """The zones take in moisture, not relative humidity: name the hour with the wettest outside air
+    that drives the worst zone, because it is not always the hour with the highest percentage."""
+    zs = [z for z in plan.get("zones", []) if z.get("predictedPeakRH") is not None and z.get("outsideAtPeak") and z.get("peakAt")]
+    if not zs:
+        return ""
+    z = max(zs, key=lambda z: z["predictedPeakRH"])
+    o = z["outsideAtPeak"]
+    try:
+        from datetime import datetime, timezone
+        from zoneinfo import ZoneInfo
+        t = datetime.strptime(z["peakAt"][:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc).astimezone(ZoneInfo("America/New_York"))
+        when = t.strftime("%a %-I %p")
+    except Exception:
+        return ""
+    if o.get("dewPointC") is not None and o["dewPointC"] == plan["forecast"].get("dewPointC"):
+        return ""
+    return (" The zones' dampest hour is the wettest air, not the highest percentage: %s warehouse time, %.0f%% at %s°C (dew point %s°C)."
+            % (when, o["rh"], o["tempC"], o["dewPointC"]))
+
+
 def zone_case(plan):
     """Damp air ahead: move stock out of the zones that will go above each item's limit."""
     if plan.get("forecast", {}).get("peakOutdoorRH") is None or not (plan["moves"] or plan["unmoved"]):
@@ -75,9 +96,10 @@ def zone_case(plan):
     return {"kind": "zone", "category": "Humidity", "objectType": "Location", "objectId": plan["location"],
             "title": "Damp air at %.0f%% outside: %s of stock above its limit" % (peak, usd(total)),
             "atStake": money(total),
-            "root": "Outside humidity peaks at %.0f%%%s (%s). Inside, each zone's humidity is the outside moisture it takes in over saturation at its own temperature, learned from our sample logger data (synthetic, made for this demo), so %s %s above the limit for the items stored there."
+            "root": "Outside humidity peaks at %.0f%%%s (%s).%s Inside, each zone's humidity is the outside moisture it takes in over saturation at its own temperature, learned from our sample logger data (synthetic, made for this demo), so %s %s above the limit for the items stored there."
                     % (peak, (", dew point %s°C" % plan["forecast"]["dewPointC"]) if plan["forecast"].get("dewPointC") is not None else "",
                        {"open-meteo": "today's live Open-Meteo forecast", "open-meteo-replay": "Open-Meteo weather for the replayed days", "sample-file": "bundled sample forecast"}.get(plan["forecast"].get("source"), "forecast"),
+                       _damp_hour(plan),
                        _names(moves + plan["unmoved"], "fromZoneName"),
                        "go" if len({m["fromZoneName"] for m in moves + plan["unmoved"]}) > 1 else "goes"),
             "impact": "%s across %s would go %s." % (usd(total), count(len({(m["productId"], m["fromZone"]) for m in moves + plan["unmoved"]}), "stock slot"),
@@ -224,7 +246,7 @@ def expiry_case(lots, costs, window_days, on_hand=0):
             "title": "%s of stock cannot go to stores (%s)" % (usd(dv + sv), count(len(dead) + len(soon), "lot")), "atStake": money(dv + sv),
             "root": "%s already expired and %s expire within %d days, inside the store ship window.%s"
                     % (count(len(dead), "lot"), count(len(soon), "lot"), window_days,
-                       " That is %.0f%% of the %s of stock on hand, at what CrunchCo pays per unit." % (100 * (dv + sv) / on_hand, usd(on_hand)) if on_hand else ""),
+                       " By value that is %.0f%% of the %s of stock on hand, at what CrunchCo pays per unit (the tile counts units)." % (100 * (dv + sv) / on_hand, usd(on_hand)) if on_hand else ""),
             "impact": "%s is already lost to expiry; %s more expires unsold unless the lots go to local outlets now." % (usd(dv), usd(sv)),
             "recommendation": opts[0]["name"],
             "lead": "%s cannot go to stores: %s." % (count(len(dead) + len(soon), "lot"), opts[0]["name"][0].lower() + opts[0]["name"][1:]),

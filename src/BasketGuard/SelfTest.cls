@@ -38,7 +38,10 @@ ClassMethod Add(out As %DynamicObject, task As %String, name As %String, method 
     } catch ex {
         set ok = 0, detail = "Error: "_$system.Status.GetErrorText(ex.AsStatus())
     }
-    do out.checks.%Push({"task": (task), "name": (name), "pass": (''ok), "skipped": ($extract(detail, 1, 8) = "Skipped:"), "detail": (detail)})
+    set row = {"task": (task), "name": (name), "pass": (''ok), "skipped": ($extract(detail, 1, 8) = "Skipped:"), "detail": (detail)}
+    // A skipped check neither passed nor failed: "pass" is null, so a reader cannot count it as a pass.
+    if ok && row.skipped do row.%Set("pass", "", "null")
+    do out.checks.%Push(row)
     if 'ok { set out.failed = out.failed + 1 } elseif $extract(detail, 1, 8) = "Skipped:" { set out.skipped = out.skipped + 1 } else { set out.passed = out.passed + 1 }
 }
 
