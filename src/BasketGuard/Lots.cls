@@ -30,8 +30,10 @@ ClassMethod NextLot(item As %String, location As %String = "", asOf As %String =
         set lot = {"lot": (rs.lotNumber), "inventoryId": (rs.uid), "location": (rs.siteLocationId),
                    "quantity": (+rs.quantity), "uom": (rs.quantityUom), "expirationDate": (exp),
                    "daysToExpiry": (days)}
+        // The last calendar day the lot may still leave for a store: it then has exactly windowDays days left.
+        if exp '= "" set lot.lastShipDate = $zdate($zdateh($extract(exp, 1, 10), 3) - windowDays, 3)
         if (exp '= "") && (days <= 0) {
-            set expired = expired + 1, lot.reason = "expired"
+            set expired = expired + 1, lot.reason = $select(days = 0: "expires today ("_$extract(exp, 12, 16)_"), so it cannot ship", 1: "expired")
             do skipped.%Push(lot)
         } elseif (exp '= "") && (days < windowDays) {
             set tooSoon = tooSoon + 1, lot.reason = "expires within "_windowDays_" days"
@@ -45,13 +47,30 @@ ClassMethod NextLot(item As %String, location As %String = "", asOf As %String =
     do:next="" result.%Set("nextLot", "", "null")
     do result.%Set("found", (next '= ""), "boolean")
     set result.skipped = skipped
+    set result.pickZones = ..Zones(item)
     set result.summary = {"expiredLots": (expired), "tooSoonLots": (tooSoon), "shippableLots": (usableLots), "shippableUnits": (usableUnits)}
     if next = "" {
         set result.message = "No shippable lot of "_item_". Every lot in stock is expired or expires within "_windowDays_" days."
     } else {
-        set result.message = "Pick lot "_next.lot_" ("_next.quantity_" "_next.uom_", expires "_$extract(next.expirationDate, 1, 10)_")."
+        set where = ""
+        for i = 0:1:result.pickZones.%Size() - 1 { set z = result.pickZones.%Get(i), where = where_$select(where = "": "", 1: ", ")_z.name_" ("_z.sharePct_"%)" }
+        set result.message = "Pick lot "_next.lot_" ("_next.quantity_" "_next.uom_", expires "_$extract(next.expirationDate, 1, 10)_", ships until "_next.lastShipDate_")."_$select(where = "": "", 1: " The item is stored in "_where_".")
     }
     quit result
+}
+
+/// Where the item sits in the warehouse, from the SCO custom objects BGZoneSlot and BGZone
+/// (sample slotting data, data/own/zoneSlotting.csv). SCO's inventory has one location per site,
+/// so the zone share is per item, not per lot.
+ClassMethod Zones(item As %String) As %DynamicArray
+{
+    set out = []
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT s.zoneId, z.name, s.shareOfStockPpm FROM SC_Data.BGZoneSlot s LEFT JOIN SC_Data.BGZone z ON z.uid = s.zoneId WHERE s.productId = ? ORDER BY s.shareOfStockPpm DESC", item)
+    if rs.%SQLCODE < 0 quit out
+    while rs.%Next() {
+        do out.%Push({"zoneId": (rs.zoneId), "name": ($select(rs.name = "": rs.zoneId, 1: rs.name)), "sharePct": (+$fnumber(rs.shareOfStockPpm / 10000, "", 0))})
+    }
+    quit out
 }
 
 }

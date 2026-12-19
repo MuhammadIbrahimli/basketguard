@@ -92,6 +92,11 @@ check("expired and too-soon lots are skipped with a reason",
       all(s["reason"] for s in lot["skipped"]) and lot["summary"]["expiredLots"] + lot["summary"]["tooSoonLots"] == len(lot["skipped"]), lot["summary"])
 check("skipped lots all expire before the chosen lot",
       all(s["expirationDate"] <= lot["nextLot"]["expirationDate"] for s in lot["skipped"]))
+check("next lot says its last ship day and where the item is stored",
+      lot["nextLot"].get("lastShipDate", "") >= lot["asOf"] and lot.get("pickZones") and all(z.get("name") for z in lot["pickZones"]), (lot["nextLot"], lot.get("pickZones")))
+today = [s for s in lot14["skipped"] if s["daysToExpiry"] == 0]
+check("a lot that expires on the as-of day says 'expires today', not 'expired'",
+      all(s["reason"].startswith("expires today") for s in today), today[:1])
 code, unknown = call(A + "/lots/next/NO-SUCH-ITEM")
 check("unknown item gives 404 and says the item is unknown", code == 404 and "Unknown item" in str(unknown.get("message", "")), (code, unknown))
 

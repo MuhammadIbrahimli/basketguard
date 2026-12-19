@@ -363,11 +363,11 @@ ClassMethod LatestAnalysis(issue As SC.Data.Issue) As %Persistent
 /// SCO's analysis as the dashboard shows it: the options are read back from SCO's scenarios.
 ClassMethod AnalysisJSON(a, c As %DynamicObject) As %DynamicObject
 {
-    if '$isobject(a) quit {"status": "requested", "message": "Asking SCO to analyse this issue."}
-    if (a.status '= "completed") && (a.status '= "workflow") && (a.status '= "failed") quit {"status": "analysing", "run": (a.runSequence), "message": "SCO is analysing this issue; its queue picks up new work every 30 seconds."}
-    if (a.status = "failed") && (a.runSequence < 3) quit {"status": "analysing", "run": (a.runSequence), "message": "SCO's analysis run failed; BasketGuard asked SCO to run it again."}
+    if '$isobject(a) quit ..Pending({"status": "requested", "message": "Asking SCO to analyse this issue."}, c)
+    if (a.status '= "completed") && (a.status '= "workflow") && (a.status '= "failed") quit ..Pending({"status": "analysing", "run": (a.runSequence), "message": "SCO is analysing this issue; its queue picks up new work every 30 seconds."}, c)
+    if (a.status = "failed") && (a.runSequence < 3) quit ..Pending({"status": "analysing", "run": (a.runSequence), "message": "SCO's analysis run failed; BasketGuard asked SCO to run it again."}, c)
     if a.status = "failed" quit {"status": "failed", "run": (a.runSequence), "message": ("SCO's analysis failed three times: "_a.statusMessage)}
-    if a.supportingData '= c.fingerprint quit {"status": "analysing", "run": (a.runSequence), "message": "The numbers changed; SCO is analysing the issue again."}
+    if a.supportingData '= c.fingerprint quit ..Pending({"status": "analysing", "run": (a.runSequence), "message": "The numbers changed; SCO is analysing the issue again."}, c)
     set opts = []
     for i = 1:1:a.scenarios.Count() {
         set s = a.scenarios.GetAt(i)
@@ -376,6 +376,21 @@ ClassMethod AnalysisJSON(a, c As %DynamicObject) As %DynamicObject
     }
     quit {"status": "ready", "run": (a.runSequence), "analysisId": (a.%Id()), "rootCause": (a.rootCauseAnalysis), "impact": (a.impactAnalysis),
           "recommendation": (a.recommendation), "options": (opts), "analysedAt": (a.lastUpdatedTime)}
+}
+
+/// While SCO's analysis runs, the dashboard already shows the options BasketGuard handed to SCO
+/// ("preview": SCO has not stored them yet, so they cannot be chosen). They are the same options
+/// SCO's analysis stores, because SCO's analysis service reads them from the same case.
+ClassMethod Pending(out As %DynamicObject, c As %DynamicObject) As %DynamicObject
+{
+    set opts = []
+    set it = c.options.%GetIterator()
+    while it.%GetNext(, .o) {
+        do opts.%Push({"number": (o.number), "name": (o.name), "description": (o.description), "costImpact": (+o.costImpact),
+                       "timeImpact": ($select(o.timeImpact = "": "", 1: +o.timeImpact)), "recommended": (''o.recommended)})
+    }
+    set out.preview = 1, out.rootCause = $extract(c.root, 1, 512), out.options = opts
+    quit out
 }
 
 /// POST /decisions/{uid} {"option":"1","why":"..."}: carry out the option and close the issue in SCO.
