@@ -86,15 +86,17 @@ def scorecard(q, as_of):
     now = dt(as_of)
     names = _names(q, "Supplier")
     stats = {s: {"supplierId": s, "supplier": n, "delivered": 0, "onTime": 0, "late": 0, "daysLateTotal": 0.0,
-                 "inTransit": 0, "inTransitPastPromise": 0, "openPOs": 0, "openPOValue": 0.0}
+                 "inTransit": 0, "inTransitPastPromise": 0, "openPOs": 0, "openPOValue": 0.0, "byRequested": 0}
              for s, n in names.items()}
-    for sup, actual, committed, eta in q(
-            "SELECT supplierId, actualTimeOfArrival, committedTimeOfArrival, estimatedTimeOfArrival FROM SC_Data.SupplyShipment"):
+    for sup, actual, committed, eta, requested in q(
+            "SELECT supplierId, actualTimeOfArrival, committedTimeOfArrival, estimatedTimeOfArrival, requestedTimeOfArrival FROM SC_Data.SupplyShipment"):
         s = stats.setdefault(sup, {"supplierId": sup, "supplier": sup, "delivered": 0, "onTime": 0, "late": 0, "daysLateTotal": 0.0,
-                                   "inTransit": 0, "inTransitPastPromise": 0, "openPOs": 0, "openPOValue": 0.0})
-        a, c, e = dt(actual), dt(committed), dt(eta)
+                                   "inTransit": 0, "inTransitPastPromise": 0, "openPOs": 0, "openPOValue": 0.0, "byRequested": 0})
+        a, c, e, r = dt(actual), dt(committed), dt(eta), dt(requested)
         if a:
             s["delivered"] += 1
+            if r and a.date() <= r.date():
+                s["byRequested"] += 1   # arrived by the date CrunchCo asked for
             if c and a.date() > c.date():
                 s["late"] += 1
                 s["daysLateTotal"] += (a - c).total_seconds() / 86400
@@ -113,6 +115,7 @@ def scorecard(q, as_of):
     for s in stats.values():
         d = s["delivered"]
         s["onTimePct"] = round(100.0 * s["onTime"] / d, 1) if d else None
+        s["byRequestedPct"] = round(100.0 * s["byRequested"] / d, 1) if d else None
         s["avgDaysLateWhenLate"] = round(s["daysLateTotal"] / s["late"], 1) if s["late"] else 0.0
         # expected slip per delivery, used to turn a promised date into a likely date
         s["expectedSlipDays"] = round(s["daysLateTotal"] / d, 1) if d else 0.0
@@ -120,7 +123,7 @@ def scorecard(q, as_of):
         s["rating"] = "good" if (s["onTimePct"] or 0) >= 90 else "watch" if (s["onTimePct"] or 0) >= 75 else "poor"
         out.append(s)
     out.sort(key=lambda s: (s["onTimePct"] if s["onTimePct"] is not None else 101))
-    return {"asOf": as_of, "definition": "On time = delivered no later than the supplier's committed arrival date.",
+    return {"asOf": as_of, "definition": "On time = delivered no later than the supplier's committed arrival date. byRequested counts deliveries that arrived by the date CrunchCo asked for.",
             "suppliers": out}
 
 
