@@ -254,6 +254,10 @@ ClassMethod State() As %DynamicObject
             if (c.lead '= "") && ((lead = "") || (rank < leadRank)) set lead = c.lead, leadRank = rank
             set row = {"uid": (issue.uid), "kind": (c.kind), "title": (c.title), "atStake": (c.atStake), "severity": (issue.severity),
                        "urgency": (issue.urgency), "opened": (issue.recordCreatedTime), "analysis": (..AnalysisJSON(a, c)), "workflow": (##class(BasketGuard.Workflow).Status(issue,a))}
+            // A choice SCO could not carry out shows its reason instead of "carrying out" forever.
+            if (row.workflow.status = "pending") && ($get(^BasketGuard("workflowDiagnostic", issue.uid)) '= "") {
+                set row.workflow = {"status": "error", "message": ("SCO could not carry out this choice: "_$piece(^BasketGuard("workflowDiagnostic", issue.uid), ": ", 2, *)_" Nothing was changed. Reset demo to start again.")}
+            }
             if (row.analysis.status '= "ready") || (row.workflow.status = "pending") set pending = pending + 1
             // Cards come in the headline's order, so the first card is the decision the headline names.
             set byRank(rank, $increment(byRank)) = row
@@ -280,7 +284,7 @@ ClassMethod State() As %DynamicObject
         1: lead_" "_(n - 1)_" more problem"_$select(n = 2: "", 1: "s")_" below.")
     quit {"asOf": (cases.asOf), "currency": "USD", "headline": (headline), "costOfDoingNothing": (nothing), "recommendedSaves": (protect),
           "estimateNote": "Estimates, not measured savings. recommendedSaves assumes local outlets pay back about 50% of cost for lots inside the ship window, and the damp-air plan uses sample (synthetic) zone logger data.",
-          "open": (open), "pending": (pending), "done": (..Done()),
+          "open": (open), "pending": (pending), "done": (..Done()), "lastFailure": (..LastFailure()),
           "how": "Each problem is an SCO Issue. The planner chooses one native scenario. The card shows whether SCO Workflow or the direct closing API handled the choice."}
 }
 
@@ -485,7 +489,10 @@ ClassMethod ReconcileWorkflowNotes()
 /// The private console can explain a failure after the API has returned 202.
 ClassMethod WorkflowFailure(uid As %String, sc As %Status) As %Status [ Private ]
 {
-    set ^BasketGuard("workflowDiagnostic", uid) = $extract($system.Status.GetErrorText(sc), 1, 900)
+    set text = $extract($system.Status.GetErrorText(sc), 1, 900)
+    set ^BasketGuard("workflowDiagnostic", uid) = text
+    // The dashboard shows the last failure for a few minutes, so a choice never vanishes silently.
+    set ^BasketGuard("workflowLastError") = $listbuild(uid, text, ##class(BasketGuard.Demo).Now())
     quit sc
 }
 
@@ -580,6 +587,19 @@ ClassMethod Sco(method As %String, uid As %String, body As %DynamicObject = "") 
 }
 
 /// Decisions in the last 24 hours, newest first.
+/// The newest choice SCO could not carry out in the last 15 minutes, with SCO's or BasketGuard's reason; "" when none.
+ClassMethod LastFailure() As %DynamicObject
+{
+    set last = $get(^BasketGuard("workflowLastError"))
+    if last = "" quit ""
+    if (##class(BasketGuard.Demo).Now() - $listget(last, 3)) > 900 quit ""
+    set uid = $listget(last, 1)
+    &sql(SELECT TOP 1 ID INTO :id FROM BasketGuard_Data.Decision WHERE issueUid = :uid)
+    if SQLCODE = 0 quit ""
+    set text = $piece($listget(last, 2), ": ", 2, *)
+    quit {"issue": (uid), "message": ($select(text '= "": text, 1: $listget(last, 2))), "secondsAgo": (##class(BasketGuard.Demo).Now() - $listget(last, 3))}
+}
+
 ClassMethod Done() As %DynamicArray
 {
     set out = [], since = ..UTCAgo(86400)
@@ -714,6 +734,7 @@ ClassMethod Reset() As %DynamicObject
         &sql(UPDATE SC_Data.ProductInventory SET status = NULL WHERE status IN ('BG-Pulled', 'BG-LocalSale'))
         set lots = $select(SQLCODE = 0: %ROWCOUNT, 1: 0)
         &sql(DELETE FROM BasketGuard_Data.Decision)
+        kill ^BasketGuard("workflowLastError")
         set ^BasketGuard("asOf") = ##class(BasketGuard.Util).#DEFAULTASOF
         tcommit
         $$$ThrowOnError(##class(BasketGuard.Installer).BuildCubes())

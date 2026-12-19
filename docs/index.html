@@ -273,7 +273,7 @@
     </div>
   </main>
 </div>
-<script>window.BG_STATIC = {"savedAt": "2026-12-19 01:19 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-19 02:20 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -691,8 +691,10 @@ async function loadDecisions() {
     restoreDecisionDrafts(cases, drafts);
     document.querySelectorAll(".decideBtn").forEach(b => b.onclick = () => decide(b));
     if (STATIC) document.querySelectorAll(".decideBtn, .decide input, .opt input").forEach(x => x.disabled = true);
-    $("done").hidden = !d.done.length;
-    $("done").innerHTML = `<h2 class="sec" style="border:0;padding:0">Done today</h2><ul class="also">` + d.done.map(decisionRecord).join("") + "</ul>";
+    const fail = d.lastFailure && d.lastFailure.issue
+      ? `<p class="err">SCO did not carry out the choice on issue ${esc(d.lastFailure.issue)}: ${esc(d.lastFailure.message)} Nothing was changed; the problem is open again above.</p>` : "";
+    $("done").hidden = !d.done.length && !fail;
+    $("done").innerHTML = fail + (d.done.length ? `<h2 class="sec" style="border:0;padding:0">Done today</h2><ul class="also">` + d.done.map(decisionRecord).join("") + "</ul>" : "");
     document.querySelectorAll(".undoBtn").forEach(b => b.onclick = () => undoDecision(b));
     let refresh = false;
     for (const rec of d.done) {
@@ -704,6 +706,7 @@ async function loadDecisions() {
     }
     clearTimeout(pollTimer);
     for (const c of d.open) if (c.workflow?.status === "error") submittedDecisions.delete(c.uid);
+    if (d.lastFailure) submittedDecisions.delete(d.lastFailure.issue);
     const awaiting = d.open.some(c => submittedDecisions.has(c.uid));
     if ((d.pending || awaiting) && !STATIC) pollTimer = setTimeout(loadDecisions, 5000);
   } catch (e) { $("cases").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
