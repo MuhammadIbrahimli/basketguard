@@ -130,7 +130,7 @@ The five KPIs are ordinary SCO Business KPIs, so they also appear in SCO's own K
 
 ## Every write, field by field, and how SCO reads it back
 
-A decision changes only the fields below, in SCO's own `SC_Data` tables, inside one IRIS transaction with the decision record. These are the tables behind SCO's Data API (`/api/SC/scdata/v1`), so SCO's own API and UI see the change at once. BasketGuard writes them from Embedded Python, not by REST calls to itself. SCO issues are the exception: BasketGuard creates and changes them only through SCO's own Issue API (`datamodelAPI` `CreateIssue` and `UpdateIssue`, the code behind `/api/SC/scdata/v1/issues`), and runs, closes and completes them through `scbiAPI` (`RunIssueAnalysis`, `CloseIssue`, `CompleteWorkflow`), so SCO validates every issue write. A test (`tests/test_sco_api_usage.py`) fails the build if code saves an issue directly or names an internal SCO class.
+A decision changes only the records below, and every change goes through SCO's published Data Model API: `datamodelAPI.impl`, the code behind `/api/SC/scdata/v1`, called in-process (`CreatePurchaseOrder`, `UpdateSupplyShipment`, `DeleteSalesShipment` and so on, in `BasketGuard.DataApi`), so SCO validates every write. Issues go the same way (`CreateIssue`, `UpdateIssue`), and are analysed, closed and completed through `scbiAPI` (`RunIssueAnalysis`, `CloseIssue`, `CompleteWorkflow`). The API calls run inside one IRIS transaction with the decision record and its change log, so a decision commits or rolls back as a whole. A test (`tests/test_sco_api_usage.py`) fails the build if any code writes an `SC_Data` table with SQL, saves an issue directly, or names an SCO class other than the published API implementations, the business-process extension points and the one exception listed below.
 
 | Decision | SCO table | What changes |
 |---|---|---|
@@ -152,10 +152,9 @@ SCO's Data API then shows the same records: `GET /api/SC/scdata/v1/purchaseorder
 
 **Where BasketGuard goes past SCO's published APIs**, stated plainly:
 
-- Business records (the table above) are written with SQL in one IRIS transaction, not through the Data API's create and update calls, so that a decision and its change log commit or roll back together and **Undo** can restore exact old values. SCO's Data API and UI read them back.
 - The workflow callback moves the issue through `SC.Core.Util.IssueUtil.WorkflowActionStatus`, the same step SCO's own workflow action runs, because the Issue API has no public call for it.
 - On a busy server SCO can accept a choice (the issue shows `workflow action triggered`) and then hold its workflow callback in the production queue for many minutes. If the callback has not arrived 90 seconds after SCO accepted the choice, BasketGuard carries out that accepted choice itself, through the same code the callback runs, and **Done today** says so. A saved decision blocks any second run, so a late callback changes nothing.
-- BasketGuard fills SCO's issue analysis object (root cause, impact, scenarios) inside SCO's own analysis business process, the extension point SCO gives for custom analysis.
+- BasketGuard fills SCO's issue analysis object (root cause, impact, scenarios) inside SCO's own analysis business process, the extension point SCO gives for custom analysis, and records the chosen option on it (`actionTaken`, `resolution`) when the decision is carried out.
 
 ## Zone-by-zone humidity plan (our own synthetic sample dataset)
 

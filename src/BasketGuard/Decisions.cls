@@ -769,8 +769,13 @@ ClassMethod Reset() As %DynamicObject
         $$$ThrowOnError(##class(BasketGuard.InboundNotice).Reset())
         $$$ThrowOnError(##class(BasketGuard.PartnerSample).Reset())
         $$$ThrowOnError(##class(BasketGuard.Zones).Load(^BasketGuard("home")))
-        &sql(UPDATE SC_Data.ProductInventory SET status = NULL WHERE status IN ('BG-Pulled', 'BG-LocalSale'))
-        set lots = $select(SQLCODE = 0: %ROWCOUNT, 1: 0)
+        // Put pulled lots back through SCO's Data Model API, like every other BasketGuard write.
+        set lots = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.ProductInventory WHERE status IN ('BG-Pulled', 'BG-LocalSale')")
+        while rs.%Next() {
+            set err = ##class(BasketGuard.DataApi).Call("Update", "ProductInventory", rs.uid, "{""status"":null}")
+            $$$ThrowOnError($select(err = "": $$$OK, 1: $$$ERROR($$$GeneralError, err)))
+            set lots = lots + 1
+        }
         &sql(DELETE FROM BasketGuard_Data.Decision)
         kill ^BasketGuard("workflowLastError"), ^BasketGuard("analysisAsked"), ^BasketGuard("workflowRescued")
         set ^BasketGuard("asOf") = ##class(BasketGuard.Util).#DEFAULTASOF
