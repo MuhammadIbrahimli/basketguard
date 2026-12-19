@@ -202,6 +202,17 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
         headline = (f"${int(value_at_risk + 0.5):,} of stock in {len(at_risk)} slot{'' if len(at_risk) == 1 else 's'} ({sum(a['units'] for a in at_risk):,} units) will sit above its humidity limit; "
                     f"move {moved_units:,} units to {', '.join(to) if to else 'no dry zone with room'}"
                     + (f" to protect ${int(value_moved + 0.5):,} of it." if to else "."))
+    from datetime import datetime as _dt, timedelta as _td
+    def wh(t):
+        """A UTC time as warehouse time with its offset (December: UTC-5), for readers who skip timesAreUTC."""
+        try:
+            return (_dt.strptime(str(t)[:19], "%Y-%m-%d %H:%M:%S") - _td(hours=5)).strftime("%Y-%m-%dT%H:%M:%S-05:00")
+        except Exception:
+            return None
+    for z in zones.values():
+        z["peakAtWarehouse"] = wh(z["peakAt"]) if z.get("peakAt") else None
+    if forecast and forecast.get("at"):
+        forecast["atWarehouse"] = wh(forecast["at"])
     left_out = int(round(sum(unshippable.get(pid, 0.0) * float(share) for pid, zid, share in q("SELECT %EXACT(productId), %EXACT(zoneId), shareOfStockPpm / 1000000.0 FROM SC_Data.BGZoneSlot") if zid in zones)))
     out = {"location": loc, "asOf": asof, "timesAreUTC": True, "warehouseTimeZone": "America/New_York, UTC-5 in December (issue texts and the dashboard show warehouse time)",
            "forecast": forecast, "headline": headline, "shipWindowDays": window,

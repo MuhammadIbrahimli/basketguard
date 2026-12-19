@@ -178,6 +178,14 @@
 </style>
 </head>
 <body>
+<noscript><div style="max-width:760px;margin:24px auto;padding:16px;border:1px solid #ccc;font:16px/1.5 system-ui,sans-serif">
+  <b>BasketGuard needs JavaScript for the dashboard.</b> Everything on it is also plain JSON:
+  <a href="data/decisions.json">decisions</a> (the three SCO issues and their options), <a href="data/monday.json">monday</a> (Sam's sheet),
+  <a href="data/christmas.json">christmas</a>, <a href="data/zones.json">zones</a>, <a href="data/humidity.json">humidity</a>,
+  <a href="data/lots_next_PART003.json">lots/next/PART003</a>, <a href="data/suppliers_ontime.json">suppliers/ontime</a>, <a href="data/selftest.json">selftest</a>,
+  and the full API description at <a href="https://basketguard.developer.iris-cloud.app/api/basketguard/openapi.json">openapi.json</a>.
+  A saved copy of every answer is at <a href="https://muhammadibrahimli.github.io/basketguard/">the read-only snapshot</a>.
+</div></noscript>
 <div class="wrap"><header class="mast">
   <div class="brand">BasketGuard <span>CrunchCo Distribution Center</span></div>
   <nav><a id="docsLink" href="#">API docs</a><a href="https://github.com/MuhammadIbrahimli/basketguard">Source and install</a></nav>
@@ -291,7 +299,7 @@
     </div>
   </main>
 </div>
-<script>window.BG_STATIC = {"savedAt": "2026-12-19 17:22 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-19 18:13 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -482,9 +490,12 @@ async function loadChristmas() {
       whyText += ` Trucks to the stores take ${fast === slow ? fast : fast + " to " + slow} days, so nothing that leaves today lands before ${esc(fmtDay(addDays(d.asOf, fast)))}.`;
     }
     $("xmasWhy").innerHTML = whyText;
-    const days = d.days || [], top = Math.max(1, ...days.map(x => Math.max(x.arrive, x.wanted)));
+    const wb = d.wantedBefore && d.wantedBefore.wanted ? d.wantedBefore : null;
+    const days = (wb ? [{ date: null, before: wb.before, arrive: 0, wanted: wb.wanted }] : []).concat(d.days || []), top = Math.max(1, ...days.map(x => Math.max(x.arrive, x.wanted)));
     if ($("xmasDaysStrip").style) $("xmasDaysStrip").style.gridTemplateColumns = `repeat(${Math.max(1, days.length)},minmax(0,1fr))`;
-    $("xmasDaysStrip").innerHTML = days.map(x => `<div class="d${x.date === d.christmasEve ? " eve" : ""}" title="${esc(fmtDay(x.date))}: stores asked for ${x.wanted}, ${x.arrive} land">
+    $("xmasDaysStrip").innerHTML = days.map(x => x.before ? `<div class="d" title="Asked for before ${esc(fmtDay(x.before))}: ${x.wanted} orders whose day had already passed on the as-of date">
+      <div class="col"><span class="want" style="height:${(x.wanted / top * 100).toFixed(1)}%"></span></div>
+      <span>Earlier</span><span class="muted">asked ${x.wanted}<br>(overdue)</span></div>` : `<div class="d${x.date === d.christmasEve ? " eve" : ""}" title="${esc(fmtDay(x.date))}: stores asked for ${x.wanted}, ${x.arrive} land">
       <div class="col"><span class="want" style="height:${(x.wanted / top * 100).toFixed(1)}%"></span><span class="land" style="height:${(x.arrive / top * 100).toFixed(1)}%"></span></div>
       <span>${esc(fmtDay(x.date).replace(/^\w+, /, ""))}</span><span class="muted">asked ${x.wanted}<br>land ${x.arrive}</span></div>`).join("");
     const stores = (d.stores || []).filter(s => s.late).slice(0, 3);

@@ -62,7 +62,8 @@ def decide(op, app, kind, reason, option="1"):
     code, _, body = call(op, app + "/decisions/" + uid, "POST", {"option": option, "why": reason})
     if code != 202:
         return None, f"expected native acceptance (202), got {code}: {body[:300]}"
-    for _ in range(60):
+    # A slow CI runner can take a few minutes when SCO is still analysing the other cards.
+    for _ in range(120):
         state = decision_state(op, app)
         receipt = next((d for d in state.get("done", []) if d.get("issue") == uid), None)
         if receipt is not None:
@@ -70,7 +71,8 @@ def decide(op, app, kind, reason, option="1"):
                 return None, f"expected native workflow receipt with submitted reason and changes: {str(receipt)[:400]}"
             return uid, receipt.get("path")
         time.sleep(3)
-    return None, (code, body[:300])
+    issue = next((i for i in decision_state(op, app).get("open", []) if i.get("uid") == uid), {})
+    return None, (code, body[:300], "workflow now: " + str(issue.get("workflow"))[:300])
 
 
 A, B, C, D, E = visitor(), visitor(), visitor(), visitor(), visitor()

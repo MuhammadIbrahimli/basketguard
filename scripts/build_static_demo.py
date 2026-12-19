@@ -41,6 +41,17 @@ def write_page(saved):
         html = f.read()
     with open(os.path.join(ROOT, "dashboard", "fonts", "fonts.css"), encoding="utf-8") as f:
         html = html.replace("/*BG_FONTS*/", f.read(), 1)
+    # The no-JavaScript links point at live routes; in the snapshot they open the saved JSON files.
+    def local(m):
+        target = m.group(1)
+        if target.startswith("http"):
+            return m.group(0)
+        if target == "openapi.json":
+            return 'href="https://basketguard.developer.iris-cloud.app/api/basketguard/openapi.json"'
+        return 'href="data/%s.json"' % re.sub(r"[^A-Za-z0-9]+", "_", target)
+    start, end = html.find("<noscript>"), html.find("</noscript>")
+    if start >= 0 and end > start:
+        html = html[:start] + re.sub(r'href="([^"]+)"', local, html[start:end]) + html[end:]
     html = html.replace("<script>", '<script>window.BG_STATIC = {"savedAt": "%s"};</script>\n<script>' % saved, 1)
     with open(os.path.join(OUT, "index.html"), "w", encoding="utf-8") as f:
         f.write(html)
@@ -84,9 +95,21 @@ def main():
         write_page(saved)
         print(f"rebuilt docs/index.html, saved answers from {saved} kept")
         return
+    # Save only once SCO has analysed every open issue, so the snapshot shows ready cards.
+    import time
+    deadline = time.time() + 600
+    while True:
+        d = get("/decisions")
+        waiting = [o for o in d.get("open", []) if (o.get("analysis") or {}).get("status") != "ready"]
+        if not waiting or time.time() > deadline:
+            if waiting:
+                print("warning: %d issue(s) still being analysed; saving anyway" % len(waiting))
+            break
+        print("waiting for SCO to analyse %d issue(s)..." % len(waiting))
+        time.sleep(15)
     shutil.rmtree(os.path.join(OUT, "data"), ignore_errors=True)
     os.makedirs(os.path.join(OUT, "data"))
-    paths = ["/asof", "/items", "/monday", "/christmas", "/humidity", "/revenue", "/zones", "/zones/accuracy", "/shift?crew=6&hours=8", "/decisions", "/selftest"] + ["/kpi/" + k for k in KPIS] + ["/kpi/BG_SupplierOnTime?expandDimension=supplier"]
+    paths = ["/asof", "/items", "/monday", "/christmas", "/humidity", "/revenue", "/zones", "/zones/accuracy", "/shift?crew=6&hours=8", "/decisions", "/selftest", "/suppliers/ontime"] + ["/kpi/" + k for k in KPIS] + ["/kpi/BG_SupplierOnTime?expandDimension=supplier"]
     for p in paths:
         save(p, get(p))
     items = get("/items")
