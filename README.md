@@ -160,7 +160,7 @@ Open [Who to call on Monday](https://github.com/MuhammadIbrahimli/basketguard/tr
 
 ## Live demo on InterSystems Developer Cloud
 
-[The live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/) (no login) runs the current `main`; every push redeploys it. It holds three separate SCO warehouses (each a whole SCO namespace), so visitors at the same time each get their own; your first change reserves your copy for 20 minutes, and reading never reserves one. How the copies, the demo image and the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) work, and the supplier-despatch and delay-notice samples: [docs/live-demo.md](https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/live-demo.md).
+[The live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/) (no login) runs the current `main`; every push redeploys it. It holds three separate SCO warehouses (each a whole SCO namespace), so visitors at the same time each get their own; your first change reserves your copy for 20 minutes. Reading never reserves a copy, and a GET to a copy someone else is using is redirected (307) to a free copy, so API reads are not refused while any copy is free. How the copies, the demo image and the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) work, and the supplier-despatch and delay-notice samples: [docs/live-demo.md](https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/live-demo.md).
 
 ## Tests
 

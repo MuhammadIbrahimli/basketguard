@@ -73,7 +73,7 @@ def decide(op, app, kind, reason, option="1"):
     return None, (code, body[:300])
 
 
-A, B, C, D = visitor(), visitor(), visitor(), visitor()
+A, B, C, D, E = visitor(), visitor(), visitor(), visitor(), visitor()
 code, loc, _ = call(A, "/api/basketguard/")
 check("A opens the first warehouse", code == 200, (code, loc))
 reason_a, reason_b, reason_c = "warehouse test A", "warehouse test B", "warehouse test C"
@@ -93,6 +93,10 @@ done_a = [(d["issue"], d["why"]) for d in decision_state(A, "/api/basketguard").
 check("A's warehouse has only A's decision", done_a == [(uid_a, reason_a)], done_a)
 code, loc, _ = call(B, "/api/basketguard/")
 check("B back at the front door goes to its own copy", code == 302 and loc == "/api/basketguard-2/", (code, loc))
+code, loc, _ = call(E, "/api/basketguard/decisions")
+check("a read on a copy in use is sent to a free copy, not refused", code == 307 and loc == "/api/basketguard-3/decisions", (code, loc))
+code, loc, _ = call(E, "/api/basketguard/selftest")
+check("the self-test read is sent to a free copy too", code == 307 and loc == "/api/basketguard-3/selftest", (code, loc))
 code, loc, _ = call(C, "/api/basketguard/")
 check("C is sent to copy 3", code == 302 and loc == "/api/basketguard-3/", (code, loc))
 check("copy 3 starts without the other decisions", not decision_state(C, "/api/basketguard-3").get("done"))

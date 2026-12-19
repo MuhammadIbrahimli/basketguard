@@ -701,6 +701,20 @@ ClassMethod LeaseLocked(handler As %String, mode As %String, arg As %String, vis
         }
         quit $$$OK
     }
+    if blocked && (mode = "read") && (handler '= "DecisionDocument") {
+        // Reading never waits on another visitor: send the GET to a free warehouse copy, where
+        // the same answer is computed from the same SCO data. Only when every copy is in use
+        // does a read get the "reserved" answer (and then never another visitor's private state).
+        set free = ##class(BasketGuard.Slots).FreeUrl()
+        if free '= "" {
+            set app = $piece(%request.URL, "/", 1, 3), rest = $extract(%request.URL, $length(app) + 2, *)
+            set q = $piece(%request.CgiEnvs("QUERY_STRING"), " ", 1)
+            set %response.Status = "307 Temporary Redirect"
+            do %response.SetHeader("Location", free_rest_$select(q '= "": "?"_q, 1: ""))
+            write {"redirect": (free_rest), "why": "This warehouse copy is in use by another visitor; the same read is answered by a free copy."}.%ToJSON()
+            quit $$$OK
+        }
+    }
     if blocked quit ..LeaseBlocked(lease)
     if mode = "read" quit ..LeaseInvoke(handler, arg, docId)
     if visitor = "" {
