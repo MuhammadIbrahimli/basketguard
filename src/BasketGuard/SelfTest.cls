@@ -8,7 +8,7 @@ ClassMethod Run(auth As %String = "") As %DynamicObject
 {
     set out = {"checks": [], "passed": 0, "failed": 0, "ranAt": ($zdatetime($ztimestamp, 3)_" UTC")}
     set started = $zhorolog
-    do ..Add(out, "Contest data", "Every row of the 15 contest CSV files is in SCO's SC_Data tables", "Data")
+    do ..Add(out, "Contest data", "Every row of the contest CSV files is in SCO's SC_Data tables", "Data")
     do ..Add(out, "Task 1", "The five BasketGuard Business KPIs answer through SCO's own KPI code", "Kpis", auth)
     do ..Add(out, "Task 2", "The next-lot finder never picks an expired lot or one inside the 21-day window, for any item", "Lots")
     do ..Add(out, "Task 3", "The weather service runs in SCO's production and its forecast is stored", "Weather")
@@ -161,6 +161,12 @@ ClassMethod Decisions(Output detail As %String, arg = "") As %Boolean
         if (SQLCODE '= 0) || ($listfind($listbuild("open","workflow","workflow action triggered","workflow action error"),status) = 0) || (proc '= ##class(BasketGuard.Decisions).#PROCESS) { set bad = bad_$listbuild(r.uid) continue }
         if r.analysis.status = "failed" { set bad = bad_$listbuild(r.uid_" analysis failed") continue }
         set:r.analysis.status="ready" ready = ready + 1
+        // A choice SCO accepted more than 5 minutes ago that never finished is a stuck card.
+        set sentAt = +$listget($get(^BasketGuard("workflowSubmit", r.uid)), 5)
+        if (status = "workflow action triggered") && ('sentAt || ((##class(BasketGuard.Demo).Now() - sentAt) > 300)) {
+            &sql(SELECT TOP 1 ID INTO :did FROM BasketGuard_Data.Decision WHERE issueUid = :r.uid)
+            if SQLCODE '= 0 set bad = bad_$listbuild(r.uid_" choice never finished (Reset demo clears it)")
+        }
     }
     set detail = $select(bad '= "": "Problem with "_$listtostring(bad, ", "), 1: s.open.%Size()_" open, "_ready_" with SCO's options ready, "_s.pending_" being analysed by SCO")
     quit bad = ""

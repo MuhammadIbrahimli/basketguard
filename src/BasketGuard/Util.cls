@@ -131,10 +131,11 @@ ClassMethod ProductName(id As %String) As %String
 }
 
 /// Freshness bucket of a lot as of AsOf(): Expired, TooSoonToShip (< 21 days), Good, NoExpiry.
+/// Whole calendar days, the same rule as the lot API, the plan and the zone plan.
 ClassMethod Freshness(expiration As %String) As %String
 {
     if expiration = "" quit "NoExpiry"
-    set d = ..DaysBetween(..AsOf(), expiration)
+    set d = ..DaysBetween($extract(..AsOf(), 1, 10)_" 00:00:00", $extract(expiration, 1, 10)_" 00:00:00")
     quit $select(d <= 0: "Expired", d < ..#SHIPWINDOWDAYS: "TooSoonToShip", 1: "Good")
 }
 

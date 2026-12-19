@@ -267,13 +267,13 @@
         <div id="lot" class="muted" style="margin-top:8px">Pick an item to see which lot to pack first.</div>
       </section>
 
-      <section class="block span12"><h2 class="sec">Move before the damp spell (zone by zone)</h2><div id="zones" class="muted">Loading…</div><p class="src">Source: <a data-src="/zones">GET /zones</a> · own logger dataset (data/own), SC_Data.ProductInventory</p><div id="zone-accuracy" class="muted" aria-live="polite"></div></section>
+      <section class="block span12"><h2 class="sec">Move before the damp spell (zone by zone)</h2><div id="zones" class="muted">Loading…</div><p class="src">Source: <a data-src="/zones">GET /zones</a> · synthetic sample logger dataset (data/own), SC_Data.ProductInventory</p><div id="zone-accuracy" class="muted" aria-live="polite"></div></section>
       <section class="block span7"><h2 class="sec">Stock that cannot ship (expired or inside 21 days)</h2><div id="expiring" class="muted">Loading…</div><p class="src">Source: <a data-src="/monday">GET /monday</a> · SC_Data.ProductInventory, PurchaseOrderLine (unit cost)</p></section>
       <section class="block span5"><h2 class="sec">Revenue by basket</h2><div id="revenue" class="muted">Loading…</div><p class="src">Source: <a data-src="/revenue">GET /revenue</a> · SCO analytics cube</p></section>
     </div>
   </main>
 </div>
-<script>window.BG_STATIC = {"savedAt": "2026-12-18 22:54 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-19 00:33 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -378,7 +378,7 @@ async function loadMonday() {
       (h.valueExpired != null ? `<p>${usd(h.valueExpired)} already expired; ${usd(h.valueExpiring)} more expires inside the ship window. <span class="muted">Value at what CrunchCo pays per unit (its purchase orders).</span></p>` : "") +
       (d.headline.lotsExpiringOrExpired > 12 ? `<p class="muted">${d.headline.lotsExpiringOrExpired - 12} more lots in the API: GET ${esc(API)}/monday</p>` : "") : "<p>No lots are expired or inside the ship window.</p>";
     const sup = d.suppliers;
-    const byName = Object.fromEntries((await kpi("BG_SupplierOnTime", "supplier")).map(x => [x.label, x.value]));
+    const byName = Object.fromEntries((await kpi("BG_SupplierOnTime", "supplier")).map(x => [x.label, x.details && x.details.baseValue ? +(100 * x.details.rawValue / x.details.baseValue).toFixed(1) : x.value]));
     $("suppliers").innerHTML = `<table><tr><th>Supplier</th><th style="width:36%">On time</th><th class="n">Late, avg days</th><th class="n">In transit past promise</th></tr>` +
       sup.map(s => { const p = byName[s.supplier] ?? s.onTimePct; const c = p >= 90 ? "var(--pine)" : p >= 75 ? "var(--ink)" : "var(--brick)";
         return `<tr><td>${esc(s.supplier)}</td><td><div class="bar"><span style="width:${p}%;background:${c}"></span></div><span class="muted">${p}% of ${s.delivered}</span></td><td class="n">${s.avgDaysLateWhenLate}</td><td class="n">${s.inTransitPastPromise} of ${s.inTransit}</td></tr>`; }).join("") + "</table>";
@@ -409,7 +409,7 @@ async function loadHumidity() {
       ${peak.rh >= 0 ? `<circle cx="${x(at(peak))}" cy="${y(peak.rh)}" r="3" fill="var(--pine)"/>` : ""}
       <text x="${pad}" y="${H - 5}">${esc(local(hrs[0].time))}</text><text x="${W}" y="${H - 5}" text-anchor="end">${esc(local(hrs[hrs.length - 1].time))}</text>
     </svg>
-    <p>${peak.rh >= 0 ? `Peak ahead: <b>${peak.rh}%</b> on ${esc(local(peak.time))} (warehouse time).` : ""} <span class="muted">Source: ${esc(sourceName(hrs[hrs.length - 1].source))}.</span></p>` +
+    <p>${peak.rh >= 0 ? `Peak ahead: <b>${peak.rh}%</b> on ${esc(local(peak.time))} (warehouse time).` : ""} <span class="muted">Source: ${esc(sourceName(hrs[hrs.length - 1].source))}. This chart is the live forecast for today, not the replayed Monday.</span></p>` +
     (d.openIssues.length ? d.openIssues.map(i => `<p>${tag("bad", "SCO issue " + i.uid)}<br>${esc(i.description)}</p>`).join("") : `<p class="muted">No open humidity issue.</p>`);
   } catch (e) { $("humidity").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
@@ -427,14 +427,14 @@ async function loadChristmas() {
       ? `All ${num(n)} Christmas orders (${usd(d.value)}) reach their stores by ${eve}.`
       : `${num(d.byChristmasEve)} of ${num(n)} Christmas orders reach their stores by ${eve}; ${num(n - d.byChristmasEve)} would miss it.`;
     // Two separate questions, answered apart so they don't read as a contradiction:
-    // does the order make Christmas Eve, and does it land on the exact day the store asked for?
+    // does the order make Christmas Eve, and does it land by the day the store asked for?
     const L = d.lateAgainstAsked || {}, parts = (d.lateParts || []).map(p => p.part).join(", ");
     const late = (L.dateGone || 0) + (L.parts || 0) + (L.queue || 0);
     const why = [];
     if (L.dateGone) why.push(`${num(L.dateGone)} asked for a day that has passed or that a truck can no longer reach`);
     if (L.parts) why.push(`${num(L.parts)} ${L.parts === 1 ? "waits" : "wait"} for ${esc(parts) || "parts"}`);
     if (L.queue) why.push(`${num(L.queue)} ${L.queue === 1 ? "waits its" : "wait their"} turn for stock`);
-    let whyText = `${num(d.onAskedDate)} land on the exact day the store asked for.`;
+    let whyText = `${num(d.onAskedDate)} land on or before the day the store asked for.`;
     if (late) whyText += ` ${num(late)} land later than that day${d.byChristmasEve === n ? ", but still before Christmas Eve" : ""}: ${why.join("; ")}.`;
     if (d.noStock) whyText += ` ${num(d.noStock)} ${d.noStock === 1 ? "has" : "have"} no stock coming.`;
     $("xmasWhy").innerHTML = whyText;
@@ -527,7 +527,7 @@ async function loadZones() {
     const zc = v => v >= 75 ? "var(--brick)" : v >= 65 ? "var(--ink)" : "var(--pine)";
     let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Outside peak ${f.peakOutdoorRH}% (${esc(sourceName(f.source))}). Each zone's line is learned from two weeks of logger readings.</span><br>${tag("warn", "Sample data")} <span class="muted">The zone loggers are synthetic, made for this demo; the outside forecast is real.</span></p>`;
     h += `<table><tr><th>Zone</th><th style="width:30%">Expected peak inside</th><th class="n">Reacts to outside air</th><th class="n">Training fit (R²)</th><th class="n">Stock above its limit</th></tr>` +
-      d.zones.map(z => `<tr><td><b>${esc(z.zoneId)}</b><br><span class="muted">${esc(z.name)}</span></td><td><div class="bar"><span style="width:${z.predictedPeakRH}%;background:${zc(z.predictedPeakRH)}"></span></div><span class="muted">${z.predictedPeakRH}%</span></td><td class="n">${Math.round(z.gain * 100)}%</td><td class="n">${z.r2}</td><td class="n">${z.unitsAtRisk ? `${num(z.unitsAtRisk)} units, ${z.productsAtRisk} items` : "none"}</td></tr>`).join("") + "</table>";
+      d.zones.map(z => `<tr><td><b>${esc(z.zoneId)}</b><br><span class="muted">${esc(z.name)}</span></td><td><div class="bar"><span style="width:${z.predictedPeakRH}%;background:${zc(z.predictedPeakRH)}"></span></div><span class="muted">${z.predictedPeakRH}%</span></td><td class="n">${Math.round(z.gain * 100)}%</td><td class="n">${z.r2}</td><td class="n">${z.unitsAtRisk ? `${num(z.unitsAtRisk)} units, ${z.productsAtRisk} item${z.productsAtRisk === 1 ? "" : "s"}` : "none"}</td></tr>`).join("") + "</table>";
     if (d.moves.length) h += `<table style="margin-top:28px"><tr><th>Move</th><th class="n">Units</th><th class="n">Value</th><th>From</th><th>To</th><th>Why</th></tr>` +
       d.moves.map(m => `<tr><td>${esc(m.name)}</td><td class="n">${num(m.unitsToMove)}</td><td class="n">${usd(m.value)}</td><td>${esc(m.fromZoneName || m.fromZone)} <span class="muted">${m.fromPeakRH}%</span></td><td>${esc(m.toZoneName || m.toZone)} <span class="muted">${m.toPeakRH}%</span></td><td class="muted">${esc(m.whatGoesWrong)} above ${m.limitRH}%${m.confidenceNote ? `<br>${tag("warn", m.confidence === "low" ? "Low confidence" : "Not checked")} ${esc(m.confidenceNote)}` : ""}</td></tr>`).join("") + "</table>";
     if (d.unmoved.length) h += `<p class="err">No dry zone has room for ${num(d.unmoved.reduce((a, u) => a + u.unitsLeft, 0))} more units: close the bay doors and run the dehumidifiers.</p>`;
@@ -665,7 +665,7 @@ async function loadDecisions() {
       const head = `${tag(k[0], k[1])} ${tag("plain", "SCO issue " + c.uid)}<h3>${esc(c.title)}</h3>`;
       if (a.status !== "ready") return `<div class="case">${head}${workflowNote(c.workflow)}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
       const opts = a.options.map(o => `<label class="opt${o.recommended ? " rec" : ""}"><input type="radio" name="opt-${esc(c.uid)}" value="${esc(o.number)}"${o.recommended ? " checked" : ""}>` +
-        `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="Dollars still at risk after this option">${usd(o.costImpact)} left</span><span class="t" title="Work time">${hours(o.timeImpact)}</span><span class="ds">${esc(o.description)}</span></label>`).join("");
+        `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="Money this option costs, plus stock or orders still lost after it">${usd(o.costImpact)} cost or loss</span><span class="t" title="Work time">${hours(o.timeImpact)}</span><span class="ds">${esc(o.description)}</span></label>`).join("");
       return `<div class="case" data-issue="${esc(c.uid)}">${head}${workflowNote(c.workflow)}<p class="why">${esc(a.rootCause)}</p><div class="opts">${opts}</div>
         <div class="decide"><input type="text" maxlength="400" placeholder="Why this option (saved on the SCO issue)" id="why-${esc(c.uid)}" aria-label="Why">
         <button data-uid="${esc(c.uid)}" class="decideBtn"${["pending", "error"].includes(c.workflow?.status) ? " disabled" : ""}>Decide and close the issue</button></div><p class="muted" id="msg-${esc(c.uid)}"></p></div>`;
