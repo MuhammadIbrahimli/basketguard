@@ -222,7 +222,7 @@ ClassMethod KindOf(category As %String) As %String
 /// was decided today. Opens issues and asks SCO for a fresh analysis where needed.
 ClassMethod State() As %DynamicObject
 {
-    set cases = ..Cases(), open = [], pending = 0, seen = "", nothing = 0, protect = 0, lead = "", leadRank = 9
+    set cases = ..Cases(), open = [], pending = 0, seen = "", nothing = 0, protect = 0, lead = "", leadRank = 9, byRank = 0
     lock +^BasketGuard("decisions"):10
     else  quit {"asOf": (cases.asOf), "open": [], "pending": 1, "done": [], "headline": "SCO is saving a decision. Refresh in a moment."}
     try {
@@ -255,8 +255,10 @@ ClassMethod State() As %DynamicObject
             set row = {"uid": (issue.uid), "kind": (c.kind), "title": (c.title), "atStake": (c.atStake), "severity": (issue.severity),
                        "urgency": (issue.urgency), "opened": (issue.recordCreatedTime), "analysis": (..AnalysisJSON(a, c)), "workflow": (##class(BasketGuard.Workflow).Status(issue,a))}
             if (row.analysis.status '= "ready") || (row.workflow.status = "pending") set pending = pending + 1
-            do open.%Push(row)
+            // Cards come in the headline's order, so the first card is the decision the headline names.
+            set byRank(rank, $increment(byRank)) = row
         }
+        set r = "" for { set r = $order(byRank(r)) quit:r=""  set k = "" for { set k = $order(byRank(r, k), 1, row) quit:k=""  do open.%Push(row) } }
         // Issues BasketGuard opened earlier whose problem is gone (a delivery came, a date changed).
         set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid FROM SC_Data.Issue WHERE source = 'BasketGuard' AND status IN ('open','workflow') AND issueCategory IN ('BG-Shortage','BG-Expiry')")
         while rs.%Next() {

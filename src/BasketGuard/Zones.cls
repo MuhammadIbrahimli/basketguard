@@ -109,7 +109,7 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
     now = ts(asof)
     stock, unshippable = {}, {}
     for pid, qty, exp in q("SELECT %EXACT(productId), quantity, expirationDate FROM SC_Data.ProductInventory WHERE siteLocationId = ? AND quantity > 0", loc):
-        ok = exp in (None, "") or (ts(exp) - now).total_seconds() / 86400 >= window
+        ok = exp in (None, "") or (ts(exp).date() - now.date()).days >= window
         bucket = stock if ok else unshippable
         bucket[pid] = bucket.get(pid, 0.0) + float(qty or 0)
     products = {p: (n, f) for p, n, f in q("SELECT %EXACT(uid), name, %EXACT(productFamily) FROM SC_Data.Product")}
@@ -160,9 +160,9 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
         headline = f"No stock sits above its humidity limit at {peak:.0f}% outside humidity."
     else:
         to = sorted({m["toZoneName"] for m in moves})
-        headline = (f"${value_at_risk:,.0f} of stock in {len(at_risk)} slot{'' if len(at_risk) == 1 else 's'} ({sum(a['units'] for a in at_risk):,} units) will sit above its humidity limit; "
+        headline = (f"${int(value_at_risk + 0.5):,} of stock in {len(at_risk)} slot{'' if len(at_risk) == 1 else 's'} ({sum(a['units'] for a in at_risk):,} units) will sit above its humidity limit; "
                     f"move {moved_units:,} units to {', '.join(to) if to else 'no dry zone with room'}"
-                    + (f" to protect ${value_moved:,.0f} of it." if to else "."))
+                    + (f" to protect ${int(value_moved + 0.5):,} of it." if to else "."))
     left_out = int(round(sum(unshippable.get(pid, 0.0) * float(share) for pid, zid, share in q("SELECT %EXACT(productId), %EXACT(zoneId), shareOfStock FROM BasketGuard_Data.ZoneSlot") if zid in zones)))
     out = {"location": loc, "asOf": asof, "forecast": forecast, "headline": headline, "shipWindowDays": window,
            "unshippableUnitsLeftOut": left_out,

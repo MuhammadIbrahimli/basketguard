@@ -58,7 +58,7 @@ Method TestUnknownItem()
 Method TestContestDayAndWholeDays()
 {
     set r = ##class(BasketGuard.Lots).NextLot("PART003")
-    do $$$AssertEquals(r.asOf, "2026-12-11", "the API counts from the contest day by default")
+    do $$$AssertEquals(r.asOf, $extract(##class(BasketGuard.Util).AsOf(), 1, 10), "the API counts from the app's as-of date by default")
     set whole = 1, it = r.skipped.%GetIterator()
     while it.%GetNext(, .s) { if (s.daysToExpiry '= "") && (s.daysToExpiry '= (s.daysToExpiry \ 1)) set whole = 0 }
     if $isobject(r.nextLot) && (r.nextLot.daysToExpiry '= "") && (r.nextLot.daysToExpiry '= (r.nextLot.daysToExpiry \ 1)) set whole = 0

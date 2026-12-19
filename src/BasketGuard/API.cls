@@ -90,7 +90,7 @@ ClassMethod Health() As %Status
     quit $$$OK
 }
 
-/// GET /lots/next/{item}?location=LOC-WARE-001&asOf=2026-12-11&windowDays=21 — next lot to pick (first expiring lot that still clears the ship window), with every skipped lot and why. asOf defaults to the contest day, 2026-12-11; days are whole calendar days.
+/// GET /lots/next/{item}?location=LOC-WARE-001&asOf=2026-12-14&windowDays=21 — next lot to pick (first expiring lot that still clears the ship window), with every skipped lot and why. asOf defaults to the app's as-of date (GET /asof), the same day the dashboard shows; days are whole calendar days.
 ClassMethod NextLot(item As %String) As %Status
 {
     quit ..LeaseRoute("LiveNextLot", "read", item)

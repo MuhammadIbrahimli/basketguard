@@ -2,13 +2,13 @@
 
 [![Clean install and tests](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml/badge.svg)](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml) A clean install and all tests run on every push.
 
-**TL;DR:** BasketGuard turns InterSystems Supply Chain Orchestrator into Sam's Monday-morning shipping sheet. Each problem becomes a real SCO issue, SCO's issue analysis prices the options, and Sam's choice is carried out field by field with **Undo**. The first decision on Monday, December 14: 23 store orders wait for 50 more Candy Canes, and moving Golden Oven Bakery's delivery to that Monday costs nothing extra.
+**TL;DR:** BasketGuard turns InterSystems Supply Chain Orchestrator into Sam's Monday-morning shipping sheet. Each problem becomes a real SCO issue, SCO's issue analysis prices the options, and Sam's choice is carried out field by field with **Undo**. The first decision on Monday, December 14: 23 store orders wait for 50 more Candy Canes, and a Cocoa Ridge Chocolatiers truck with 440 of them was due on December 8 and has not arrived. Sam chases that truck.
 
 [![One decision in five steps: open the live demo with no login, SCO prices the options, decide in SCO and 23 blocked store orders are back on track, every write field by field, Undo](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/one-decision.png)](https://basketguard.developer.iris-cloud.app/api/basketguard/)
 
 **Try it in 60 seconds** on the [live demo](https://basketguard.developer.iris-cloud.app/) (no login, every button works):
 
-1. Under **Do this first**, on the **Candy Canes (12 ct) short** card, keep **Plan a faster arrival from Golden Oven Bakery**, write why, and press **Decide and close the issue**.
+1. Under **Do this first**, on the **Candy Canes (12 ct) short** card, keep **Chase Cocoa Ridge Chocolatiers' late truck**, write why, and press **Decide and close the issue**.
 2. Under **Done today**, open **Changed fields** to see what SCO recorded. Press **Undo**: the date goes back and SCO opens a linked issue again.
 3. Press **Check everything** to see every check pass, then **Reset demo**.
 
@@ -75,7 +75,7 @@ Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` 
 - Buy saves an unsent 850-style purchase draft and a planned dispatch saves an unsent 856-style draft, both downloadable under **Done today**.
 - Undo removes the planned records and cancels the drafts, along with the original change.
 - The shared live demo reserves a warehouse for one visitor for 20 minutes.
-- The README opens with **See it in 60 seconds** for judges.
+- The README opens with **Try it in 60 seconds** for judges.
 
 ### Added in 1.3.0
 
@@ -92,14 +92,14 @@ Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` 
 
 As of Monday, December 14, 2026 (the contest snapshot), the dashboard opens with:
 
-1. **One decision**, in large type: *23 store orders wait for 50 more Candy Canes (12 ct). Move Golden Oven Bakery's delivery to Mon, Dec 14: it costs nothing extra. 2 more problems below.* Under it, the totals: 304 store orders ($26,895) due in the next 14 days, 23 of them ($1,995) at risk.
-2. **Do this first: decide in SCO**, the largest block on the page. There is no summed "savings" figure: each option shows the dollars still at risk after it, and the option for lots near expiry says it assumes a local sale brings back about 50% of cost. Then one card per open SCO issue, each with its options, the dollars left at risk after each option, and a button that carries the choice out and closes the issue. For the damp spell: *Move 12,441 units to Mezzanine C* (protects $70,542), *move only the worst items*, or *leave the stock where it is*. For the short part: *ask Golden Oven Bakery to speed up the open PO due 2026-12-15*, or *buy the missing units from the supplier with the best on-time record*, or *wait for the regular deliveries*. For the lots that can no longer ship: *pull the expired lots and sell the rest locally*, *pull only the expired lots*, or *leave them in the racks*. **Done today** lists what was decided, by whom and why. Under it, the store orders already past their ship date, with the store that has the most waiting.
+1. **One decision**, in large type: *23 store orders wait for 50 more Candy Canes (12 ct). Chase Cocoa Ridge Chocolatiers' truck that was due Tue, Dec 8: its 440 units cover them. 2 more problems below.* Under it, the totals: 304 store orders ($26,895) due in the next 14 days, 23 of them ($1,995) at risk.
+2. **Do this first: decide in SCO**, the largest block on the page. There is no summed "savings" figure: each option shows its cost or loss (money spent, plus stock or orders still lost after it), and the option for lots near expiry says it assumes a local sale brings back about 50% of cost. Then one card per open SCO issue, in the same order as the headline, each with its options and a button that carries the choice out and closes the issue. For the short part: *chase the supplier's truck that is already late* (it moves the expected date in SCO and buys nothing), or *buy the missing units from the supplier with the best on-time record*, or *wait for the regular deliveries*. For the damp spell (the units and dollars follow the live forecast): *move the stock above its limit to Mezzanine C*, *move only the worst items*, or *leave the stock where it is*. For the lots that can no longer ship: *pull the expired lots and sell the rest locally*, *pull only the expired lots*, or *leave them in the racks*. **Done today** lists what was decided, by whom and why. Under it, the store orders already past their ship date, with the store that has the most value waiting.
 3. **Five SCO Business KPIs** in one ruled row: supplier on-time %, % of stock that can no longer ship, late store orders, value of those orders, and peak humidity over the next 48 hours.
 4. **Baskets at risk.** Each short part, the orders and dollars it blocks, and the next delivery. Delivery dates are *likely* dates: the supplier's promise plus that supplier's average delay so far. Under it, **What if more arrive?**: pick the part, how many units and the day they land, and see which store orders can then ship and which still wait. With the 50 Candy Canes the plan says are short arriving today, all 23 waiting orders ($1,995) can ship; with 20, ten of them can.
 5. **Humidity** for the next 72 hours with the alert line. The SCO issue the feed opened is shown under the chart.
 6. **Supplier scorecard** with on-time bars and shipments in transit past their promised date.
 7. **Next lot to pick.** Choose an item and get the lot to pack first, plus the lots that were skipped and why.
-8. **Move before the damp spell.** Each storage zone's expected indoor peak for the coming forecast, and the stock that will sit above its humidity limit, with where to move it: *Caramel Popcorn Tin: 2,040 units from Dock A (81.5%) to Mezzanine C (48.5%), caramel turns sticky above 60%.* Only stock that can still ship is moved (the same 21-day rule as the lot API), and moves stay within each zone's free capacity.
+8. **Move before the damp spell.** Each storage zone's expected indoor peak for the coming forecast, and the stock that will sit above its humidity limit, with where to move it: *Caramel Popcorn Tin: 2,040 units from Dock A to Mezzanine C, caramel turns sticky above 60%* (the zone peaks follow the live forecast). Only stock that can still ship is moved (the same 21-day rule as the lot API), and moves stay within each zone's free capacity.
 9. The **lots that cannot ship** because they are expired or expire within 21 days.
 10. **Revenue by basket**, shipped and still open.
 
@@ -112,7 +112,7 @@ The page is laid out like a printed shipping sheet: paper, ink, one green for wh
 | Task | What BasketGuard adds | SCO / IRIS features used |
 |---|---|---|
 | 1. Supplier performance KPI | Cube `BGSupplierDelivery` over `SC_Data.SupplyShipment` (on time = arrived on or before the committed day). KPI **BG_SupplierOnTime** (percentage, breaks down by `supplier`). `GET /api/basketguard/suppliers/ontime` adds average days late, shipments in transit past their promise, and open POs per supplier. | Analytics cube, Business KPI (`/api/SC/scbi/v1/kpi`) |
-| 2. Next-expiring lot API | `GET /api/basketguard/lots/next/{item}?location=&asOf=&windowDays=21` returns the in-stock lot that expires next. It skips expired lots and lots expiring within the ship window, and lists each skipped lot with its reason. It returns 404 when there is no stock. Days are whole calendar days counted from the contest day, Friday December 11 (`asOf` changes it): a lot that expires that day or earlier is expired, and a lot with fewer than 21 days left cannot ship. | SCO inventory data (`SC_Data.ProductInventory`), IRIS REST (`%CSP.REST`) |
+| 2. Next-expiring lot API | `GET /api/basketguard/lots/next/{item}?location=&asOf=&windowDays=21` returns the in-stock lot that expires next. It skips expired lots and lots expiring within the ship window, and lists each skipped lot with its reason. It returns 404 when there is no stock. Days are whole calendar days counted from the app's as-of date, the same Monday, December 14 the dashboard uses (`asOf` changes it): a lot that expires that day or earlier is expired, and a lot with fewer than 21 days left cannot ship. | SCO inventory data (`SC_Data.ProductInventory`), IRIS REST (`%CSP.REST`) |
 | 3. Humidity alerts | Business service **BasketGuard.Weather** is added to SCO's production and runs every hour. It pulls the Open-Meteo hourly forecast for the warehouse's coordinates, stores readings in `BasketGuard_Data.HumidityReading` and feeds cube `BGHumidity`. When the 48-hour peak reaches the threshold (80%), it opens one SCO **Issue** (category *Humidity*, severity by peak level, urgency by hours to peak) with the soft-goods stock at risk. It never opens duplicates. KPI **BG_WarehouseHumidity** has watch and warning thresholds. | Data Integration (interoperability production), Business KPI, Issue Management (`SC_Data.Issue`, visible in `/api/SC/scdata/v1/issues`) |
 | Decisions and undo | The BPL saves priced scenarios, then sends a task to **BasketGuard Planner**. A dashboard answer uses `completeissueworkflow`; the native Inbox also feeds the same decision process. The card identifies the direct SCO fallback when workflow is unavailable. Undo restores the saved fields and reruns analysis on a replacement issue linked to the original. | Issue Management, Workflow Inbox, Interoperability BPL |
 | Planned store dispatch and drafts | When an earlier receipt makes a store order ready today, BasketGuard creates a `Planned` SCO sales shipment linked to the store order lines, with zero actual shipped units and no carrier notification. Buy saves an 850-style JSON purchase draft; a planned dispatch saves an 856-style JSON draft. Download them from the **Documents** line under **Done today**; **Changed fields** groups the records by type. Undo removes the planned records and cancels the downloads. | Native SalesShipment and SalesShipmentLine; IRIS decision journal |
@@ -245,11 +245,11 @@ To check that it worked:
 4. http://localhost:52773/api/basketguard/ opens the dashboard.
 5. `zpm "basketguard test -only"` runs the `%UnitTest` classes in `tests/unit` (the freshness window, lot choice, the zone plan and the priced decisions) and ends with `Methods: 19 total, 19 passed, 0 failed` and `Test SUCCESS`.
 
-We tested this on a fresh `supplychainorchestrator-community:2026.1-1.7.3` container with IPM 0.10.11: `zpm "install basketguard"` from the public registry, and `zpm "load"` of version 1.2.0 from this repository with no extra settings, then `zpm "basketguard test -only"` (14 of 14 passed). Then we ran the test scripts above against it (`BASKETGUARD_PORT=52773`).
+We tested this on a fresh `supplychainorchestrator-community:2026.1-1.7.3` container with IPM 0.10.11: `zpm "install basketguard"` from the public registry, and `zpm "load"` of version 1.2.0 from this repository with no extra settings, then `zpm "basketguard test -only"` (all passed). Then we ran the test scripts above against it (`BASKETGUARD_PORT=52773`).
 
 ## API
 
-All routes are under `/api/basketguard` and use IRIS password authentication. An invalid date or parameter is answered with 400 and an `error` message, and nothing is changed.
+All routes are under `/api/basketguard`. A local install uses IRIS password authentication; the public cloud demo needs no login. An invalid date or parameter is answered with 400 and an `error` message, and nothing is changed.
 
 | Route | Returns |
 |---|---|
@@ -279,7 +279,7 @@ The full, always-current list is at `/api/basketguard/docs`.
 ## Design notes
 
 - **Dates.** The contest data is a snapshot from Friday, December 11, 2026, so the default as-of date is the following Monday, December 14. "Late" compares whole days: an order due today is not late yet.
-- **Ship window.** A lot is shippable only if it expires more than 21 days after the as-of date. The same rule is used by the lot API, the unshippable-stock KPI, and the plan.
+- **Ship window.** Days are whole calendar days from the as-of date. A lot that expires on that day or earlier is expired; a lot with fewer than 21 days left cannot ship; 21 days or more ships. The same rule is used by the lot API, the unshippable-stock KPI, the zone plan and the Monday plan.
 - **Shortages.** Basket orders are exploded through the bill of materials. Shippable stock is then given to open store orders in ship-date order, and an order is at risk if any part is short. Inbound stock counts at its likely arrival date: the shipment's ETA, or for an open PO, the requested date plus that supplier's average delay. The what-if runs the same allocation day by day with the extra delivery added, so every order gets the day it can ship before and after.
 - **Dollars.** A unit's value is its average purchase cost (PO line value / quantity). Lots sent to local sales are assumed to recover half their value; the option text says so. "Cost of doing nothing" is the value left at risk if Sam picks the last option on every open issue.
 - **Decisions.** An option is refused if the data changed since SCO analysed the issue (the analysis is rerun), and an issue can be closed only once. Closed issues stay in SCO as the record.

@@ -83,8 +83,9 @@ check("scorecard has 6 suppliers, worst first", code == 200 and len(sc["supplier
 code, lot = call(A + "/lots/next/PART003")
 check("next lot found for PART003", code == 200 and lot["found"], lot)
 check("next lot is outside the 3-week window", lot["nextLot"]["daysToExpiry"] >= lot["shipWindowDays"], lot.get("nextLot"))
-check("next lot is counted from the contest day, Dec 11, in whole days",
-      lot["asOf"] == "2026-12-11" and all(isinstance(x["daysToExpiry"], int) for x in [lot["nextLot"]] + lot["skipped"] if x.get("expirationDate")), (lot["asOf"], lot.get("nextLot")))
+code, asof_now = call(A + "/asof")
+check("next lot is counted from the app's as-of date, in whole days",
+      lot["asOf"] == asof_now["asOf"][:10] and all(isinstance(x["daysToExpiry"], int) for x in [lot["nextLot"]] + lot["skipped"] if x.get("expirationDate")), (lot["asOf"], lot.get("nextLot")))
 code, lot14 = call(A + "/lots/next/PART003?asOf=2026-12-14")
 check("next lot follows the asOf the dashboard passes", code == 200 and lot14["asOf"] == "2026-12-14", lot14.get("asOf"))
 check("expired and too-soon lots are skipped with a reason",
@@ -232,10 +233,11 @@ code, d = call(A + "/decisions")
 check("decisions answer", code == 200 and "open" in d, (code, str(d)[:200]))
 kinds = {c["kind"] for c in d.get("open", [])}
 check("damp air, the short part and spoiling stock each have an open SCO issue", kinds == {"zone", "shortage", "expiry"}, kinds)
-check("headline is one decision: the short part, at no extra cost, and no summed savings figure",
-      "store orders wait for" in d["headline"] and "nothing extra" in d["headline"] and "save" not in d["headline"]
+check("headline is one decision: chase the receipt for the short part, no cost claim and no summed savings figure",
+      "store orders wait for" in d["headline"] and ("Chase" in d["headline"] or "Ask" in d["headline"]) and "nothing extra" not in d["headline"] and "save" not in d["headline"]
       and "more problems below" in d["headline"] and d["costOfDoingNothing"] > d["recommendedSaves"] > 0
       and "50%" in d.get("estimateNote", "") and "synthetic" in d.get("estimateNote", ""), d.get("headline"))
+check("the first card is the decision the headline names", (d.get("open") or [{}])[0].get("kind") == "shortage", [c["kind"] for c in d.get("open", [])])
 for _ in range(40):
     if not d.get("pending"):
         break
@@ -367,7 +369,7 @@ if os.environ.get("CI") == "true" and r.get("reopenedIssue"):
             check("native Inbox records the planner and reason", receipt.get("path") == "workflow" and receipt.get("decidedBy", "").lower() == "_system" and
                   "Leave these lots" in receipt.get("why", ""), receipt)
 shortage = by["shortage"]
-expedite = next((o for o in shortage["analysis"]["options"] if o["name"].startswith("Plan a faster")), {})
+expedite = next((o for o in shortage["analysis"]["options"] if o["name"].startswith(("Plan a faster", "Chase"))), {})
 check("SCO offers to bring an existing receipt forward", bool(expedite), shortage["analysis"])
 query = A + f"/shortages/whatif?part={short['part']}&units=20"
 if expedite:

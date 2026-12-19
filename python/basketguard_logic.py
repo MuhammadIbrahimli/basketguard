@@ -43,6 +43,21 @@ def spoken(d, now):
     return text if d.year == now.year else "%s, %d" % (text, d.year)
 
 
+def owner(name):
+    """ "Cocoa Ridge Chocolatiers'" and "Golden Oven Bakery's"."""
+    return name + ("'" if name.endswith("s") else "'s")
+
+
+def receipt_to_chase(inbound, short, now):
+    """The receipt Sam should push first: a truck already on the road and past its promised
+    day that covers the shortage (most overdue first), else the first receipt still to come."""
+    later = [r for r in inbound if dt(r["likely"]).date() > now.date()]
+    late_trucks = [r for r in later if r["type"] == "in transit" and r.get("eta") and dt(r["eta"]).date() < now.date() and r["qty"] >= short]
+    if late_trucks:
+        return min(late_trucks, key=lambda r: dt(r["eta"]))
+    return later[0] if later else None
+
+
 PULLED, LOCAL = "BG-Pulled", "BG-LocalSale"   # ProductInventory.status after a decision on expiring stock
 
 
@@ -129,14 +144,15 @@ def _ledger(q, now, horizon, window_days, as_of, project_receipts=None):
     cost = unit_costs(q)
     for uid, lot, item, qty, exp, status in q("SELECT uid, lotNumber, productId, quantity, expirationDate, status FROM SC_Data.ProductInventory WHERE quantity > 0"):
         e = dt(exp)
-        days = (e - now).total_seconds() / 86400 if e else None
+        # Whole calendar days, the same rule as the lot API and the KPI.
+        days = (e.date() - now.date()).days if e else None
         if days is None or days >= window_days:
             stock[item] += float(qty)
         else:
             state = ("pulled" if status == PULLED else "sent to local sales" if status == LOCAL and days > 0
                      else "expired" if days <= 0 else "expires within %d days" % window_days)
             expiring.append({"lot": lot or uid, "item": item, "itemName": products.get(item, item), "quantity": float(qty),
-                             "expirationDate": day(e), "daysToExpiry": round(days, 1), "state": state,
+                             "expirationDate": day(e), "daysToExpiry": days, "state": state,
                              "value": money(float(qty) * cost.get(item, 0))})
     expiring.sort(key=lambda x: x["daysToExpiry"])
 
@@ -279,8 +295,11 @@ def brief(q, as_of, horizon_days=14, window_days=21):
         text = "%s: %s short for %s worth $%s (%s); %s %s." % (
             s["name"], count(s["unitsShort"], "unit"), count(s["ordersAtRisk"], "store order"), format(s["valueAtRisk"], ",.2f"),
             ", ".join(s["baskets"]), when, spoken(first, now))
-        if s["inboundSoon"]:
-            n = s["inboundSoon"][0]
+        n = receipt_to_chase(s["inboundSoon"], s["unitsShort"], now) if s["inboundSoon"] else None
+        if n and n["type"] == "in transit" and n.get("eta") and dt(n["eta"]).date() < now.date():
+            text += " Chase %s truck that was due %s (%s), now likely %s." % (owner(n["supplier"]), spoken(n["eta"], now), count(n["qty"], "unit"), spoken(n["likely"], now))
+        elif s["inboundSoon"]:
+            n = n or s["inboundSoon"][0]
             what = "shipment already on the way" if n["type"] == "in transit" else "open PO"
             text += " Ask %s to speed up the %s, likely %s (%s)." % (n["supplier"], what, spoken(n["likely"], now), count(n["qty"], "unit"))
         else:
@@ -291,9 +310,9 @@ def brief(q, as_of, horizon_days=14, window_days=21):
     if late_orders:
         top = late_by_store[0]
         actions.append({"priority": len(actions) + 1, "kind": "orders",
-                        "text": "%s already past the ship date ($%s). %s has the most waiting (%s)."
+                        "text": "%s already past the ship date ($%s). %s has the most value waiting (%s, $%s)."
                                 % (count(len(late_orders), "store order"), format(money(sum(o["value"] for o in late_orders)), ",.2f"),
-                                   top["store"], count(top["orders"], "order"))})
+                                   top["store"], count(top["orders"], "order"), format(top["value"], ",.2f"))})
     soon = [e for e in expiring if e["state"].startswith("expires")]
     if soon:
         actions.append({"priority": len(actions) + 1, "kind": "stock",

@@ -4,17 +4,17 @@
 Class BasketGuard.Lots
 {
 
-/// Task 2 is set on the day of the contest snapshot, Friday 2026-12-11, so that is the API's
-/// default "today". The dashboard passes its own as-of date.
+/// The contest snapshot day, Friday 2026-12-11. Kept for reference: the API's default "today"
+/// is the app's own as-of date (the same Monday the dashboard and the plan use).
 Parameter TASKDATE = "2026-12-11";
 
 /// Returns the in-stock lot of <var>item</var> that expires next and can still ship.
-/// <var>asOf</var> defaults to TASKDATE; <var>windowDays</var> to 21. Days count whole calendar
+/// <var>asOf</var> defaults to the app's as-of date (GET /asof); <var>windowDays</var> to 21. Days count whole calendar
 /// days: a lot that expires on the as-of day or earlier is expired, and a lot with fewer than
 /// <var>windowDays</var> days left expires inside the ship window and cannot go to stores.
 ClassMethod NextLot(item As %String, location As %String = "", asOf As %String = "", windowDays As %Integer = "") As %DynamicObject
 {
-    if asOf = "" set asOf = ..#TASKDATE
+    if asOf = "" set asOf = ##class(BasketGuard.Util).AsOf()
     set asOf = $extract(asOf, 1, 10), today = $zdateh(asOf, 3)
     if windowDays = "" set windowDays = ##class(BasketGuard.Util).#SHIPWINDOWDAYS
     set result = {"item": (item), "itemName": (##class(BasketGuard.Util).ProductName(item)), "asOf": (asOf), "shipWindowDays": (windowDays)}

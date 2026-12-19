@@ -12,7 +12,7 @@ Pure Python over SQL rows and the two plans, like basketguard_logic.
 import hashlib, json
 from datetime import timedelta
 
-from basketguard_logic import LOCAL, PULLED, count, day, dt, money, spoken, unit_costs, usd
+from basketguard_logic import LOCAL, PULLED, count, day, dt, money, owner, receipt_to_chase, spoken, unit_costs, usd
 
 # Stated assumptions, shown with the options.
 MOVE_UNITS_PER_HOUR = 600      # two people with a pallet jack, cartons of 10-24
@@ -59,7 +59,7 @@ def zone_case(plan):
                       "; %s stays at risk because the dry zones are full" % usd(left(moves)) if left(moves) > 0.5 else ""),
                    left(moves), units(moves) / MOVE_UNITS_PER_HOUR, {"moves": "all"}, recommended=True)]
     if worst and len(worst) < len(moves):
-        opts.append(option(2, "Move only the %d worst items" % len(worst),
+        opts.append(option(2, ("Move only the worst item" if len(worst) == 1 else "Move only the %d worst items" % len(worst)),
                            "Move the items that will be 15 points or more above their limit (%s); leave the rest. Quicker, but %s of stock stays at risk."
                            % (", ".join(m["name"] for m in worst), usd(left(worst))),
                            left(worst), units(worst) / MOVE_UNITS_PER_HOUR, {"moves": "worst"}))
@@ -95,18 +95,25 @@ def shortage_case(brief, costs, lead_days):
     best = s.get("bestSupplier")
     cost_extra = short * costs.get(s["part"], 0)
     opts = []
-    expedited = next((r for r in s["inboundSoon"] if dt(r["likely"]).date() > now.date()), None)
+    expedited = receipt_to_chase(s["inboundSoon"], short, now)
+    late_truck = bool(expedited and expedited["type"] == "in transit" and expedited.get("eta") and dt(expedited["eta"]).date() < now.date())
     if expedited:
         e = expedited
         covers = e["qty"] >= short
         hours = max(0, (dt(e["likely"]) - now).total_seconds() / 3600)
         what = "shipment already on the way" if e["type"] == "in transit" else "open purchase order"
         arrives = day(now)
-        opts.append(option(1, "Plan a faster arrival from %s" % e["supplier"],
-                           "%s's %s units are expected %s. Move the planning date to %s on the %s. "
-                           "Models $0 extra cost. This updates SCO only; ask the supplier to confirm separately."
-                           % (e["supplier"], format(int(e["qty"]), ","), spoken(e["likely"], now),
-                              spoken(arrives, now), what),
+        if late_truck:
+            name = "Chase %s late truck" % owner(e["supplier"])
+            text = ("A truck with %s units left %s and was due %s; it is now expected %s. Ask them to get it in on %s. "
+                    "No purchase ($0): this moves the expected date in SCO only, and the supplier has to confirm."
+                    % (format(int(e["qty"]), ","), e["supplier"], spoken(e["eta"], now), spoken(e["likely"], now), spoken(arrives, now)))
+        else:
+            name = "Plan a faster arrival from %s" % e["supplier"]
+            text = ("%s %s units are expected %s. Move the planning date to %s on the %s. "
+                    "No purchase ($0): this updates SCO only; ask the supplier to confirm."
+                    % (owner(e["supplier"]), format(int(e["qty"]), ","), spoken(e["likely"], now), spoken(arrives, now), what))
+        opts.append(option(1, name, text,
                            0 if covers else value, hours, {"type": "expedite", "supplier": e["supplier"],
                            "supplierId": e["supplierId"], "shipment": e.get("shipment"),
                            "purchaseOrder": e.get("purchaseOrder"), "line": e.get("purchaseOrderLine"),
@@ -125,8 +132,10 @@ def shortage_case(brief, costs, lead_days):
                        value, None if not inbound else max(0, (dt(inbound["likely"]) - now).days) * 24, {"type": "wait"}))
     rec = next((o for o in opts if o["recommended"]), opts[0])
     wait = "%s wait for %s more %s." % (count(s["ordersAtRisk"], "store order"), format(int(short), ","), s["name"])
-    if rec["action"].get("type") == "expedite":
-        do = "Move %s's delivery to %s: it costs nothing extra." % (rec["action"]["supplier"], spoken(rec["action"]["arrives"], now))
+    if rec["action"].get("type") == "expedite" and late_truck:
+        do = "Chase %s truck that was due %s: its %s cover them." % (owner(rec["action"]["supplier"]), spoken(expedited["eta"], now), count(expedited["qty"], "unit"))
+    elif rec["action"].get("type") == "expedite":
+        do = "Ask %s to deliver on %s instead of %s." % (rec["action"]["supplier"], spoken(rec["action"]["arrives"], now), spoken(expedited["likely"], now))
     elif rec["action"].get("type") == "buy":
         do = "Buy them from %s for %s." % (rec["action"]["supplier"], usd(rec["costImpact"]))
     else:
@@ -150,7 +159,7 @@ def expiry_lots(q, as_of, window_days):
         e = dt(exp)
         if e is None:
             continue
-        days = (e - now).total_seconds() / 86400
+        days = (e.date() - now.date()).days   # whole calendar days, as the lot API
         if days < window_days:
             out.append({"uid": uid, "lot": lot or uid, "item": item, "quantity": float(qty), "days": days, "status": status or ""})
     return out
