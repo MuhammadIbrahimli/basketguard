@@ -107,7 +107,7 @@
   .key { display:inline-block; width:14px; height:4px; margin:0 5px 2px 0; }
   .lotpick { font:400 20px/1.4 var(--serif); margin:16px 0 4px; } .lotpick b { font-family:var(--mono); font-size:17px; font-weight:500; }
   .muted { color:var(--muted); } .err { color:var(--brick); }
-  .judgepath { border:1px solid var(--ink); padding:12px 20px; margin:0 0 18px; }
+  .judgepath { border:1px solid var(--rule, #ccc); padding:6px 16px; margin:0 0 14px; font-size:14px; } .judgepath summary { cursor:pointer; } .judgepath ol { margin-top:6px !important; }
   .own { margin:12px 0; } .own summary { cursor:pointer; font-weight:600; }
   .own textarea { width:100%; box-sizing:border-box; font:12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
   .judgepath h2 { font-size:15px; margin:0 0 6px; }
@@ -194,12 +194,13 @@
     </div>
   </section>
   <section class="judgepath" id="judgePath" hidden>
-    <h2>Judge path, about 3 minutes</h2>
+    <details><summary><b>Trying the demo?</b> A 3-minute path</summary>
     <ol>
       <li>Under <b>Do this first</b>, pick an option on the first SCO issue and press <b>Decide and close the issue</b>. Then <b>Undo</b> it.</li>
       <li>In <a href="#inboundDemo">Preview a new supplier despatch</a>, preview the UBL 2.1 sample, record it in SCO, then <b>Undo despatch</b>.</li>
       <li>Press <b>Check everything</b> to see every check pass, then <b>Reset demo</b>.</li>
     </ol>
+    </details>
   </section>
   <section class="checks" id="checks" hidden></section>
   <main id="warehouse">
@@ -273,7 +274,7 @@
     </div>
   </main>
 </div>
-<script>window.BG_STATIC = {"savedAt": "2026-12-19 08:33 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-19 08:38 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -483,7 +484,7 @@ async function loadRevenue() {
     const d = await get("/revenue");
     if (!isLatest()) return;
     const max = Math.max(...d.products.map(p => p.shippedRevenue + p.openRevenue));
-    $("revenue").innerHTML = `<table><tr><th>Basket</th><th style="width:30%"><span class="key" style="background:var(--pine)"></span>shipped <span class="key" style="background:var(--pine-soft);margin-left:6px"></span>open</th><th class="n">Shipped</th><th class="n">Open</th></tr>` +
+    $("revenue").innerHTML = `<p class="muted"><span class="key" style="background:var(--pine)"></span>shipped <span class="key" style="background:var(--pine-soft);margin-left:6px"></span>still open</p><table><tr><th>Basket</th><th style="width:30%" aria-label="Shipped and open revenue"></th><th class="n">Shipped</th><th class="n">Open</th></tr>` +
       d.products.map(p => `<tr><td>${esc(p.name)}</td><td><div class="bar" style="display:flex"><span style="width:${p.shippedRevenue / max * 100}%;background:var(--pine)"></span><span style="width:${p.openRevenue / max * 100}%;background:var(--pine-soft)"></span></div></td><td class="n">${usd(p.shippedRevenue)}</td><td class="n">${usd(p.openRevenue)}</td></tr>`).join("") + "</table>";
   } catch (e) { $("revenue").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
@@ -622,13 +623,16 @@ function decisionRecord(x) {
     [...groups].map(([name, g]) => `<p><b>${esc(name)} (${g.records.size})</b></p><ul>` +
       g.fields.map(v => `<li>${esc(v.table)} · ${esc(v.id)} · ${esc(v.field)}: ${esc(v.old ?? "empty")} → ${esc(v.new ?? "empty")}</li>`).join("") + "</ul>").join("") + "</details>" : "";
   const docs = Array.isArray(x.documents) ? x.documents : [];
-  const docLinks = docs.length ? `<p>Documents: ${docs.map(d => {
+  const docList = docs.length ? docs.map(d => {
     const label = esc(d.id) + " (" + esc(d.status) + ")";
     const path = API + "/decisions/" + encodeURIComponent(x.issue) + "/documents/" + encodeURIComponent(d.id);
     if (STATIC || x.undoneAt) return label;
     const xml = d.hasUBL ? ` · <a href="${esc(path)}?format=ubl" aria-label="Download UBL XML draft for ${esc(d.id)}" download>UBL XML draft</a>` : "";
     return `<a href="${esc(path)}" download>${label}</a>${xml}`;
-  }).join(", ")}</p>` : "";
+  }).join(", ") : "";
+  // Many unsent drafts (one per planned dispatch) read as a wall of ids: fold them.
+  const docLinks = !docs.length ? "" : docs.length <= 3 ? `<p>Documents: ${docList}</p>`
+    : `<details><summary>Documents (${docs.length} unsent drafts${x.undoneAt ? ", cancelled by Undo" : ""})</summary><p>${docList}</p></details>`;
   const undo = x.undoneAt ? `<p class="muted">Undone by ${esc(x.undoneBy ?? "")} at ${esc(x.undoneAt)} UTC. New SCO issue: ${esc(x.reopenedIssue ?? "")}.</p>` :
     (!STATIC && x.canUndo ? `<button type="button" class="undoBtn" data-uid="${esc(x.issue)}">Undo</button>` : "");
   return `<li>${tag("good", (KINDS[x.kind] || ["", x.kind])[1])} <b>${esc(x.optionName)}</b>: ${esc(x.summary || "")}

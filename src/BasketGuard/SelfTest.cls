@@ -223,7 +223,7 @@ ClassMethod Closed(Output detail As %String, arg = "") As %Boolean
         if (rs.why '= "") && (rs.resolutionNote '[ rs.why) set audit = audit_" reason missing from SCO"
         if audit '= "" set bad = bad_$listbuild(rs.issueUid_" ("_$zstrip(audit, "<W")_")")
     }
-    set detail = $select(bad '= "": "Not closed properly: "_$listtostring(bad, ", "), n = 0: "No decisions yet", 1: n_" decisions, all closed in SCO with who and why")
+    set detail = $select(bad '= "": "Not closed properly: "_$listtostring(bad, ", "), n = 0: "Nothing to check yet: no decision made so far (decide one, then run the checks again)", 1: n_" decisions, all closed in SCO with who and why")
     quit bad = ""
 }
 
