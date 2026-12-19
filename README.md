@@ -18,31 +18,26 @@ Dollar figures are estimates from the contest data, not measured savings; each o
 
 ## Run it locally
 
-**Needs Supply Chain Orchestrator, not plain IRIS.** BasketGuard reads SCO's own tables (`SC_Data`), adds SCO Business KPIs and opens SCO issues, so it does not run on a plain InterSystems IRIS instance. The supported way to try it is the one-command Docker install below: `scripts/install.sh` pulls the free SCO Community image (`supplychainorchestrator-community:2026.1-1.7.3`) and sets everything up. To see it working, open the dashboard at http://localhost:42773/api/basketguard/ and run `tests/test_api.py`. IPM install also needs an SCO instance, see [Install with IPM](#install-with-ipm).
+Three commands, the same on Windows, macOS and Linux. You need Docker Desktop (or Docker with Compose) and Git; nothing else on your computer.
 
-**Quickest look, Docker only** (no Git, no Python; about 10 minutes to build): `docker build -t basketguard https://github.com/MuhammadIbrahimli/basketguard.git && docker run -p 42773:52773 basketguard`, then open http://localhost:42773/ (no login, the same image as the live demo; the same port as the full install below).
-
-**Full install with tests** (about 3 minutes on the first run, plus the image download). You need Docker Desktop or Docker with Compose, Git, and Python 3; Node.js only for the two optional browser-free UI tests.
-
-macOS / Linux:
-
-```bash
-git clone https://github.com/MuhammadIbrahimli/basketguard && cd basketguard
-./scripts/install.sh
-python3 tests/test_api.py
+```
+git clone https://github.com/MuhammadIbrahimli/basketguard
+cd basketguard
+docker compose up -d --wait
 ```
 
-Windows (PowerShell, with [Git for Windows](https://git-scm.com/download/win), which brings Git Bash):
+The last command pulls the free SCO Community image (`supplychainorchestrator-community:2026.1-1.7.3`), and on the first start the container compiles BasketGuard, loads the contest data and sets everything up ([`scripts/container-install.sh`](scripts/container-install.sh)); it returns when BasketGuard is ready, after the image download plus about a minute. Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` / `SYS`) and http://localhost:42773/api/basketguard/docs (interactive API docs). The web port is 42773, below the port range that Windows reserves for Hyper-V and WSL; if it is taken, set `BASKETGUARD_PORT` before the command.
 
-```powershell
-git clone https://github.com/MuhammadIbrahimli/basketguard; cd basketguard
-& "$env:ProgramFiles\Git\bin\bash.exe" scripts/install.sh
-python tests\test_api.py
+Run the tests inside the container, with IRIS's own Python, so you need no Python on your computer:
+
+```
+docker compose exec sco /usr/irissys/bin/irispython /opt/basketguard/tests/test_api.py http://localhost:52773
+docker compose exec sco bash /opt/basketguard/scripts/unit_tests.sh
 ```
 
-On Windows use `python`, not `python3`: there `python3` is usually a Microsoft Store shortcut that only prints "Python". Plain `bash` in PowerShell starts WSL, not Git Bash, so call Git Bash by its path as above.
+**Needs Supply Chain Orchestrator, not plain IRIS.** BasketGuard reads SCO's own tables (`SC_Data`), adds SCO custom objects and KPIs, and SCO raises its issues, so it does not run on a plain InterSystems IRIS instance. IPM install also needs an SCO instance, see [Install with IPM](#install-with-ipm). `./scripts/install.sh` does the same as the compose command with friendlier messages, and `BASKETGUARD_REINSTALL=1 ./scripts/install.sh` runs the setup again after a `git pull`.
 
-Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` / `SYS`) and http://localhost:42773/api/basketguard/docs (interactive API docs). The web port is 42773, below the port range that Windows reserves for Hyper-V and WSL.
+**Quickest look without Git** (about 10 minutes to build): `docker build -t basketguard https://github.com/MuhammadIbrahimli/basketguard.git && docker run -p 42773:52773 basketguard`, then open http://localhost:42773/ (no login, the same image as the live demo).
 
 **Planning boundary.** The contest SCO image has requested and committed store ship dates, not a separate planned ship date. BasketGuard does not overwrite a customer's request or promise. The contest dataset has no local-sales customer/destination, so lots marked for local sales are not turned into a native shipment with invented data. Draft JSON is for review, not a standards-validated X12 envelope; nothing is sent.
 
@@ -164,25 +159,23 @@ Open [Who to call on Monday](https://github.com/MuhammadIbrahimli/basketguard/tr
 
 ## Tests
 
-After `./scripts/install.sh` (it starts the containers, loads the 17 contest CSVs and our zone dataset, builds the cubes, the web app, the weather service and the KPIs; safe to re-run):
+After `docker compose up -d --wait` (it starts the containers; on the first start it loads the 17 contest CSVs and our zone dataset and creates the SCO custom object, cubes, web app, weather service and KPIs). Inside the container, with no Python or Node on your computer:
+
+```
+docker compose exec sco bash /opt/basketguard/scripts/unit_tests.sh          # %UnitTest classes in tests/unit, run inside IRIS
+docker compose exec sco /usr/irissys/bin/irispython /opt/basketguard/tests/test_api.py http://localhost:52773   # end-to-end checks, standard library only
+```
+
+With Python 3 and Node.js on your computer you can also run, against http://localhost:42773:
 
 ```bash
-./scripts/unit_tests.sh        # %UnitTest classes in tests/unit, run inside IRIS
-python3 tests/test_api.py      # 288 end-to-end checks, standard library only (Windows: python)
+python3 tests/test_api.py      # the same end-to-end checks (Windows: python)
 python3 tests/test_oracle.py   # independent oracle: recomputes supplier on-time, next lots and unshippable lots from the CSVs and compares with the API
-node tests/dashboard_smoke.js  # optional: runs the dashboard script against the live API
-node tests/docs_smoke.js       # optional: the API explorer lists every route and "Try it" works
+node tests/dashboard_smoke.js  # runs the dashboard script against the live API
+node tests/docs_smoke.js       # the API explorer lists every route and "Try it" works
 ```
 
-The same steps run on every push in [CI](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml). Ports: 42773 (web) and 1972 (IRIS); data in `./.iris-data`. If those ports are taken: Another IRIS may hold 1972, or another app 42773. Both can be changed (in Git Bash on Windows):
-
-```bash
-export BASKETGUARD_PORT=43773 BASKETGUARD_IRIS_PORT=11972
-./scripts/install.sh
-python3 tests/test_api.py
-node tests/dashboard_smoke.js http://localhost:43773/api/basketguard
-node tests/docs_smoke.js http://localhost:43773/api/basketguard
-```
+The same steps run on every push in [CI](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml). Ports: 42773 (web) and 1972 (IRIS). If those ports are taken (another IRIS may hold 1972, or another app 42773), set others before the command, for example `BASKETGUARD_PORT=43773 BASKETGUARD_IRIS_PORT=11972 docker compose up -d --wait` (PowerShell: `$env:BASKETGUARD_PORT=43773` first).
 
 ### Install with IPM
 
@@ -225,7 +218,7 @@ module.xml         IPM package definition
 | Build Your Own Dataset | [`data/own/`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/data/own/README.md): warehouse zones, slotting, humidity limits and 1,344 logger readings, made by [`scripts/make_zone_dataset.py`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/scripts/make_zone_dataset.py); used by [`BasketGuard.Zones`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Zones.cls) and the "Move before the damp spell" panel | + |
 | Business Intelligence Visualization | [Power BI supplier report](https://github.com/MuhammadIbrahimli/basketguard/tree/main/bi) | + |
 | Embedded Python | [`BasketGuard.Zones`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Zones.cls) (zone fits and move plan), [`BasketGuard.OpenAPI`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/OpenAPI.cls) (spec generator), [`Installer.LoadData`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Installer.cls) with [`scripts/load_data.py`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/scripts/load_data.py), and [`python/basketguard_logic.py`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/python/basketguard_logic.py) for the plan, all run inside IRIS | + |
-| Docker Container Usage | [`docker-compose.yml`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/docker-compose.yml) and [`scripts/install.sh`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/scripts/install.sh): one command from an empty folder; see [Install in detail](#tests). The root [`Dockerfile`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/Dockerfile) builds the one-container image that runs the [live demo](https://basketguard.developer.iris-cloud.app/) | + |
+| Docker Container Usage | [`docker-compose.yml`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/docker-compose.yml) with a healthcheck: `docker compose up -d --wait` installs everything from an empty folder and returns when it is ready; tests run inside the container ([Tests](#tests)). The root [`Dockerfile`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/Dockerfile) builds the one-container image that runs the [live demo](https://basketguard.developer.iris-cloud.app/) | + |
 | IPM Package Deployment | [`basketguard` in the public IPM registry](https://pm.community.intersystems.com/packages/basketguard), from [`module.xml`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/module.xml): `zpm "install basketguard"` on an SCO instance, with checks in [Install with IPM](#install-with-ipm) | + |
 | Online Demo | Live on InterSystems Developer Cloud: https://basketguard.developer.iris-cloud.app/ (no login; see [Live demo](#live-demo-on-intersystems-developer-cloud)), plus a read-only snapshot at https://muhammadibrahimli.github.io/basketguard/ | + |
 | Implement an InterSystems Community Idea | [DPI-I-767](https://ideas.intersystems.com/ideas/DPI-I-767): `/api/basketguard/docs` and `/openapi.json`, see [Interactive API docs](#interactive-api-docs-community-idea-dpi-i-767) | + |

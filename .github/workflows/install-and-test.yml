@@ -1,5 +1,5 @@
 # Every push: install BasketGuard from scratch on a clean machine with the one-command
-# installer, then run the end-to-end API tests and both UI smoke tests.
+# installer (docker compose up -d --wait), then run the end-to-end API tests and both UI smoke tests.
 name: Clean install and tests
 
 on:
@@ -27,11 +27,11 @@ jobs:
           python3 tests/test_journal.py
           python3 tests/test_ubl_drafts.py
 
-      - name: Install from scratch (scripts/install.sh)
+      - name: Install from scratch with one command (docker compose up -d --wait)
         run: ./scripts/install.sh
 
-      - name: Unit tests inside IRIS (%UnitTest)
-        run: ./scripts/unit_tests.sh
+      - name: Unit tests inside the container (%UnitTest; no host tools)
+        run: docker compose exec -T sco bash /opt/basketguard/scripts/unit_tests.sh
 
       - name: Independent oracle (CSV recomputation vs the API)
         run: python3 tests/test_oracle.py
