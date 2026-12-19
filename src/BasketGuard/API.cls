@@ -105,7 +105,8 @@ ClassMethod LiveNextLot(item As %String) As %Status [ Private ]
     if r.%IsDefined("error") {
         set %response.Status = "400 Bad Request"
     } elseif ('r.summary.shippableLots) && ('r.skipped.%Size()) {
-        set %response.Status = "404 Not Found", r.message = "No stock of "_item_" in the warehouse."
+        set found = "" &sql(SELECT uid INTO :found FROM SC_Data.Product WHERE uid = :item)
+        set %response.Status = "404 Not Found", r.message = $select(found = "": "Unknown item "_item_": no SCO product has this id.", 1: "No stock of "_item_" in the warehouse.")
     }
     write r.%ToJSON()
     quit $$$OK

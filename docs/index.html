@@ -273,7 +273,7 @@
     </div>
   </main>
 </div>
-<script>window.BG_STATIC = {"savedAt": "2026-12-19 03:00 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-19 03:51 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -349,7 +349,7 @@ async function loadTiles() {
       tile("Share of stock units that can no longer ship", show(v(us), x => x + "%"), rate(v(us), v(us) <= 10 ? "good" : v(us) <= 25 ? "warn" : "bad"), "BG_UnshippableStock", null, "10% or less") +
       tile("Store orders past ship date", show(v(lo), num), rate(v(lo), v(lo) == 0 ? "good" : v(lo) < 20 ? "warn" : "bad"), "BG_LateStoreOrders", null, "0") +
       tile("Value of those late orders", show(v(lv), usd), rate(v(lv), v(lv) == 0 ? "good" : "bad"), "BG_LateOrderValue", null, "$0") +
-      tile("Peak humidity, next 48 h", show(h, x => x + "%"), rate(h, h >= 80 ? "bad" : h >= 70 ? "warn" : "good"), "BG_WarehouseHumidity", "Above alert", "under 80%");
+      tile("Peak outside humidity, next 48 h (live forecast)", show(h, x => x + "%"), rate(h, h >= 80 ? "bad" : h >= 70 ? "warn" : "good"), "BG_WarehouseHumidity", "Above alert", "under 80%");
   } catch (e) { $("tiles").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
@@ -556,7 +556,7 @@ async function loadZones() {
 }
 
 let LEDE = "", pollTimer = null;
-const KINDS = {zone: ["bad", "Damp air (sample sensor data)"], shortage: ["bad", "Short part"], expiry: ["warn", "Spoiling stock"]};
+const KINDS = {zone: ["bad", "Damp air (live forecast for the next 48 h; sample zone sensors)"], shortage: ["bad", "Short part"], expiry: ["warn", "Spoiling stock"]};
 const hours = h => h == null || h === "" ? "" : h < 1 ? "under 1 h" : Math.round(h) + " h";
 function workflowNote(w) {
   if (!w || !w.message) return "";
@@ -676,7 +676,7 @@ async function loadDecisions() {
     LEDE = d.headline;
     $("lede").textContent = d.headline;
     // No summed "savings" figure up here: each option shows its own dollars and the assumption behind them.
-    $("stake").innerHTML = d.open.length ? `<span style="text-transform:none;letter-spacing:0;font:13px var(--sans)">Dollar figures are estimates from the contest data, not measured savings. Each option says what it assumes.</span>` : "";
+    $("stake").innerHTML = d.open.length ? `<span style="text-transform:none;letter-spacing:0;font:13px var(--sans)">Dollar figures are estimates from the contest data, not measured savings. Each option says what it assumes. Order: short parts first, because those store orders are already past their due day and the fix is quick; then damp air, which peaks within 48 hours; then spoiling lots, which expire over days.</span>` : "";
     const cases = $("cases"), drafts = decisionDrafts(cases);
     cases.innerHTML = d.open.length ? d.open.map(c => {
       const k = KINDS[c.kind] || ["plain", c.kind], a = c.analysis;
@@ -771,8 +771,11 @@ async function loadDemoState() {
     if (box.hidden) return;
     const minutes = Math.max(1, Math.ceil(d.idleSeconds / 60));
     const copy = d.warehouse && d.warehouse.of > 1 ? " (copy " + d.warehouse.number + " of " + d.warehouse.of + ")" : "";
-    let msg = d.heldByYou
-      ? "This warehouse" + copy + " is yours for another " + Math.max(1, Math.ceil(d.secondsRemaining / 60)) + " min. It resets for the next visitor."
+    const left = Math.max(1, Math.ceil(d.secondsRemaining / 60));
+    let msg = d.heldByYou && !d.used
+      ? "This warehouse" + copy + " is fresh. This browser changed or reset it recently, so it stays with this browser for another " + left + " min; then it goes to the next visitor. Reading the page alone never reserves a copy."
+      : d.heldByYou
+      ? "This warehouse" + copy + " is yours for another " + left + " min. It resets for the next visitor."
       : d.warehouse && d.warehouse.of > 1
       ? "Live demo: " + d.warehouse.of + " separate SCO warehouses. Your first change makes this one" + copy + " yours for " + minutes + " minutes; other visitors get another copy."
       : "Shared demo: your first change reserves the warehouse for " + minutes + " minutes.";
