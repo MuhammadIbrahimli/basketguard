@@ -353,7 +353,7 @@ def brief(q, as_of, horizon_days=14, window_days=21):
                          "valueExpired": money(sum(e["value"] for e in expiring if e["daysToExpiry"] <= 0)),
                          "valueExpiring": money(sum(e["value"] for e in expiring if e["daysToExpiry"] > 0))},
             "actions": actions, "shortages": shortages, "ordersAtRisk": at_risk[:50],
-            "lateOrdersByStore": late_by_store, "expiringLots": expiring[:50], "suppliers": card["suppliers"]}
+            "lateOrdersByStore": late_by_store, "expiringLots": expiring[:50], "expiringLotsNote": ("The first 50 of %d lots, soonest first; the headline counts all of them." % len(expiring) if len(expiring) > 50 else "All lots."), "suppliers": card["suppliers"]}
 
 
 def ship_dates(L, now, extra=None):

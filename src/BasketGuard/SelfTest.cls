@@ -36,7 +36,7 @@ ClassMethod Add(out As %DynamicObject, task As %String, name As %String, method 
     } catch ex {
         set ok = 0, detail = "Error: "_$system.Status.GetErrorText(ex.AsStatus())
     }
-    do out.checks.%Push({"task": (task), "name": (name), "pass": (''ok), "detail": (detail)})
+    do out.checks.%Push({"task": (task), "name": (name), "pass": (''ok), "skipped": ($extract(detail, 1, 8) = "Skipped:"), "detail": (detail)})
     if ok { set out.passed = out.passed + 1 } else { set out.failed = out.failed + 1 }
 }
 
@@ -224,7 +224,7 @@ ClassMethod Closed(Output detail As %String, arg = "") As %Boolean
         if (rs.why '= "") && (rs.resolutionNote '[ rs.why) set audit = audit_" reason missing from SCO"
         if audit '= "" set bad = bad_$listbuild(rs.issueUid_" ("_$zstrip(audit, "<W")_")")
     }
-    set detail = $select(bad '= "": "Not closed properly: "_$listtostring(bad, ", "), n = 0: "Nothing to check yet: no decision made so far (decide one, then run the checks again)", 1: n_" decisions, all closed in SCO with who and why")
+    set detail = $select(bad '= "": "Not closed properly: "_$listtostring(bad, ", "), n = 0: "Skipped: no decision made so far (decide one, then run the checks again)", 1: n_" decisions, all closed in SCO with who and why")
     quit bad = ""
 }
 

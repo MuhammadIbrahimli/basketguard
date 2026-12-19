@@ -199,7 +199,8 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
                     f"move {moved_units:,} units to {', '.join(to) if to else 'no dry zone with room'}"
                     + (f" to protect ${int(value_moved + 0.5):,} of it." if to else "."))
     left_out = int(round(sum(unshippable.get(pid, 0.0) * float(share) for pid, zid, share in q("SELECT %EXACT(productId), %EXACT(zoneId), shareOfStockPpm / 1000000.0 FROM SC_Data.BGZoneSlot") if zid in zones)))
-    out = {"location": loc, "asOf": asof, "forecast": forecast, "headline": headline, "shipWindowDays": window,
+    out = {"location": loc, "asOf": asof, "timesAreUTC": True, "warehouseTimeZone": "America/New_York, UTC-5 in December (issue texts and the dashboard show warehouse time)",
+           "forecast": forecast, "headline": headline, "shipWindowDays": window,
            "unshippableUnitsLeftOut": left_out,
            "accuracy": {"summary": accuracy["summary"], "zones": [
                {"zoneId": z["zoneId"], "maeRH": z["maeRH"], "worstMissRH": z["worstMissRH"], "confidence": z["confidence"]} for z in accuracy["zones"]]},

@@ -167,11 +167,12 @@ def shortage_case(brief, costs, lead_days):
     return {"kind": "shortage", "category": "BG-Shortage", "objectType": "Product", "objectId": s["part"],
             "lead": wait + " " + do,
             "title": "%s short: %s of store orders waiting" % (s["name"], usd(value)), "atStake": money(value),
-            "root": "%s is %s short for %s (%s); the first was due %s."
-                    % (s["name"], count(short, "unit"), count(s["ordersAtRisk"], "store order"), ", ".join(s["baskets"]), spoken(s["firstShipBy"], now)),
+            "root": "%s is %s short for %s (%s): they need %s and %s on hand can still ship; the first was due %s."
+                    % (s["name"], count(short, "unit"), count(s["ordersAtRisk"], "store order"), ", ".join(s["baskets"]),
+                       format(int(short + s.get("shippableStock", 0)), ","), format(int(s.get("shippableStock", 0)), ","), spoken(s["firstShipBy"], now)),
             "impact": "%s of store orders cannot be packed." % usd(value),
             "recommendation": opts[[o["recommended"] for o in opts].index(1)]["name"] if any(o["recommended"] for o in opts) else opts[0]["name"],
-            "fingerprint": fingerprint(["shortage", s["part"], short, s["ordersAtRisk"], inbound and (inbound["qty"], inbound["likely"], inbound.get("shipment"), inbound.get("purchaseOrder"), inbound.get("purchaseOrderLine")), opts]),
+            "fingerprint": fingerprint(["shortage", 2, s["part"], short, s["ordersAtRisk"], inbound and (inbound["qty"], inbound["likely"], inbound.get("shipment"), inbound.get("purchaseOrder"), inbound.get("purchaseOrderLine")), opts]),
             "options": opts}
 
 

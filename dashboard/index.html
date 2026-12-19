@@ -742,7 +742,7 @@ async function selfTest() {
   const d = await get("/selftest");
   box.innerHTML = `<h2 class="sec" style="border:0;padding:0">Check everything: ${d.allPassed ? tag("good", `all ${d.passed} passed`) : tag("bad", `${d.failed} of ${d.passed + d.failed} failed`)}</h2>` +
     `<table><tr><th>Result</th><th>Task</th><th>What is checked</th><th>Found</th></tr>` +
-    d.checks.map(c => `<tr><td>${c.pass ? tag("good", "pass") : tag("bad", "fail")}</td><td>${esc(c.task)}</td><td>${esc(c.name)}</td><td class="muted">${esc(c.detail)}</td></tr>`).join("") +
+    d.checks.map(c => `<tr><td>${c.skipped ? tag("plain", "skipped") : c.pass ? tag("good", "pass") : tag("bad", "fail")}</td><td>${esc(c.task)}</td><td>${esc(c.name)}</td><td class="muted">${esc(c.detail)}</td></tr>`).join("") +
     `</table><p class="muted">Ran on the server at ${esc(d.ranAt)} in ${esc(d.seconds)} s. API: GET ${esc(API)}/selftest</p>`;
 }
 function ageLabel(seconds) {
