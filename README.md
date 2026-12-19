@@ -31,6 +31,12 @@ SCO shows the options and records the chosen action. **Undo** puts the changed f
 
 Dollar figures are estimates from the contest data, and each option says what it assumes. The damp-air figures also rest on a **synthetic** zone logger dataset made for this demo ([`data/own`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/data/own/README.md)); the outside weather is real Open-Meteo data for the replayed days.
 
+## What runs in SCO
+
+- **KPIs and issues.** [GetKpiValue](src/BasketGuard/Util.cls) reads SCO Business KPIs. [UpdateKpiIssues](src/BasketGuard/Problems.cls) raises native `SC_Data.Issue` records from custom `BGProblem` objects.
+- **Analysis and approval.** [RunIssueAnalysis](src/BasketGuard/Decisions.cls) starts SCO Production’s [DecisionAnalysis BPL](src/BasketGuard/BP/DecisionAnalysis.cls) to save `ActionScenarios` and open a task in the Workflow Inbox for BasketGuard Planner. [completeissueworkflow](src/BasketGuard/Workflow.cls) submits the choice; [CloseIssue](src/BasketGuard/Decisions.cls) is the fallback when SCO Workflow is not configured.
+- **Operational records.** The [SCO Data Model API](src/BasketGuard/DataApi.cls) writes `ProductInventory`, `PurchaseOrder`, `SupplyShipment` and `SalesShipment` records as applicable. The [change log and Undo](src/BasketGuard/Decisions.cls) show and reverse recorded changes.
+
 ## Run it locally
 
 Three commands, the same on Windows, macOS and Linux. You need Docker (with Compose) and Git.
