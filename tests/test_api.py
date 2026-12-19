@@ -738,6 +738,8 @@ check("own despatch: Reset also removes it",
 # Leave the live forecast behind: the humidity checks above used the bundled sample feed,
 # and the dashboard should show today's weather after the tests, not made-up data.
 code, p = call(A + "/humidity/poll", "POST", {})
+if not isinstance(p, dict):
+    p = {"httpStatus": code, "body": str(p)[:200] or "(empty)"}
 check("live weather poll after the tests", code == 200 and p.get("source") in ("open-meteo", "sample-file"), p)
 code, h = call(A + "/humidity")
 if p.get("source") == "open-meteo":
