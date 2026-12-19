@@ -364,7 +364,7 @@ ClassMethod LatestAnalysis(issue As SC.Data.Issue) As %Persistent
 ClassMethod AnalysisJSON(a, c As %DynamicObject) As %DynamicObject
 {
     if '$isobject(a) quit ..Pending({"status": "requested", "message": "Asking SCO to analyse this issue."}, c)
-    if (a.status '= "completed") && (a.status '= "workflow") && (a.status '= "failed") quit ..Pending({"status": "analysing", "run": (a.runSequence), "message": "SCO is analysing this issue; its queue picks up new work every 30 seconds."}, c)
+    if (a.status '= "completed") && (a.status '= "workflow") && (a.status '= "failed") quit ..Pending({"status": "analysing", "run": (a.runSequence), "message": "SCO is analysing this issue; its queue picks up new work every 5 seconds, and one analysis takes about a minute."}, c)
     if (a.status = "failed") && (a.runSequence < 3) quit ..Pending({"status": "analysing", "run": (a.runSequence), "message": "SCO's analysis run failed; BasketGuard asked SCO to run it again."}, c)
     if a.status = "failed" quit {"status": "failed", "run": (a.runSequence), "message": ("SCO's analysis failed three times: "_a.statusMessage)}
     if a.supportingData '= c.fingerprint quit ..Pending({"status": "analysing", "run": (a.runSequence), "message": "The numbers changed; SCO is analysing the issue again."}, c)

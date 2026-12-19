@@ -4,6 +4,12 @@ What changed in BasketGuard, newest first. The README describes the current `mai
 
 ## Since 1.5.0 (on `main` and the live demo)
 
+- `GET /christmas` adds `wantedBefore`: the orders whose asked date had already passed on the as-of date, so they plus the per-day counts add up to the total; the dashboard shows them as an "Earlier" column.
+- A late truck's likely date says why (the supplier's usual slip, counted from the as-of day), and the Monday sheet no longer suggests buying extra from the supplier whose truck is late; it names the best other supplier, as the decision card does.
+- `GET /humidity` gives each hour in warehouse time too (`warehouseTime`, with its offset); `GET /zones` adds `peakAtWarehouse` and `forecast.atWarehouse`.
+- The damp-air root cause is shorter, so SCO stores it whole (it was cut at 512 characters).
+- `GET /openapi.json` reports the installed IPM version; the dashboard and the API docs page say where the plain JSON is when JavaScript is off.
+- The read-only snapshot is saved only after SCO has analysed every card, and includes `/suppliers/ontime`.
 - SCO's "Queue Issue Analysis" item checks for new analysis requests every 5 seconds instead of 30 (a production setting set by the installer), so after a reset or a new as-of date the cards get their options about twice as fast.
 - One humidity story: the chart, the damp-air issue and the zone table all name the highest outside humidity with its hour, and say that each zone peaks at its own hour (the zone that goes highest is named on the issue).
 - `GET /lots/next/{item}` states its day rule (`shipRule`: a lot with exactly 21 days left ships) and gives `lastShipDate` only for lots that can still ship.
@@ -12,7 +18,6 @@ What changed in BasketGuard, newest first. The README describes the current `mai
 - The crew plan counts a supplier call as 1 hour, the same as the decision card.
 - While SCO's issue analysis runs (about a minute after a reset), each card already shows the options BasketGuard handed to SCO, greyed out until SCO has stored them.
 - `GET /lots/next/{item}` gives each lot's last ship day (`lastShipDate`), says "expires today" for a lot that expires on the as-of day, and lists the zones the item is stored in (`pickZones`, from the SCO custom objects `BGZoneSlot` and `BGZone`).
-- The humidity chart and the damp-air issue name both hours: the highest percentage and the wettest air, which is what drives the zones.
 - The spoiling-stock card says its share is by value (the KPI tile counts units); a skipped self-check reports `pass: null`; the headline is a short heading plus the next step.
 
 ## 1.5.0 (Dec 19)

@@ -192,7 +192,7 @@ def _ledger(q, now, horizon, window_days, as_of, project_receipts=None):
         e = dt(eta) or dt(committed) or now
         likely = max(e, now + timedelta(days=slip if e < now else 0))
         inbound[item].append((likely, float(qty), {"type": "in transit", "supplierId": sup, "shipment": sid, "purchaseOrderLine": poline,
-                                                   "eta": day(e), "likely": day(likely), **seen.get(sid, {})}))
+                                                   "eta": day(e), "likely": day(likely), "slipDays": slip, **seen.get(sid, {})}))
     for po, sup, req, line, item, qty, line_req in q(
             "SELECT p.uid, p.supplierId, p.requestedDeliveryDate, l.uid, l.productId, l.quantity, l.requestedDeliveryDate "
             "FROM SC_Data.PurchaseOrderLine l JOIN SC_Data.PurchaseOrder p ON p.uid = l.purchaseOrderId "
@@ -318,7 +318,7 @@ def brief(q, as_of, horizon_days=14, window_days=21):
             ", ".join(s["baskets"]), when, spoken(first, now))
         n = receipt_to_chase(s["inboundSoon"], s["unitsShort"], now) if s["inboundSoon"] else None
         if n and n["type"] == "in transit" and n.get("eta") and dt(n["eta"]).date() < now.date():
-            text += " Chase %s truck that was due %s (%s), now likely %s." % (owner(n["supplier"]), spoken(n["eta"], now), count(n["qty"], "unit"), spoken(n["likely"], now))
+            text += " Chase %s truck that was due %s (%s), now likely %s%s." % (owner(n["supplier"]), spoken(n["eta"], now), count(n["qty"], "unit"), spoken(n["likely"], now), late_why(n))
         elif s["inboundSoon"]:
             n = n or s["inboundSoon"][0]
             what = "shipment already on the way" if n["type"] == "in transit" else "open PO"
@@ -326,7 +326,14 @@ def brief(q, as_of, horizon_days=14, window_days=21):
         else:
             text += " Nothing is on the way."
         if s["bestSupplier"]:
-            text += " For extra units, %s has the best on-time record (%s%%)." % (s["bestSupplier"]["supplier"], s["bestSupplier"]["onTimePct"])
+            b = s["bestSupplier"]
+            chased = n["supplierId"] if n and n.get("type") == "in transit" and n.get("eta") and dt(n["eta"]).date() < now.date() else None
+            if chased and chased == b["supplierId"]:
+                other = next((x for x in s.get("partSuppliers", []) if x["supplierId"] != chased), None)
+                if other:
+                    text += " For extra units, %s is on time %s%% of the time, the best of this part's other suppliers." % (other["supplier"], other["onTimePct"])
+            else:
+                text += " For extra units, %s has the best on-time record (%s%%)." % (b["supplier"], b["onTimePct"])
         actions.append({"priority": len(actions) + 1, "kind": "shortage", "part": s["part"], "text": text})
     if late_orders:
         top = late_by_store[0]
@@ -474,6 +481,17 @@ def transit_days(q, share=0.8):
     return {c: sorted(v)[int(share * (len(v) - 1))] for c, v in seen.items() if v}
 
 
+def late_why(n):
+    """Why a late truck's likely date is what it is, in a clause that follows the date."""
+    slip = n.get("slipDays")
+    if slip is None:
+        return ""
+    if not slip:
+        return " (its date has passed, so the earliest day it can still come)"
+    return (" (its date has passed, so BasketGuard counts %s usual slip of %s %s from today)"
+            % (owner(n["supplier"]), ("%.1f" % slip).rstrip("0").rstrip("."), "day" if abs(slip - 1) < 0.05 else "days"))
+
+
 def christmas(q, as_of, window_days=21, eve="2026-12-24"):
     """Christmas Eve countdown: every open store order whose store asked for delivery by
     Christmas Eve, when it can ship (same first-come, first-served plan as the Monday sheet),
@@ -532,6 +550,11 @@ def christmas(q, as_of, window_days=21, eve="2026-12-24"):
         d = (now.date() + timedelta(days=i)).isoformat()
         days.append({"date": d, "arrive": sum(1 for r in rows if r["arrives"] == d),
                      "wanted": sum(1 for r in rows if r["wanted"] == d)})
+    earlier = [r for r in rows if r["wanted"] and r["wanted"] < now.date().isoformat()]
+    wanted_before = {"before": now.date().isoformat(), "wanted": len(earlier),
+                     "arrive": sum(1 for r in earlier if r["arrives"] and r["arrives"] < now.date().isoformat()),
+                     "from": min((r["wanted"] for r in earlier), default=None),
+                     "to": max((r["wanted"] for r in earlier), default=None)}
     return {
         "asOf": as_of, "christmasEve": last.isoformat(), "daysLeft": days_left,
         "definition": "Christmas orders: open store orders whose store asked for delivery by Christmas Eve. "
@@ -544,6 +567,10 @@ def christmas(q, as_of, window_days=21, eve="2026-12-24"):
         "lateParts": [{"part": k, "orders": v} for k, v in sorted(parts_late.items(), key=lambda x: -x[1])],
         "truckDays": transit,
         "days": days,
+        "wantedBefore": wanted_before,
+        "daysNote": "days[] counts orders asked for or landing on each day from the as-of date to Christmas Eve; "
+                    "wantedBefore counts the orders whose asked date was already before the as-of date, so "
+                    "wantedBefore.wanted plus the days[] 'wanted' counts equals orders.",
         "stores": sorted(({"store": k, **v} for k, v in stores.items()), key=lambda s: (-s["late"], s["store"])),
         "list": rows,
     }

@@ -126,8 +126,25 @@ ClassMethod SpecJSON(className As %String, basePath As %String = "", title As %S
             paths.setdefault(path, {})[method] = op
 
     walk(className, "")
+    version = "unknown"
+    try:
+        # The installed IPM module's version, so the spec says which release answers.
+        m = iris.cls("%ZPM.PackageManager.Developer.Module")._OpenId("basketguard")
+        if m:
+            version = str(m.VersionString)
+    except Exception:
+        pass
+    if version == "unknown":
+        try:
+            # Installed from source (docker compose, the live demo): read module.xml in BasketGuard's home.
+            home = iris.gref("^BasketGuard")["home"] or ""
+            v = ET.parse(home.rstrip("/") + "/module.xml").getroot().find(".//Module/Version")
+            if v is not None and v.text:
+                version = v.text.strip() + " (from source)"
+        except Exception:
+            pass
     spec = {"openapi": "3.0.3",
-            "info": {"title": title or className, "version": "1.0",
+            "info": {"title": title or className, "version": version,
                      "description": class_doc(className).replace("\n", " ") + " Generated from the compiled class at request time."},
             "servers": [{"url": basePath}],
             "tags": tags,

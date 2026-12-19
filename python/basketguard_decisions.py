@@ -12,7 +12,7 @@ Pure Python over SQL rows and the two plans, like basketguard_logic.
 import hashlib, json
 from datetime import timedelta
 
-from basketguard_logic import LOCAL, PULLED, count, day, dt, money, owner, receipt_to_chase, spoken, unit_costs, usd
+from basketguard_logic import LOCAL, PULLED, count, day, dt, late_why, money, owner, receipt_to_chase, spoken, unit_costs, usd
 
 # Stated assumptions, shown with the options.
 MOVE_UNITS_PER_HOUR = 600      # two people with a pallet jack, cartons of 10-24
@@ -60,7 +60,7 @@ def _damp_hour(plan):
     o, when = z["outsideAtPeak"], _wh(z["peakAt"])
     if not when:
         return ""
-    return (" Each zone peaks at its own hour, when the outside air is both warm and damp: %s, the zone that goes highest, peaks %s warehouse time, with the outside air at %.0f%% and %s°C."
+    return (" Each zone peaks at its own hour: %s goes highest, at %s, when the outside air is %.0f%% and %s°C."
             % ((z.get("name") or z["zoneId"]).split(",")[0], when, o["rh"], o["tempC"]))
 
 
@@ -101,8 +101,8 @@ def zone_case(plan):
     return {"kind": "zone", "category": "Humidity", "objectType": "Location", "objectId": plan["location"],
             "title": "Damp air at %.0f%% outside: %s of stock above its limit" % (peak, usd(total)),
             "atStake": money(total),
-            "root": "Outside humidity is highest at %.0f%%%s (%s).%s Inside, each zone's humidity is the outside moisture it takes in over saturation at its own temperature, learned from our sample logger data (synthetic, made for this demo), so %s %s above the limit for the items stored there."
-                    % (peak, (" on %s warehouse time, at %s°C" % (_wh(plan["forecast"]["at"]), plan["forecast"]["tempC"])) if plan["forecast"].get("at") and plan["forecast"].get("tempC") is not None else "",
+            "root": "Outside humidity peaks at %.0f%%%s (%s).%s Each zone's inside humidity follows from that moisture and the zone's own temperature, fitted to sample (synthetic) logger data, so %s %s above the limit for the items stored there."
+                    % (peak, (" on %s warehouse time" % _wh(plan["forecast"]["at"])) if plan["forecast"].get("at") else "",
                        {"open-meteo": "today's live Open-Meteo forecast", "open-meteo-replay": "Open-Meteo weather for the replayed days", "sample-file": "bundled sample forecast"}.get(plan["forecast"].get("source"), "forecast"),
                        _damp_hour(plan),
                        _names(moves + plan["unmoved"], "fromZoneName"),
@@ -138,10 +138,10 @@ def shortage_case(brief, costs, lead_days):
             name = "Chase %s late truck" % owner(e["supplier"])
             where = (" It was last reported %s km from the warehouse%s." % (format(e["kmAway"], ","), " on " + spoken(e["seenAt"], now) if e.get("seenAt") else "")
                      if e.get("kmAway") is not None else "")
-            text = ("A truck with %s units left %s and was expected %s; it is now likely %s.%s Ask them to get it in on %s. "
+            text = ("A truck with %s units left %s and was expected %s; it is now likely %s%s.%s Ask them to get it in on %s. "
                     "No purchase ($0). In SCO this records CrunchCo's requested arrival (%s) on the truck; its expected arrival and the waiting orders "
                     "stay as they are until the supplier confirms, so nothing is planned or sent yet. Undo removes the request."
-                    % (format(int(e["qty"]), ","), e["supplier"], spoken(e["eta"], now), spoken(e["likely"], now), where, spoken(arrives, now), spoken(arrives, now)))
+                    % (format(int(e["qty"]), ","), e["supplier"], spoken(e["eta"], now), spoken(e["likely"], now), late_why(e), where, spoken(arrives, now), spoken(arrives, now)))
         else:
             name = "Plan a faster arrival from %s" % e["supplier"]
             text = ("%s %s units are expected %s. Move the planning date to %s on the %s. "

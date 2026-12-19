@@ -272,10 +272,16 @@ ClassMethod SoftGoodsUnits() As %Numeric
 /// For the API/dashboard: latest readings, the 48-hour peak and open humidity issues.
 ClassMethod Status() As %DynamicObject
 {
-    set out = {"location": (..#LOCATION), "threshold": (..Threshold()), "timesAreUTC": true, "now": (..NowUTC()), "hours": [], "openIssues": []}
+    set out = {"location": (..#LOCATION), "threshold": (..Threshold()), "timesAreUTC": true, "warehouseTimeZone": "America/New_York, UTC-5 in December; warehouseTime gives each hour there", "now": (..NowUTC()), "hours": [], "openIssues": []}
     set now = ..NowUTC(-1), until = ..NowUTC(2), loc = ..#LOCATION
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT readingTime, relativeHumidity, temperatureC, source FROM SC_Data.BGWeatherReading WHERE locationId = ? AND readingTime BETWEEN ? AND ? ORDER BY readingTime", loc, now, until)
-    while rs.%Next() { do out.hours.%Push({"time": (rs.readingTime), "rh": (+rs.relativeHumidity), "tempC": (rs.temperatureC), "source": (rs.source)}) }
+    while rs.%Next() {
+        // December at the warehouse is UTC-5 (no daylight saving in the replayed weeks).
+        set h = $zdatetimeh(rs.readingTime, 3), secs = $piece(h, ",", 2) - 18000, d = +h
+        if secs < 0 set secs = secs + 86400, d = d - 1
+        set wt = $translate($zdatetime(d_","_secs, 3), " ", "T")_"-05:00"
+        do out.hours.%Push({"time": (rs.readingTime), "warehouseTime": (wt), "rh": (+rs.relativeHumidity), "tempC": (rs.temperatureC), "source": (rs.source)})
+    }
     set cat = ..#ISSUECATEGORY
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, description, severity, urgency, recordCreatedTime FROM SC_Data.Issue WHERE issueCategory = ? AND status IN ('open','workflow','workflow action triggered','workflow action error') ORDER BY recordCreatedTime DESC", cat)
     while rs.%Next() { do out.openIssues.%Push({"uid": (rs.uid), "description": (rs.description), "severity": (rs.severity), "urgency": (rs.urgency), "created": (rs.recordCreatedTime)}) }
