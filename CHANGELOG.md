@@ -6,7 +6,8 @@ What changed in BasketGuard, newest first. The README describes the current `mai
 
 - Every write to SCO's business records goes through SCO's Data Model API (`datamodelAPI.impl`), not SQL; the guard test fails on any SQL write to `SC_Data`.
 - Response schemas in the API docs, checked against the live answers; an independent oracle test recomputes key answers from the CSVs.
-- The shortage card says what each option really does: chasing the late truck sets the expected date and plans the freed dispatches, both waiting for the supplier to confirm; waiting is a one-day delay, not a loss. The truck's last reported distance is shown.
+- The shortage card says what each option really does: chasing the late truck records only CrunchCo's requested arrival on it (the supplier's expected date and the store orders stay as they are until the supplier confirms); waiting is a one-day delay, not a loss. The truck's last reported distance is shown.
+- Each option's dollars say what they are (spent, still at risk, lost); no summed savings figure anywhere, the API included. The spoiling-stock card puts its total against the stock on hand.
 - One headline line reconciles the open, late and blocked store orders.
 - Zone humidity follows the physics: each zone's temperature and the moisture it takes in from outside (outside dew point), learned from the loggers, give its humidity for every hour ahead. The humidity issue opens when some stock will sit above its own limit in its zone; severity follows the money at stake, like the other issues.
 - The weather follows the replayed day: while the as-of date is in the past, the humidity chart, issue, KPI and zone plan use Open-Meteo's data for that day (December 14 to 16 by default), so the whole sheet shows one Monday. Issue texts give warehouse time.
