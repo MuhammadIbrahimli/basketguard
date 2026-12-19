@@ -194,7 +194,7 @@ def expiry_case(lots, costs, window_days):
                            dv + sv * (1 - LOCAL_RECOVERY), (qty(dead) + qty(soon)) / PULL_UNITS_PER_HOUR, {"pull": True, "local": True}, recommended=True))
     if dead:
         opts.append(option(len(opts) + 1, "Pull only the expired lots",
-                           "Take %s (%s) off the pick face so nobody packs them.%s"
+                           "Take %s (%s) off the pick face so nobody packs them.%s The money lost is the same as leaving them; what it buys is that no expired lot can reach a store basket."
                            % (count(len(dead), "expired lot"), usd(dv), " The %s of lots inside %d days stay in the racks and expire unsold." % (usd(sv), window_days) if soon else ""),
                            dv + sv, qty(dead) / PULL_UNITS_PER_HOUR, {"pull": True, "local": False}, recommended=not soon))
     opts.append(option(len(opts) + 1, "Leave the lots in the racks",

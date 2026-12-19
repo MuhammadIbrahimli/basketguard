@@ -92,8 +92,8 @@ check("expired and too-soon lots are skipped with a reason",
       all(s["reason"] for s in lot["skipped"]) and lot["summary"]["expiredLots"] + lot["summary"]["tooSoonLots"] == len(lot["skipped"]), lot["summary"])
 check("skipped lots all expire before the chosen lot",
       all(s["expirationDate"] <= lot["nextLot"]["expirationDate"] for s in lot["skipped"]))
-code, _ = call(A + "/lots/next/NO-SUCH-ITEM")
-check("unknown item gives 404", code == 404, code)
+code, unknown = call(A + "/lots/next/NO-SUCH-ITEM")
+check("unknown item gives 404 and says the item is unknown", code == 404 and "Unknown item" in str(unknown.get("message", "")), (code, unknown))
 
 for query in ("asOf=abc", "asOf=2026-13-01", "windowDays=abc", "windowDays=-5"):
     code, d = call(A + "/lots/next/PART003?" + query)
