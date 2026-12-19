@@ -215,11 +215,15 @@ ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObj
     set body.severity = $select(+plan.valueAtRisk >= 10000: 1, 1: 2)
     set hours = ##class(BasketGuard.Util).DaysBetween(now, at) * 24
     set body.urgency = $select(hours < 12: 1, hours < 24: 2, 1: 3)
-    set data = {"weatherSource": ($select(source '= "": source, 1: "weather")), "peakHumidity": (+rh), "peakAt": (at), "threshold": (thr), "valueAtRisk": (+plan.valueAtRisk), "softGoodsUnits": (..SoftGoodsUnits()),
-        "advice": "Move cookies and gingerbread away from dock doors, close bay doors, run dehumidifiers."}
+    // peakHumidity and peakAt are the outside air's peak; the description names the zone that goes
+    // highest inside and its own hour (zonePeakAt). Times here are UTC; the text uses warehouse time.
+    set data = {"weatherSource": ($select(source '= "": source, 1: "weather")), "peakHumidity": (+rh), "peakAt": (at), "timesAre": "UTC", "threshold": (thr), "valueAtRisk": (+plan.valueAtRisk), "softGoodsUnits": (..SoftGoodsUnits())}
+    if hasZone do data.%Set("zone", worst.shortName), data.%Set("zonePeakRH", +worst.predictedPeakRH), data.%Set("zonePeakAt", worst.peakAt)
     if reopened '= "" do data.%Set("reopenedFrom", reopened)
     set note = ##class(BasketGuard.Zones).IssueNote()
     set:note'="" data.zonePlan = note
+    // SCO keeps 512 characters of issueData; drop the zone plan text rather than cut the JSON.
+    if $length(data.%ToJSON()) > 512 do data.%Remove("zonePlan")
     set body.issueData = $extract(data.%ToJSON(), 1, 512)
     if isNew {
         // SCO raises the issue itself: a BGProblem record and the damp-air issue KPI (BasketGuard.Problems).

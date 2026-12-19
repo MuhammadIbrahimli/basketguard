@@ -4,6 +4,11 @@ What changed in BasketGuard, newest first. The README describes the current `mai
 
 ## Since 1.5.0 (on `main` and the live demo)
 
+- The README leads with Sam's Monday and a table of the four contest tasks; one way to run it locally, and CI runs the README's install and test commands word for word.
+- Data loads through SCO's own loader (`SC.Core.Util.DataLoader.LoadData`); the BOM rows and the fields it leaves out (coordinates, lot numbers, shipment transport mode and last position) are written through SCO's Data API, not SQL.
+- `GET /lots/next/{item}` lists every shippable lot (`shippable`), not only the next one.
+- `GET /decisions` says what `pending` counts and adds `readyForSam`; the damp-air card says its dollars rest on sample zone data; the humidity issue's data names the outside peak and the zone peak separately, in UTC.
+- The dashboard's first screen: date and weather controls folded away, no judge path; the read-only snapshot shows the saved decisions as plain text when JavaScript is off.
 - Live demo: SCO's every-minute master task now runs in the three warehouse copies one after another (task "BasketGuard warehouse copies"). When each copy ran its own at the same minute, SCO closed open issues as "no longer valid" a few minutes after they were analysed and raised empty KPI issues, so visitors often found cards still being prepared. The cloud CI test now checks that this no longer happens.
 - `GET /christmas` adds `wantedBefore`: the orders whose asked date had already passed on the as-of date, so they plus the per-day counts add up to the total; the dashboard shows them as an "Earlier" column.
 - A late truck's likely date says why (the supplier's usual slip, counted from the as-of day), and the Monday sheet no longer suggests buying extra from the supplier whose truck is late; it names the best other supplier, as the decision card does.

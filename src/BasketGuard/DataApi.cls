@@ -1,5 +1,6 @@
 /// Every write BasketGuard makes to SCO's business records (purchase orders and lines, inbound
-/// and outbound shipments and lines, product inventory) goes through SCO's published Data Model
+/// and outbound shipments and lines, product inventory, and the rows and fields SCO's data
+/// loader leaves out at install time) goes through SCO's published Data Model
 /// API: the code behind /api/SC/scdata/v1 (Create..., Update..., Delete... in datamodelAPI.impl),
 /// called in-process, so SCO's own validation runs on every write. BasketGuard still reads with
 /// SQL, and keeps its own change journal so Undo can restore exactly what it changed.
@@ -7,7 +8,7 @@ Class BasketGuard.DataApi
 {
 
 /// SC_Data table name to the entity name used by the Data Model API methods.
-Parameter ENTITIES = "ProductInventory,PurchaseOrder,PurchaseOrderLine,SupplyShipment,SupplyShipmentLine,SalesShipment,SalesShipmentLine,BGProblem,BGZone,BGZoneSlot,BGZoneReading,BGHumidityLimit,BGWeatherReading,BGWorkOrder,BGExpectation";
+Parameter ENTITIES = "Location,BOM,ProductInventory,PurchaseOrder,PurchaseOrderLine,SupplyShipment,SupplyShipmentLine,SalesShipment,SalesShipmentLine,BGProblem,BGZone,BGZoneSlot,BGZoneReading,BGHumidityLimit,BGWeatherReading,BGWorkOrder,BGExpectation";
 
 /// op is Create, Update or Delete. entity is one of ENTITIES. bodyJSON holds the record's
 /// fields by their API names (the same names as the SC_Data columns); dates as ISO 8601.

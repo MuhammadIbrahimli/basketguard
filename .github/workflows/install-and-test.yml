@@ -27,17 +27,18 @@ jobs:
           python3 tests/test_journal.py
           python3 tests/test_ubl_drafts.py
 
-      - name: Install from scratch with one command (docker compose up -d --wait)
-        run: ./scripts/install.sh
-
-      - name: Unit tests inside the container (%UnitTest; no host tools)
-        run: docker compose exec -T sco bash /opt/basketguard/scripts/unit_tests.sh
+      # The README's "Run it locally" commands, word for word: the install, then its two test commands.
+      - name: Install from scratch with the README's command
+        run: docker compose up -d --wait
 
       - name: Independent oracle (CSV recomputation vs the API)
         run: python3 tests/test_oracle.py
 
-      - name: End-to-end API tests
-        run: python3 tests/test_api.py
+      - name: README test command 1 (end-to-end API tests inside the container)
+        run: docker compose exec -T sco /usr/irissys/bin/irispython /opt/basketguard/tests/test_api.py http://localhost:52773
+
+      - name: README test command 2 (%UnitTest inside the container)
+        run: docker compose exec -T sco bash /opt/basketguard/scripts/unit_tests.sh
 
       - uses: actions/setup-python@v5
         with:
