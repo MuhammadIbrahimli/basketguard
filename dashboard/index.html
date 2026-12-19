@@ -72,6 +72,16 @@
       <p id="undoStatus" role="status" aria-live="polite"></p>
     </section>
 
+    <section class="judgepath" id="scoMap">
+      <details><summary><b>What runs in SCO</b></summary>
+        <ul>
+          <li><b>KPIs and issues.</b> <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Util.cls">GetKpiValue</a> reads SCO Business KPIs. <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Problems.cls">UpdateKpiIssues</a> raises native <code>SC_Data.Issue</code> records from custom <code>BGProblem</code> objects.</li>
+          <li><b>Analysis and approval.</b> <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Decisions.cls">RunIssueAnalysis</a> starts SCO Production’s <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/BP/DecisionAnalysis.cls">DecisionAnalysis BPL</a> to save <code>ActionScenarios</code> and open a task in the Workflow Inbox for BasketGuard Planner. <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Workflow.cls">completeissueworkflow</a> submits the choice; <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Decisions.cls">CloseIssue</a> is the fallback when SCO Workflow is not configured.</li>
+          <li><b>Operational records.</b> The <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/DataApi.cls">SCO Data Model API</a> writes <code>ProductInventory</code>, <code>PurchaseOrder</code>, <code>SupplyShipment</code> and <code>SalesShipment</code> records as applicable. The <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Decisions.cls">change log and Undo</a> show and reverse recorded changes.</li>
+        </ul>
+      </details>
+    </section>
+
     <section class="shiftsec" id="shiftSec"><h2 class="sec">Your crew today: the recommended work, fitted into the shift</h2>
       <div class="ctl"><label>People <input type="number" id="crew" min="1" max="50" value="6"></label><span>×</span><label>Hours each <input type="number" id="shiftHours" min="1" max="12" step="0.5" value="8"></label><button id="planShift" class="ghost">Re-plan</button><button id="saveShift">Save as SCO work orders</button><button id="removeShift" class="ghost">Remove saved work orders</button></div>
       <div id="shift" class="muted">Loading…</div>
