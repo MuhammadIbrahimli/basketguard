@@ -58,7 +58,7 @@ def accuracy_from_bundled_loggers():
     location = "LOC-WARE-001"
     zones = sorted((r["ZoneId"], r["Name"]) for r in read("own/zones.csv") if r["LocationId"] == location)
     zone_ids = {z[0] for z in zones}
-    readings = [(r["ZoneId"], r["ReadingTime"], r["OutdoorRH"], r["IndoorRH"])
+    readings = [(r["ZoneId"], r["ReadingTime"], r["OutdoorRH"], r["IndoorRH"], r.get("IndoorTempC"), r.get("OutdoorTempC"))
                 for r in read("own/zoneReadings.csv") if r["ZoneId"] in zone_ids]
     limits = {r["Family"]: r["MaxIndoorRH"] for r in read("own/humidityLimits.csv")}
     stocked = {r["ProductId"] for r in read("productInventory.csv")

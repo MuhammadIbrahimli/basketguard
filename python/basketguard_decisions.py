@@ -64,7 +64,7 @@ def zone_case(plan):
                            % (", ".join(m["name"] for m in worst), usd(left(worst))),
                            left(worst), units(worst) / MOVE_UNITS_PER_HOUR, {"moves": "worst"}))
     opts.append(option(len(opts) + 1, "Leave the stock where it is",
-                       "Outside humidity peaks at %.0f%%. %s of stock in %s sits above its limit: %s."
+                       "Outside humidity peaks at %.0f%%. %s of stock in %s sits above its limit inside: %s."
                        % (peak, usd(total), _names(moves + plan["unmoved"], "fromZoneName"),
                           "; ".join(sorted({m["whatGoesWrong"].lower() for m in moves + plan["unmoved"]}))[:300]),
                        total, 0, {"moves": "none"}))
@@ -74,8 +74,9 @@ def zone_case(plan):
     return {"kind": "zone", "category": "Humidity", "objectType": "Location", "objectId": plan["location"],
             "title": "Damp air at %.0f%% outside: %s of stock above its limit" % (peak, usd(total)),
             "atStake": money(total),
-            "root": "Outside humidity peaks at %.0f%% (%s). Each zone follows outside air by a line learned from our sample logger data (synthetic, made for this demo), so %s %s above the limit for the items stored there."
-                    % (peak, {"open-meteo": "today's live Open-Meteo forecast", "open-meteo-replay": "Open-Meteo weather for the replayed days", "sample-file": "bundled sample forecast"}.get(plan["forecast"].get("source"), "forecast"),
+            "root": "Outside humidity peaks at %.0f%%%s (%s). Inside, each zone's humidity is the outside moisture it takes in over saturation at its own temperature, learned from our sample logger data (synthetic, made for this demo), so %s %s above the limit for the items stored there."
+                    % (peak, (", dew point %s°C" % plan["forecast"]["dewPointC"]) if plan["forecast"].get("dewPointC") is not None else "",
+                       {"open-meteo": "today's live Open-Meteo forecast", "open-meteo-replay": "Open-Meteo weather for the replayed days", "sample-file": "bundled sample forecast"}.get(plan["forecast"].get("source"), "forecast"),
                        _names(moves + plan["unmoved"], "fromZoneName"),
                        "go" if len({m["fromZoneName"] for m in moves + plan["unmoved"]}) > 1 else "goes"),
             "impact": "%s across %s would go %s." % (usd(total), count(len(moves) + len(plan["unmoved"]), "stock slot"),

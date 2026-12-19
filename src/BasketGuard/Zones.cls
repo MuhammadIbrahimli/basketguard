@@ -1,10 +1,12 @@
 /// Zone-level humidity plan, built on BasketGuard's own dataset (data/own/).
 ///
-/// The weather forecast gives one outside humidity number. Each zone of the warehouse
-/// reacts to outside air differently, so BasketGuard learns, per zone, how indoor humidity
-/// follows outdoor humidity (least-squares line over two weeks of logger readings), applies
-/// it to the forecast peak, and lists the stock that will sit above its family's limit,
-/// with where to move it and how many units fit there.
+/// The weather feed gives outside temperature and humidity, hour by hour. Each zone reacts
+/// differently: BasketGuard learns, per zone, its temperature from outside temperature and its
+/// water-vapour pressure from outside vapour pressure (outside dew point), two least-squares
+/// lines over two weeks of logger readings. A zone's humidity is its vapour pressure over
+/// saturation at its own temperature, worked out for every forecast hour; the zone's peak over
+/// the next 48 hours decides which stock will sit above its family's limit, where to move it
+/// and how many units fit there.
 Class BasketGuard.Zones
 {
 
@@ -39,10 +41,10 @@ ClassMethod Load(home As %String = "/opt/basketguard") As %Status [ Language = p
     for r in rows("humidityLimits.csv"):
         run("INSERT INTO BasketGuard_Data.HumidityLimit (family, maxIndoorRH, whatGoesWrong) VALUES (?,?,?)",
             r["Family"], float(r["MaxIndoorRH"]), r["WhatGoesWrong"])
-    stmt = iris.sql.prepare("INSERT INTO BasketGuard_Data.ZoneReading (zoneId, readingTime, indoorRH, outdoorRH) VALUES (?,?,?,?)")
+    stmt = iris.sql.prepare("INSERT INTO BasketGuard_Data.ZoneReading (zoneId, readingTime, indoorRH, outdoorRH, indoorTempC, outdoorTempC) VALUES (?,?,?,?,?,?)")
     readings = rows("zoneReadings.csv")
     for r in readings:
-        stmt.execute(r["ZoneId"], r["ReadingTime"], float(r["IndoorRH"]), float(r["OutdoorRH"]))
+        stmt.execute(r["ZoneId"], r["ReadingTime"], float(r["IndoorRH"]), float(r["OutdoorRH"]), float(r["IndoorTempC"]), float(r["OutdoorTempC"]))
     n = list(iris.sql.exec("SELECT COUNT(*) FROM BasketGuard_Data.ZoneReading"))[0][0]
     if n != len(readings):
         return iris.system.Status.Error(5001, f"Zone readings: loaded {n} of {len(readings)}")
@@ -60,36 +62,56 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
     path = iris.gref("^BasketGuard")["home"] + "/python"
     if path not in sys.path:
         sys.path.insert(0, path)
-    from basketguard_humidity_accuracy import fit, from_sql, move_confidence, predict
+    from basketguard_humidity_accuracy import dew_point_c, fit, fit_zone, from_sql, move_confidence, predict, predict_zone, zone_temp
     accuracy = from_sql(q, loc)
     audited = {z["zoneId"]: z for z in accuracy["zones"]}
 
     # 1. learn each zone's response to outside air
     zones = {}
     for zid, name, dock, dehum, cap in q("SELECT %EXACT(zoneId), name, nearDockDoors, dehumidifier, freeCapacityUnits FROM BasketGuard_Data.Zone WHERE locationId = ? ORDER BY zoneId", loc):
-        pts = q("SELECT outdoorRH, indoorRH FROM BasketGuard_Data.ZoneReading WHERE zoneId = ?", zid)
+        pts = q("SELECT outdoorRH, outdoorTempC, indoorRH, indoorTempC FROM BasketGuard_Data.ZoneReading WHERE zoneId = ?", zid)
         n = len(pts)
         if n < 24:
             continue
-        base, gain, r2 = fit(pts)
-        zones[zid] = {"zoneId": zid, "name": name, "shortName": str(name).split(",")[0].strip(), "nearDockDoors": bool(dock), "dehumidifier": bool(dehum),
-                      "freeCapacityUnits": int(cap or 0), "readings": n, "base": base, "gain": gain, "r2": r2,
-                      "confidence": audited.get(zid, {}).get("confidence", "unverified"),
-                      "productsAtRisk": 0, "unitsAtRisk": 0}
+        z = {"zoneId": zid, "name": name, "shortName": str(name).split(",")[0].strip(), "nearDockDoors": bool(dock), "dehumidifier": bool(dehum),
+             "freeCapacityUnits": int(cap or 0), "readings": n,
+             "confidence": audited.get(zid, {}).get("confidence", "unverified"),
+             "productsAtRisk": 0, "unitsAtRisk": 0}
+        if all(p[1] is not None and p[3] is not None for p in pts):
+            m = fit_zone([(float(ro), float(to), float(ri), float(ti)) for ro, to, ri, ti in pts])
+            z.update(model="dew point", gain=m["vapourGain"], r2=m["r2"], fit=m)
+        else:
+            base, gain, r2 = fit([(ro, ri) for ro, _, ri, _ in pts])
+            z.update(model="outside RH line", base=base, gain=gain, r2=r2)
+        zones[zid] = z
 
     # 2. the outdoor peak for the next 48 hours (weather feed, stored in UTC)
     mon = iris.cls("BasketGuard.Weather.Monitor")
     forecast = {"source": None, "peakOutdoorRH": None, "at": None}
+    hours = [(float(rh), None if t in (None, "") else float(t), str(at), src) for rh, t, at, src in q(
+        "SELECT relativeHumidity, temperatureC, readingTime, source FROM BasketGuard_Data.HumidityReading WHERE locationId = ? AND readingTime BETWEEN ? AND ? ORDER BY readingTime",
+        loc, mon.NowUTC(0), mon.NowUTC(2))]
     if outdoorPeak not in ("", None):
-        forecast.update(source="what-if", peakOutdoorRH=float(outdoorPeak))
-    else:
-        r = q("SELECT TOP 1 relativeHumidity, readingTime, source FROM BasketGuard_Data.HumidityReading WHERE locationId = ? AND readingTime BETWEEN ? AND ? ORDER BY relativeHumidity DESC, readingTime",
-              loc, mon.NowUTC(0), mon.NowUTC(2))
-        if r:
-            forecast.update(peakOutdoorRH=float(r[0][0]), at=str(r[0][1]), source=r[0][2])
+        # What if the air gets this damp: the same hours and temperatures, at that humidity.
+        hours = [(float(outdoorPeak), t, at, "what-if") for _, t, at, _ in hours] or [(float(outdoorPeak), None, None, "what-if")]
+    if hours:
+        top = max(hours, key=lambda h: h[0])
+        forecast.update(peakOutdoorRH=top[0], at=top[2], source=top[3], tempC=top[1],
+                        dewPointC=None if top[1] is None else dew_point_c(top[0], top[1]))
     peak = forecast["peakOutdoorRH"]
     for z in zones.values():
-        z["predictedPeakRH"] = None if peak is None else predict(z["base"], z["gain"], peak)
+        z["predictedPeakRH"] = z["peakAt"] = z["tempAtPeakC"] = None
+        if peak is None:
+            continue
+        if z["model"] == "dew point" and all(t is not None for _, t, _, _ in hours):
+            # The zone's own peak over the hours ahead: dew point outside, temperature inside.
+            best = max(hours, key=lambda h: predict_zone(z["fit"], h[0], h[1]))
+            z.update(predictedPeakRH=predict_zone(z["fit"], best[0], best[1]), peakAt=best[2], tempAtPeakC=zone_temp(z["fit"], best[1]))
+        elif "base" in z:
+            z["predictedPeakRH"] = predict(z["base"], z["gain"], peak)
+        else:
+            # No outside temperature in the feed: assume a December day at 5 C outside.
+            z["predictedPeakRH"] = predict_zone(z["fit"], peak, 5.0)
 
     # 3. stock per zone, and which of it will sit above its family's limit
     limits = {f: (float(m), why) for f, m, why in q("SELECT %EXACT(family), maxIndoorRH, whatGoesWrong FROM BasketGuard_Data.HumidityLimit")}
@@ -157,7 +179,7 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
     if peak is None:
         headline = "No outdoor forecast stored yet; poll the weather first."
     elif not at_risk:
-        headline = f"No stock sits above its humidity limit at {peak:.0f}% outside humidity."
+        headline = f"No stock sits above its humidity limit: at {peak:.0f}% outside humidity, every zone stays under its items' limits."
     else:
         to = sorted({m["toZoneName"] for m in moves})
         headline = (f"${int(value_at_risk + 0.5):,} of stock in {len(at_risk)} slot{'' if len(at_risk) == 1 else 's'} ({sum(a['units'] for a in at_risk):,} units) will sit above its humidity limit; "
