@@ -2,6 +2,13 @@
 
 What changed in BasketGuard, newest first. The README describes the current `main`.
 
+## Since 1.5.0 (on `main` and the live demo)
+
+- While SCO's issue analysis runs (about a minute after a reset), each card already shows the options BasketGuard handed to SCO, greyed out until SCO has stored them.
+- `GET /lots/next/{item}` gives each lot's last ship day (`lastShipDate`), says "expires today" for a lot that expires on the as-of day, and lists the zones the item is stored in (`pickZones`, from the SCO custom objects `BGZoneSlot` and `BGZone`).
+- The humidity chart and the damp-air issue name both hours: the highest percentage and the wettest air, which is what drives the zones.
+- The spoiling-stock card says its share is by value (the KPI tile counts units); a skipped self-check reports `pass: null`; the headline is a short heading plus the next step.
+
 ## 1.5.0 (Dec 19)
 
 - **Follow-up checks**: each decision saves what it promises for the next shift (SCO custom object `BGExpectation`); when the plan date reaches that shift BasketGuard checks it, and a promise that did not hold comes back as a follow-up issue that SCO raises through the same issue KPI, with fresh options. **Done today** shows held, did not hold or pending, with a button that moves the plan date to the check.
