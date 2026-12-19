@@ -70,7 +70,11 @@ The dashboard opens with one decision in Sam's words, then **Do this first**: on
 ## After the decision: the crew plan and the follow-up check
 
 - **Your crew today.** The recommended options add up to about 75 crew-hours, more than one shift holds. BasketGuard fits them into the crew Sam types (6 people × 8 hours by default) by deadline, then dollars protected per crew-hour: a timed list for today, what waits for the next shift and what waiting costs. **Save as SCO work orders** writes today's list as records of the SCO custom object `BGWorkOrder` through SCO's Data Model API (`GET /shift`, `POST /shift`).
-- **Follow-up check.** Each decision says what it promises for the next shift: no store order waits for the part, none of the damp items is still above its limit, none of the lots can be picked. The promise is a record of the SCO custom object `BGExpectation`. When the plan date reaches that shift, BasketGuard checks it on the data; if it did not hold, SCO raises a **follow-up issue** through the same issue KPI, with fresh options, so a decision that did not work comes back to Sam. Try it: choose *Move only the 4 worst items*, then press **Move the plan date to Tue, Dec 15 and check** under **Done today**.
+- **Follow-up check.** Each decision says what it promises for the next shift: no store order waits for the part, none of the damp items is still above its limit, none of the lots can be picked. The promise is a record of the SCO custom object `BGExpectation`. When the plan date reaches that shift, BasketGuard checks it on the data; if it did not hold, SCO raises a **follow-up issue** through the same issue KPI, with fresh options, so a decision that did not work comes back to Sam. Try it: choose *Move only the worst items*, then press **Move the plan date to Tue, Dec 15 and check** under **Done today**.
+
+![Your crew today on the live demo: the recommended work by kind, crew-hours, people for the shift and the deadline](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/crew-plan.png)
+
+![A decision that did not hold: Done today says what it promised and what the check found, and SCO raised the follow-up issue through the damp-air issue KPI](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/follow-up.png)
 
 ## How each task maps to SCO
 

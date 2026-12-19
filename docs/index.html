@@ -287,7 +287,7 @@
     </div>
   </main>
 </div>
-<script>window.BG_STATIC = {"savedAt": "2026-12-19 14:30 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-19 15:01 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -766,7 +766,8 @@ async function loadDecisions() {
         b.disabled = true;
         try {
           await get("/asof", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({asOf: b.dataset.asof})});
-          await loadAll();
+          $("asof").value = b.dataset.asof;
+          await loadAll(); findLot();
         } catch (e) { $("undoStatus").className = "err"; $("undoStatus").textContent = "Date not changed: " + e.message; b.disabled = false; }
       });
     }
