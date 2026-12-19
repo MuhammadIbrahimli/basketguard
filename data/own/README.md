@@ -32,8 +32,9 @@ The humidity limits are BasketGuard's working limits for this demo, not food-saf
 
 Where it is used:
 
-- `BasketGuard.Zones.Load()` loads the files into `BasketGuard_Data.Zone`, `ZoneSlot`,
-  `ZoneReading` and `HumidityLimit` during setup.
+- `BasketGuard.Zones.Load()` loads the files during setup into SCO custom objects (`BGZone`,
+  `BGZoneSlot`, `BGZoneReading`, `BGHumidityLimit`, defined in `sco/*.json`) through SCO's Data
+  Model API, so they are in `/api/SC/scdata/v1` too (`/bgzones`, `/bgzonereadings`, ...).
 - `GET /api/basketguard/zones` applies each zone's fitted lines to every forecast hour of
   the next 48 (outside temperature and humidity), takes each zone's peak, joins the result with SCO's `ProductInventory` and
   `Product` tables, and lists the stock that will sit above its limit with where to move it

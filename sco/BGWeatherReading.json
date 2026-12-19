@@ -1,0 +1,44 @@
+{
+  "objectName": "BGWeatherReading",
+  "description": "One hourly outside temperature and humidity value for a location from a weather source",
+  "attributes": [
+    {
+      "name": "locationId",
+      "dataType": "String",
+      "required": 1,
+      "description": "SCO location uid",
+      "maxLength": 64
+    },
+    {
+      "name": "readingTime",
+      "dataType": "DateTime",
+      "required": 1,
+      "description": "Time of the reading in UTC"
+    },
+    {
+      "name": "relativeHumidity",
+      "dataType": "Numeric",
+      "required": 0,
+      "description": "Relative humidity in percent"
+    },
+    {
+      "name": "temperatureC",
+      "dataType": "Numeric",
+      "required": 0,
+      "description": "Temperature in degrees C"
+    },
+    {
+      "name": "source",
+      "dataType": "String",
+      "required": 0,
+      "description": "Where the value came from",
+      "maxLength": 64
+    },
+    {
+      "name": "fetchedAt",
+      "dataType": "DateTime",
+      "required": 0,
+      "description": "When BasketGuard fetched it"
+    }
+  ]
+}

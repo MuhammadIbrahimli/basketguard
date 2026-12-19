@@ -1,11 +1,12 @@
-/// Hourly warehouse humidity readings. Feeds the BG_WarehouseHumidity Business KPI.
-Class BasketGuard.Cube.Humidity Extends %DeepSee.CubeDefinition [ DependsOn = (BasketGuard.Data.HumidityReading, BasketGuard.Weather.Monitor), ProcedureBlock ]
+/// Hourly outside humidity readings (SCO custom object BGWeatherReading; loaded by the installer
+/// once the object exists). Feeds the BG_WarehouseHumidity Business KPI.
+Class BasketGuard.Cube.Humidity Extends %DeepSee.CubeDefinition [ DependsOn = BasketGuard.Weather.Monitor, ProcedureBlock ]
 {
 
 XData Cube [ XMLNamespace = "http://www.intersystems.com/deepsee" ]
 {
 <cube name="BGHumidity" displayName="BasketGuard Warehouse Humidity"
-  sourceClass="BasketGuard.Data.HumidityReading" countMeasureName="%COUNT">
+  sourceClass="SC.Data.BGWeatherReading" countMeasureName="%COUNT">
   <dimension name="Location" displayName="Location" hasAll="true" type="data">
     <hierarchy name="H1">
       <level name="Location" sourceProperty="locationId"/>

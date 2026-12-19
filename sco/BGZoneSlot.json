@@ -1,0 +1,26 @@
+{
+  "objectName": "BGZoneSlot",
+  "description": "Share of a product stock that sits in a zone in parts per million",
+  "attributes": [
+    {
+      "name": "productId",
+      "dataType": "String",
+      "required": 1,
+      "description": "SCO product uid",
+      "maxLength": 64
+    },
+    {
+      "name": "zoneId",
+      "dataType": "String",
+      "required": 1,
+      "description": "Zone id",
+      "maxLength": 32
+    },
+    {
+      "name": "shareOfStockPpm",
+      "dataType": "Integer",
+      "required": 1,
+      "description": "Share of the product stock in this zone in parts per million"
+    }
+  ]
+}

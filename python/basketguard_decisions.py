@@ -167,11 +167,12 @@ def shortage_case(brief, costs, lead_days):
     return {"kind": "shortage", "category": "BG-Shortage", "objectType": "Product", "objectId": s["part"],
             "lead": wait + " " + do,
             "title": "%s short: %s of store orders waiting" % (s["name"], usd(value)), "atStake": money(value),
-            "root": "%s is %s short for %s (%s); the first was due %s."
-                    % (s["name"], count(short, "unit"), count(s["ordersAtRisk"], "store order"), ", ".join(s["baskets"]), spoken(s["firstShipBy"], now)),
+            "root": "%s is %s short for %s (%s): they need %s and %s on hand can still ship; the first was due %s."
+                    % (s["name"], count(short, "unit"), count(s["ordersAtRisk"], "store order"), ", ".join(s["baskets"]),
+                       format(int(short + s.get("shippableStock", 0)), ","), format(int(s.get("shippableStock", 0)), ","), spoken(s["firstShipBy"], now)),
             "impact": "%s of store orders cannot be packed." % usd(value),
             "recommendation": opts[[o["recommended"] for o in opts].index(1)]["name"] if any(o["recommended"] for o in opts) else opts[0]["name"],
-            "fingerprint": fingerprint(["shortage", s["part"], short, s["ordersAtRisk"], inbound and (inbound["qty"], inbound["likely"], inbound.get("shipment"), inbound.get("purchaseOrder"), inbound.get("purchaseOrderLine")), opts]),
+            "fingerprint": fingerprint(["shortage", 2, s["part"], short, s["ordersAtRisk"], inbound and (inbound["qty"], inbound["likely"], inbound.get("shipment"), inbound.get("purchaseOrder"), inbound.get("purchaseOrderLine")), opts]),
             "options": opts}
 
 
@@ -246,7 +247,7 @@ def apply_moves(q, journal, plan, mode):
     """Carry out a zone move: shift each item's share of stock from one zone to another
     and update both zones' free room. Returns what was moved."""
     moves = plan["moves"] if mode == "all" else [m for m in plan["moves"] if m["overBy"] >= 15] if mode == "worst" else []
-    stock_share = {(p, z): float(s) for p, z, s in q("SELECT %EXACT(productId), %EXACT(zoneId), shareOfStock FROM BasketGuard_Data.ZoneSlot")}
+    stock_share = {(p, z): float(s) / 1000000 for p, z, s in q("SELECT %EXACT(productId), %EXACT(zoneId), shareOfStockPpm FROM SC_Data.BGZoneSlot")}
     done = []
     for m in moves:
         old = stock_share.get((m["productId"], m["fromZone"]), 0.0)
@@ -257,15 +258,15 @@ def apply_moves(q, journal, plan, mode):
         stock_share[(m["productId"], m["toZone"])] = stock_share.get((m["productId"], m["toZone"]), 0.0) + part
         m["units"] -= m["unitsToMove"]
         for key in ((m["productId"], m["fromZone"]), (m["productId"], m["toZone"])):
-            table = "BasketGuard_Data.ZoneSlot"
+            table = "SC_Data.BGZoneSlot"   # SCO custom object, written through SCO's Data Model API
             rowid = journal.id_for(table, *key)
-            share = round(stock_share[key], 6)
+            ppm = int(round(stock_share[key] * 1000000))
             if rowid is not None:
-                journal.update(table, rowid, {"shareOfStock": share})
+                journal.update(table, rowid, {"shareOfStockPpm": ppm})
             else:
-                journal.insert(table, {"productId": key[0], "zoneId": key[1], "shareOfStock": share})
+                journal.insert(table, {"uid": key[0] + "@" + key[1], "productId": key[0], "zoneId": key[1], "shareOfStockPpm": ppm})
         for zone, direction in ((m["toZone"], -1), (m["fromZone"], 1)):
-            table = "BasketGuard_Data.Zone"
+            table = "SC_Data.BGZone"
             rowid = journal.id_for(table, zone)
             old_cap = journal.values(table, rowid, ("freeCapacityUnits",))["freeCapacityUnits"]
             journal.update(table, rowid, {"freeCapacityUnits": int(old_cap) + direction * m["unitsToMove"]})

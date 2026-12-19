@@ -1,0 +1,45 @@
+{
+  "objectName": "BGZone",
+  "description": "A storage zone inside a warehouse from the BasketGuard sample dataset",
+  "attributes": [
+    {
+      "name": "zoneId",
+      "dataType": "String",
+      "required": 1,
+      "description": "Zone id",
+      "maxLength": 32
+    },
+    {
+      "name": "locationId",
+      "dataType": "String",
+      "required": 1,
+      "description": "SCO location uid",
+      "maxLength": 64
+    },
+    {
+      "name": "name",
+      "dataType": "String",
+      "required": 0,
+      "description": "Zone name",
+      "maxLength": 128
+    },
+    {
+      "name": "nearDockDoors",
+      "dataType": "Boolean",
+      "required": 0,
+      "description": "Beside the bay doors"
+    },
+    {
+      "name": "dehumidifier",
+      "dataType": "Boolean",
+      "required": 0,
+      "description": "Has a dehumidifier"
+    },
+    {
+      "name": "freeCapacityUnits",
+      "dataType": "Integer",
+      "required": 0,
+      "description": "Units of stock the zone can still take"
+    }
+  ]
+}

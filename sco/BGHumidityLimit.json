@@ -1,0 +1,26 @@
+{
+  "objectName": "BGHumidityLimit",
+  "description": "Highest indoor relative humidity a product family should sit in",
+  "attributes": [
+    {
+      "name": "family",
+      "dataType": "String",
+      "required": 1,
+      "description": "SCO product family",
+      "maxLength": 64
+    },
+    {
+      "name": "maxIndoorRH",
+      "dataType": "Numeric",
+      "required": 0,
+      "description": "Highest relative humidity in percent"
+    },
+    {
+      "name": "whatGoesWrong",
+      "dataType": "String",
+      "required": 0,
+      "description": "What happens to the goods above the limit",
+      "maxLength": 200
+    }
+  ]
+}
