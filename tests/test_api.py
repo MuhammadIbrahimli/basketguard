@@ -570,6 +570,24 @@ if os.environ.get("CI") == "true" and urlparse(BASE).hostname in ("localhost", "
         iris_demo('kill ^BasketGuard("demo"),^BasketGuard("demoAllowHttpCookie"),^BasketGuard("demoLease"),^BasketGuard("demoRevision"),^BasketGuard("demoIdleSeconds"),^BasketGuard("demoChanged"),^BasketGuard("demoResetAt")')
         call(A + "/demo/reset", "POST", {})
 
+    # SCO accepted a choice but its workflow callback never arrived: BasketGuard carries it out once.
+    _, st = call(A + "/decisions")
+    late = find_ready(next((x["uid"] for x in st.get("open", []) if x["kind"] == "shortage"), ""))
+    if late.get("uid"):
+        iris_demo('set uid="' + late["uid"] + '",^BasketGuard("workflowSubmit",uid)=$listbuild(' + str(late["analysis"]["analysisId"]) +
+                  ',"1","ci","late callback",##class(BasketGuard.Demo).Now()-200) do ##class(BasketGuard.IssueApi).Update(uid,{"status":"workflow action triggered"})')
+        call(A + "/decisions")
+        _, st = call(A + "/decisions")
+        receipt = next((x for x in st.get("done", []) if x["issue"] == late["uid"]), {})
+        check("a choice SCO accepted but never called back is carried out once and says so",
+              receipt.get("path") == "workflow" and receipt.get("lateCallback") and receipt.get("why") == "late callback" and
+              all(x["uid"] != late["uid"] for x in st.get("open", [])), (receipt.get("path"), receipt.get("lateCallback"), [x["uid"] for x in st.get("open", [])]))
+        code, back = undo(late)
+        check("the late-callback choice can be undone", code == 200 and back.get("undone"), (code, str(back)[:300]))
+    else:
+        check("a shortage card was ready for the late-callback check", False, st.get("open"))
+    call(A + "/demo/reset", "POST", {})
+
 # Bundled UBL sample matches a single native SCO shipment; verify exact fields through
 # a separate read API, not the mutation response, and verify instance reset also restores it.
 notice = A + "/demo/inbound-notice"
