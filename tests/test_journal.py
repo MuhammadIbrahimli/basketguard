@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "python"))
-from basketguard_journal import Journal
+from basketguard_journal import Journal, sql_api
 
 
 class JournalTests(unittest.TestCase):
@@ -16,13 +16,14 @@ class JournalTests(unittest.TestCase):
         self.db.execute("CREATE TABLE SC_Data.ProductInventory(ID INTEGER PRIMARY KEY,uid TEXT UNIQUE,status TEXT)")
         self.db.execute("CREATE TABLE BasketGuard_Data.ZoneSlot(ID INTEGER PRIMARY KEY,productId TEXT,zoneId TEXT,shareOfStock REAL)")
         self.db.execute("INSERT INTO SC_Data.ProductInventory (uid,status) VALUES ('lot-1',NULL),('lot-2','Inspection')")
-        self.j = Journal(self.q, self.db.execute)
+        self.j = Journal(self.q, self.db.execute, sql_api(self.q, self.db.execute))
 
     def q(self, sql, *args):
         return self.db.execute(sql, args).fetchall()
 
     def journal(self):
-        return Journal(self.q, lambda sql, *args: self.db.execute(sql, args))
+        run = lambda sql, *args: self.db.execute(sql, args)
+        return Journal(self.q, run, sql_api(self.q, run))
 
     def test_restores_null_and_nonempty_status(self):
         j = self.journal()

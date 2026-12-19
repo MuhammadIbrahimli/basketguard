@@ -3,8 +3,11 @@
 Callers own the surrounding IRIS transaction. Never use client-supplied ledgers.
 Undo checks the saved after-image first instead of overwriting someone else's edit.
 """
+import json
+import re
 from datetime import date, datetime, time
 from decimal import Decimal
+
 
 KEYS = {
     "BasketGuard_Data.ZoneSlot": ("productId", "zoneId"),
@@ -41,6 +44,40 @@ CREATE = {
 }
 
 
+STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}")
+
+
+NUMERIC = {"quantityShipped", "quantity", "value", "orderValue", "notifyCarrier"}
+TEXT = {"lineNumber", "purchaseOrderLineNumber", "salesOrderLineNumber"}   # %String in SCO's model
+
+
+def number(value):
+    f = float(value)
+    return int(f) if f.is_integer() else f
+
+
+def api_value(value, field=""):
+    """A value in the form SCO's Data Model API takes: timestamps as ISO 8601 UTC, numbers as numbers."""
+    if value is not None and field in TEXT:
+        return str(number(value)) if isinstance(value, (int, float, Decimal)) else str(value)
+    if value is not None and (isinstance(value, Decimal) or field in NUMERIC) and not isinstance(value, bool):
+        return number(value)
+    value = scalar(value)
+    if isinstance(value, str) and STAMP.match(value):
+        return value[:10] + "T" + value[11:19] + "Z"
+    return value
+
+
+def sco_api(op, table, uid, fields=None):
+    """Write an SCO business record through SCO's published Data Model API (datamodelAPI.impl),
+    so SCO validates it, instead of writing its table with SQL."""
+    import iris
+    body = "" if fields is None else json.dumps({k: api_value(v, k) for k, v in fields.items()})
+    err = iris.cls("BasketGuard.DataApi").Call(op, table.split(".", 1)[1], uid or "", body)
+    if err:
+        raise ValueError(err)
+
+
 def scalar(value):
     if isinstance(value, Decimal):
         return str(value)
@@ -51,9 +88,23 @@ def scalar(value):
     return value
 
 
+def sql_api(q, run):
+    """The same three writes done with plain SQL, for host-side tests without IRIS."""
+    def api(op, table, uid, fields=None):
+        if op == "Create":
+            run(f"INSERT INTO {table} ({','.join(fields)}) VALUES ({','.join('?' for _ in fields)})", *fields.values())
+        elif op == "Update":
+            assigns = ",".join(col + (" = NULL" if v is None else " = ?") for col, v in fields.items())
+            run(f"UPDATE {table} SET {assigns} WHERE uid = ?", *[v for v in fields.values() if v is not None], uid)
+        else:
+            run(f"DELETE FROM {table} WHERE uid = ?", uid)
+    return api
+
+
 class Journal:
-    def __init__(self, q, run):
+    def __init__(self, q, run, api=None):
         self.q, self.run = q, run
+        self.api = api or sco_api
         self.entries = []
 
     def id_for(self, table, *key):
@@ -86,14 +137,20 @@ class Journal:
         key = tuple(values[col] for col in KEYS[table])
         if self.id_for(table, *key) is not None:
             raise ValueError(f"BasketGuard row already exists in {table}")
-        marks = ",".join("?" for _ in columns)
-        self.run(f"INSERT INTO {table} ({','.join(columns)}) VALUES ({marks})", *values.values())
+        if table.startswith("SC_Data."):
+            self.api("Create", table, "", values)
+        else:
+            marks = ",".join("?" for _ in columns)
+            self.run(f"INSERT INTO {table} ({','.join(columns)}) VALUES ({marks})", *values.values())
         rowid = self.id_for(table, *key)
         after = self.values(table, rowid, columns)
         self.entries.append(dict(op="insert", table=table, id=rowid, old={}, new=after))
         return rowid
 
     def _write(self, table, rowid, fields):
+        if table.startswith("SC_Data."):
+            self.api("Update", table, self.values(table, rowid, ("uid",))["uid"], fields)
+            return
         # Embedded Python binds None as an empty string, not SQL NULL.
         assigns = ",".join(col + (" = NULL" if value is None else " = ?") for col, value in fields.items())
         args = [value for value in fields.values() if value is not None]
@@ -129,7 +186,10 @@ class Journal:
                 if table == "SC_Data.PurchaseOrder":
                     if self.q("SELECT TOP 1 ID FROM SC_Data.PurchaseOrderLine WHERE purchaseOrderId = ?", new["uid"]):
                         raise ValueError("This order now has other lines; it cannot be undone.")
-                self.run(f"DELETE FROM {table} WHERE ID = ?", rowid)
+                if table.startswith("SC_Data."):
+                    self.api("Delete", table, new["uid"])
+                else:
+                    self.run(f"DELETE FROM {table} WHERE ID = ?", rowid)
             elif entry["op"] == "update" and set(old) == set(new) and set(old) <= set(EDIT[table]):
                 if table == "SC_Data.SupplyShipment" and self.values(table, rowid, ("actualTimeOfArrival",))["actualTimeOfArrival"]:
                     raise ValueError("This shipment has arrived; its planning date cannot be undone.")
