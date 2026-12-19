@@ -10,8 +10,8 @@ from decimal import Decimal
 
 
 KEYS = {
-    "BasketGuard_Data.ZoneSlot": ("productId", "zoneId"),
-    "BasketGuard_Data.Zone": ("zoneId",),
+    "SC_Data.BGZoneSlot": ("productId", "zoneId"),
+    "SC_Data.BGZone": ("zoneId",),
     "SC_Data.ProductInventory": ("uid",),
     "SC_Data.PurchaseOrder": ("uid",),
     "SC_Data.PurchaseOrderLine": ("uid",),
@@ -21,8 +21,8 @@ KEYS = {
     "SC_Data.SalesShipmentLine": ("uid",),
 }
 EDIT = {
-    "BasketGuard_Data.ZoneSlot": ("shareOfStock",),
-    "BasketGuard_Data.Zone": ("freeCapacityUnits",),
+    "SC_Data.BGZoneSlot": ("shareOfStockPpm",),
+    "SC_Data.BGZone": ("freeCapacityUnits",),
     "SC_Data.ProductInventory": ("status",),
     "SC_Data.PurchaseOrderLine": ("requestedDeliveryDate",),
     "SC_Data.SupplyShipment": ("estimatedTimeOfArrival", "requestedTimeOfArrival"),
@@ -36,7 +36,7 @@ CREATE = {
                               "notifyCarrier", "notes"),
     "SC_Data.SalesShipmentLine": ("uid", "salesShipmentId", "lineNumber", "salesOrderId", "salesOrderLineId",
                                   "salesOrderLineNumber", "productId", "quantityShipped", "unitOfMeasure"),
-    "BasketGuard_Data.ZoneSlot": ("productId", "zoneId", "shareOfStock"),
+    "SC_Data.BGZoneSlot": ("uid", "productId", "zoneId", "shareOfStockPpm"),
     "SC_Data.PurchaseOrder": ("uid", "supplierId", "orderStatus", "orderPlacedDate", "shipToLocationId",
                               "orderValue", "orderCurrency", "requestedShipDate", "requestedDeliveryDate"),
     "SC_Data.PurchaseOrderLine": ("uid", "purchaseOrderId", "lineNumber", "productId", "quantity",

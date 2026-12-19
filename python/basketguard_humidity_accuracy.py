@@ -151,13 +151,13 @@ def backtest(zones, readings, thresholds, min_train=MIN_TRAIN):
 
 
 def from_sql(q, loc):
-    zones = q("SELECT %EXACT(zoneId),name FROM BasketGuard_Data.Zone WHERE locationId=? ORDER BY zoneId", loc)
-    readings = q("SELECT %EXACT(r.zoneId),r.readingTime,r.outdoorRH,r.indoorRH,r.indoorTempC,r.outdoorTempC FROM BasketGuard_Data.ZoneReading r "
-                 "JOIN BasketGuard_Data.Zone z ON z.zoneId=r.zoneId WHERE z.locationId=?", loc)
-    thresholds = q("SELECT DISTINCT %EXACT(s.zoneId),l.maxIndoorRH,%EXACT(l.family) FROM BasketGuard_Data.ZoneSlot s "
-                   "JOIN BasketGuard_Data.Zone z ON z.zoneId=s.zoneId JOIN SC_Data.Product p ON p.uid=s.productId "
-                   "JOIN BasketGuard_Data.HumidityLimit l ON %EXACT(l.family)=%EXACT(p.productFamily) "
-                   "WHERE z.locationId=? AND s.shareOfStock>0 AND EXISTS "
+    zones = q("SELECT %EXACT(zoneId),name FROM SC_Data.BGZone WHERE locationId=? ORDER BY zoneId", loc)
+    readings = q("SELECT %EXACT(r.zoneId),r.readingTime,r.outdoorRH,r.indoorRH,r.indoorTempC,r.outdoorTempC FROM SC_Data.BGZoneReading r "
+                 "JOIN SC_Data.BGZone z ON z.zoneId=r.zoneId WHERE z.locationId=?", loc)
+    thresholds = q("SELECT DISTINCT %EXACT(s.zoneId),l.maxIndoorRH,%EXACT(l.family) FROM SC_Data.BGZoneSlot s "
+                   "JOIN SC_Data.BGZone z ON z.zoneId=s.zoneId JOIN SC_Data.Product p ON p.uid=s.productId "
+                   "JOIN SC_Data.BGHumidityLimit l ON %EXACT(l.family)=%EXACT(p.productFamily) "
+                   "WHERE z.locationId=? AND s.shareOfStockPpm>0 AND EXISTS "
                    "(SELECT ID FROM SC_Data.ProductInventory i WHERE i.productId=s.productId AND i.siteLocationId=z.locationId AND i.quantity>0)", loc)
     return backtest(zones, readings, thresholds)
 

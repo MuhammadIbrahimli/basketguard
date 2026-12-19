@@ -12,9 +12,8 @@ class JournalTests(unittest.TestCase):
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
         self.db.execute("ATTACH DATABASE ':memory:' AS SC_Data")
-        self.db.execute("ATTACH DATABASE ':memory:' AS BasketGuard_Data")
         self.db.execute("CREATE TABLE SC_Data.ProductInventory(ID INTEGER PRIMARY KEY,uid TEXT UNIQUE,status TEXT)")
-        self.db.execute("CREATE TABLE BasketGuard_Data.ZoneSlot(ID INTEGER PRIMARY KEY,productId TEXT,zoneId TEXT,shareOfStock REAL)")
+        self.db.execute("CREATE TABLE SC_Data.BGZoneSlot(ID INTEGER PRIMARY KEY,uid TEXT UNIQUE,productId TEXT,zoneId TEXT,shareOfStockPpm INTEGER)")
         self.db.execute("INSERT INTO SC_Data.ProductInventory (uid,status) VALUES ('lot-1',NULL),('lot-2','Inspection')")
         self.j = Journal(self.q, self.db.execute, sql_api(self.q, self.db.execute))
 
@@ -37,9 +36,9 @@ class JournalTests(unittest.TestCase):
 
     def test_reverse_multiple_changes_to_new_slot(self):
         j = self.journal()
-        table = "BasketGuard_Data.ZoneSlot"
-        id = j.insert(table, {"productId": "p", "zoneId": "dry", "shareOfStock": .125})
-        j.update(table, id, {"shareOfStock": .375})
+        table = "SC_Data.BGZoneSlot"
+        id = j.insert(table, {"uid": "p@dry", "productId": "p", "zoneId": "dry", "shareOfStockPpm": 125000})
+        j.update(table, id, {"shareOfStockPpm": 375000})
         j.undo(j.entries)
         self.assertIsNone(j.id_for(table, "p", "dry"))
 

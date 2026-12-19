@@ -84,7 +84,7 @@ ClassMethod Poll(source As %String = "", changedBy As %String = "") As %DynamicO
         set times = data.hourly.time, rhs = data.hourly."relative_humidity_2m", temps = data.hourly."temperature_2m"
         for i = 0:1:times.%Size()-1 {
             set t = $translate(times.%Get(i), "T", " ")_$select($length(times.%Get(i)) = 16: ":00", 1: "")
-            set sc = ##class(BasketGuard.Data.HumidityReading).Upsert(loc, t, rhs.%Get(i), $select($isobject(temps): temps.%Get(i), 1: ""), used)
+            set sc = ..SaveReading(loc, t, rhs.%Get(i), $select($isobject(temps): temps.%Get(i), 1: ""), used)
             set:$$$ISOK(sc) n = n + 1
         }
         do ##class(%DeepSee.Utils).%BuildCube("BGHumidity", 0, 0)
@@ -152,9 +152,10 @@ ClassMethod ReadSample(Output json As %String) As %Status
 ClassMethod Evaluate(source As %String = "") As %DynamicObject
 {
     set loc = ..#LOCATION, thr = ..Threshold(), now = ..NowUTC(), until = ..NowUTC(2)
-    &sql(SELECT TOP 1 relativeHumidity, readingTime INTO :rh, :at FROM BasketGuard_Data.HumidityReading
-         WHERE locationId = :loc AND readingTime >= :now AND readingTime <= :until ORDER BY relativeHumidity DESC, readingTime)
-    if SQLCODE '= 0 quit {"peak": null, "issue": null, "action": "No forecast hours stored yet."}
+    // Readings are records of the SCO custom object BGWeatherReading (dynamic SQL: the table exists once installed).
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 relativeHumidity, readingTime FROM SC_Data.BGWeatherReading WHERE locationId = ? AND readingTime >= ? AND readingTime <= ? ORDER BY relativeHumidity DESC, readingTime", loc, now, until)
+    if 'rs.%Next() quit {"peak": null, "issue": null, "action": "No forecast hours stored yet."}
+    set rh = rs.relativeHumidity, at = rs.readingTime
     set peak = {"relativeHumidity": (+rh), "at": (at)}
     set cat = ..#ISSUECATEGORY
     // The hourly service and a manual poll can run at the same moment: one at a time.
@@ -233,6 +234,23 @@ ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObj
     quit {"peak": (peak), "issue": (uid), "action": ("Opened issue "_uid_": "_description)}
 }
 
+/// Insert or update one hourly reading, a record of the SCO custom object BGWeatherReading,
+/// through SCO's Data Model API (uid = location@time).
+ClassMethod SaveReading(loc As %String, time As %String, rh As %Numeric, temp As %Numeric, src As %String) As %Status
+{
+    set uid = loc_"@"_$extract(time, 1, 19), iso = ##class(BasketGuard.IssueApi).Time(time)
+    set body = {"relativeHumidity": (+rh), "source": (src), "fetchedAt": (##class(BasketGuard.IssueApi).Time())}
+    if temp '= "" do body.%Set("temperatureC", +temp)
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM SC_Data.BGWeatherReading WHERE uid = ?", uid)
+    if rs.%Next() {
+        set err = ##class(BasketGuard.DataApi).Call("Update", "BGWeatherReading", uid, body.%ToJSON())
+    } else {
+        set body.uid = uid, body.locationId = loc, body.readingTime = iso
+        set err = ##class(BasketGuard.DataApi).Call("Create", "BGWeatherReading", "", body.%ToJSON())
+    }
+    quit $select(err = "": $$$OK, 1: $$$ERROR($$$GeneralError, err))
+}
+
 /// A UTC reading time as the warehouse reads it (America/New_York, standard time in December), e.g. "Mon, Dec 14, 10 AM".
 ClassMethod WarehouseTime(utc As %String) As %String
 {
@@ -256,7 +274,7 @@ ClassMethod Status() As %DynamicObject
 {
     set out = {"location": (..#LOCATION), "threshold": (..Threshold()), "timesAreUTC": true, "now": (..NowUTC()), "hours": [], "openIssues": []}
     set now = ..NowUTC(-1), until = ..NowUTC(2), loc = ..#LOCATION
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT readingTime, relativeHumidity, temperatureC, source FROM BasketGuard_Data.HumidityReading WHERE locationId = ? AND readingTime BETWEEN ? AND ? ORDER BY readingTime", loc, now, until)
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT readingTime, relativeHumidity, temperatureC, source FROM SC_Data.BGWeatherReading WHERE locationId = ? AND readingTime BETWEEN ? AND ? ORDER BY readingTime", loc, now, until)
     while rs.%Next() { do out.hours.%Push({"time": (rs.readingTime), "rh": (+rs.relativeHumidity), "tempC": (rs.temperatureC), "source": (rs.source)}) }
     set cat = ..#ISSUECATEGORY
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, description, severity, urgency, recordCreatedTime FROM SC_Data.Issue WHERE issueCategory = ? AND status IN ('open','workflow','workflow action triggered','workflow action error') ORDER BY recordCreatedTime DESC", cat)

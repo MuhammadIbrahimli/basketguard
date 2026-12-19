@@ -1,0 +1,43 @@
+{
+  "objectName": "BGZoneReading",
+  "description": "One hourly reading from a zone logger with the rooftop logger at the same hour in warehouse local time",
+  "attributes": [
+    {
+      "name": "zoneId",
+      "dataType": "String",
+      "required": 1,
+      "description": "Zone id",
+      "maxLength": 32
+    },
+    {
+      "name": "readingTime",
+      "dataType": "DateTime",
+      "required": 1,
+      "description": "Warehouse local time of the reading"
+    },
+    {
+      "name": "indoorRH",
+      "dataType": "Numeric",
+      "required": 0,
+      "description": "Zone relative humidity in percent"
+    },
+    {
+      "name": "outdoorRH",
+      "dataType": "Numeric",
+      "required": 0,
+      "description": "Outside relative humidity in percent"
+    },
+    {
+      "name": "indoorTempC",
+      "dataType": "Numeric",
+      "required": 0,
+      "description": "Zone temperature in degrees C"
+    },
+    {
+      "name": "outdoorTempC",
+      "dataType": "Numeric",
+      "required": 0,
+      "description": "Outside temperature in degrees C"
+    }
+  ]
+}

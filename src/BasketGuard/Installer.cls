@@ -18,9 +18,10 @@ ClassMethod Setup(home As %String = "/opt/basketguard", loadData As %Boolean = 1
         set ^BasketGuard("home") = home
         set:'$data(^BasketGuard("asOf")) ^BasketGuard("asOf") = ##class(BasketGuard.Util).#DEFAULTASOF
         set:'$data(^BasketGuard("humidityThreshold")) ^BasketGuard("humidityThreshold") = ##class(BasketGuard.Weather.Monitor).#DEFAULTTHRESHOLD
+        // The SCO custom objects first: the zone dataset and the weather readings are stored in them.
+        $$$ThrowOnError(..ScoObjects(home))
         if loadData $$$ThrowOnError(..LoadData(home))
         $$$ThrowOnError(..WebAndSSL())
-        $$$ThrowOnError(..ScoObjects(home))
         $$$ThrowOnError(..BuildCubes())
         $$$ThrowOnError(..AddWeatherService())
         $$$ThrowOnError(..AddDecisionProcess())
@@ -147,6 +148,7 @@ ClassMethod BuildCubes() As %Status
     set sc = $$$OK
     for cube = "BGSupplierDelivery", "BGLotFreshness", "BGOrderService", "BGHumidity", "BGProblems" {
         continue:(cube = "BGProblems")&&'##class(%Dictionary.CompiledClass).%ExistsId("BasketGuard.Cube.Problems")
+        continue:(cube = "BGHumidity")&&'##class(%Dictionary.CompiledClass).%ExistsId("BasketGuard.Cube.Humidity")
         set s = ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0)
         set:$$$ISERR(s) sc = $$$ADDSC(sc, s)
     }

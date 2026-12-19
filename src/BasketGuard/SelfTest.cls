@@ -113,7 +113,8 @@ ClassMethod Weather(Output detail As %String, arg = "") As %Boolean
     set running = (state = 1)
     set enabled = ##class(Ens.Director).IsItemEnabled(##class(BasketGuard.Installer).#ITEM)
     set loc = ##class(BasketGuard.Weather.Monitor).#LOCATION, now = ##class(BasketGuard.Weather.Monitor).NowUTC(), until = ##class(BasketGuard.Weather.Monitor).NowUTC(2)
-    &sql(SELECT COUNT(*), MAX(source) INTO :hours, :source FROM BasketGuard_Data.HumidityReading WHERE locationId = :loc AND readingTime BETWEEN :now AND :until)
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS hours, MAX(source) AS source FROM SC_Data.BGWeatherReading WHERE locationId = ? AND readingTime BETWEEN ? AND ?", loc, now, until)
+    if rs.%Next() set hours = rs.hours, source = rs.source
     set detail = "production "_$select(running: "running", 1: "not running")_", weather service "_$select(enabled: "on", 1: "off")_", "_+$get(hours)_" forecast hours stored ("_$get(source)_")"
     quit running && enabled && ($get(hours) > 0)
 }

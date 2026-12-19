@@ -119,6 +119,10 @@ check("SCO raised the humidity issue itself, through the damp-air issue KPI",
       [(i.get("uid"), i.get("triggerType"), i.get("triggerObjectId")) for i in hum])
 code, probs = call("/api/SC/scdata/v1/bgproblems")
 plist = probs if isinstance(probs, list) else (probs.get("items") or probs.get("data") or [])
+for path, least in (("bgzones", 4), ("bgzonereadings", 100), ("bgweatherreadings", 48), ("bgzoneslots", 10), ("bghumiditylimits", 3)):
+    code, rows = call("/api/SC/scdata/v1/" + path)
+    rows = rows if isinstance(rows, list) else (rows.get("items") or rows.get("data") or [])
+    check(f"BasketGuard's own data is an SCO custom object in SCO's Data API: /{path}", code == 200 and len(rows) >= least, (code, len(rows)))
 check("the problems behind the issues are SCO custom-object records in SCO's Data API",
       code == 200 and any(p.get("kind") == "zone" and p.get("state") == "open" for p in plist), str(probs)[:300])
 code, v = kpi("BG_WarehouseHumidity")
