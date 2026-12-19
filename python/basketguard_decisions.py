@@ -74,8 +74,10 @@ def zone_case(plan):
     return {"kind": "zone", "category": "Humidity", "objectType": "Location", "objectId": plan["location"],
             "title": "Damp air at %.0f%% outside: %s of stock above its limit" % (peak, usd(total)),
             "atStake": money(total),
-            "root": "Outside humidity peaks at %.0f%% (%s). Each zone follows outside air by a line learned from our sample logger data (synthetic, made for this demo), so %s go above the limit for the items stored there."
-                    % (peak, {"open-meteo": "Open-Meteo forecast", "sample-file": "bundled sample forecast"}.get(plan["forecast"].get("source"), "forecast"), _names(moves + plan["unmoved"], "fromZoneName")),
+            "root": "Outside humidity peaks at %.0f%% (%s). Each zone follows outside air by a line learned from our sample logger data (synthetic, made for this demo), so %s %s above the limit for the items stored there."
+                    % (peak, {"open-meteo": "today's live Open-Meteo forecast", "sample-file": "bundled sample forecast"}.get(plan["forecast"].get("source"), "forecast"),
+                       _names(moves + plan["unmoved"], "fromZoneName"),
+                       "go" if len({m["fromZoneName"] for m in moves + plan["unmoved"]}) > 1 else "goes"),
             "impact": "%s across %s would go %s." % (usd(total), count(len(moves) + len(plan["unmoved"]), "stock slot"),
                                                      "soft, sticky or bloomed") + held_out,
             "recommendation": "Move %s to %s before the peak." % (count(units(moves), "unit"), _names(moves, "toZoneName")),
@@ -100,7 +102,7 @@ def shortage_case(brief, costs, lead_days):
     if expedited:
         e = expedited
         covers = e["qty"] >= short
-        hours = max(0, (dt(e["likely"]) - now).total_seconds() / 3600)
+        hours = 1   # one call to the supplier; the arrival date is in the text
         what = "shipment already on the way" if e["type"] == "in transit" else "open purchase order"
         arrives = day(now)
         if late_truck:
@@ -118,10 +120,19 @@ def shortage_case(brief, costs, lead_days):
                            "supplierId": e["supplierId"], "shipment": e.get("shipment"),
                            "purchaseOrder": e.get("purchaseOrder"), "line": e.get("purchaseOrderLine"),
                            "arrives": arrives, "previousLikely": e["likely"]}, recommended=covers))
+    why_best = None
+    if best:
+        why_best = "%s has the best on-time record (%s%%)." % (best["supplier"], best["onTimePct"])
+    if late_truck and best and best["supplierId"] == expedited.get("supplierId"):
+        # Do not buy more from the supplier whose truck for this part is already late.
+        other = next((x for x in s.get("partSuppliers", []) if x["supplierId"] != best["supplierId"]), None)
+        if other:
+            why_best = "%s is on time %s%% of the time, the best of this part's other suppliers; %s truck is already late." % (other["supplier"], other["onTimePct"], owner(best["supplier"]))
+            best = other
     if best:
         opts.append(option(len(opts) + 1, "Buy %s extra from %s" % (count(short, "unit"), best["supplier"]),
-                           "%s has the best on-time record (%s%%). %s at what CrunchCo usually pays; the usual lead time is %s."
-                           % (best["supplier"], best["onTimePct"], usd(cost_extra), count(lead_days.get(s["part"]) or 0, "day") if lead_days.get(s["part"]) else "not on file"),
+                           "%s %s at what CrunchCo usually pays; the usual lead time is %s."
+                           % (why_best, usd(cost_extra), count(lead_days.get(s["part"]) or 0, "day") if lead_days.get(s["part"]) else "not on file"),
                            cost_extra, (lead_days.get(s["part"]) or 0) * 24, {"type": "buy", "supplier": best["supplier"], "supplierId": best["supplierId"],
                             "arrives": day(now + timedelta(days=max(1, lead_days.get(s["part"]) or 0))), "units": short},
                            recommended=not opts or not opts[0]["recommended"]))

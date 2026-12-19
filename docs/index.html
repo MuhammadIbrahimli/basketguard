@@ -273,13 +273,14 @@
     </div>
   </main>
 </div>
-<script>window.BG_STATIC = {"savedAt": "2026-12-19 00:33 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-19 01:19 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const usd = v => "$" + Number(v || 0).toLocaleString("en-US", {minimumFractionDigits:0, maximumFractionDigits:0});
 const num = v => Number(v || 0).toLocaleString("en-US");
+const addDays = (s, n) => { const d = new Date(String(s).slice(0, 10) + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const fmtDay = s => { if (!s) return ""; const d = new Date(s.slice(0,10) + "T12:00:00"); const o = {weekday:"short", month:"short", day:"numeric"}; if (Math.abs(d - Date.now()) > 200 * 864e5) o.year = "numeric"; return d.toLocaleDateString("en-US", o); };
 const fmtLong = s => new Date(s.slice(0,10) + "T12:00:00").toLocaleDateString("en-US", {weekday:"long", month:"long", day:"numeric", year:"numeric"});
 const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
@@ -313,15 +314,25 @@ async function kpi(name, expand) {
   const d = await get("/kpi/" + name + (expand ? "?expandDimension=" + expand : ""));
   return d.values || [];
 }
-function tile(label, value, cls, kpiName, badWord) {
+function tile(label, value, cls, kpiName, badWord, target) {
   const word = {good: "On target", warn: "Watch", bad: badWord || "Off target"}[cls];
-  return `<div class="kpi"><div class="l">${esc(label)}</div><div class="v">${value}</div>${word ? tag(cls, word) : ""}<div class="k">SCO Business KPI <span>${esc(kpiName)}</span></div></div>`;
+  return `<div class="kpi"><div class="l">${esc(label)}</div><div class="v">${value}</div>${word ? tag(cls, word) : ""}${target ? `<div class="k">Target: ${esc(target)}</div>` : ""}<div class="k">SCO Business KPI <span>${esc(kpiName)}</span></div></div>`;
 }
 
 // Two refreshes can overlap (the page load and the one after a decision).
 // Only the newest request of each panel may draw, so an older, slower answer
 // never paints yesterday's numbers over the new ones.
 const loadSeq = {};
+// Every receipt on the way for a short part, late trucks first, so the table and the
+// headline name the same delivery.
+function inboundList(rows, asOf) {
+  if (!rows || !rows.length) return tag("bad", "none");
+  const today = String(asOf || "").slice(0, 10);
+  const late = r => r.type === "in transit" && r.eta && String(r.eta).slice(0, 10) < today;
+  const sorted = rows.slice().sort((a, b) => (late(b) - late(a)) || String(a.eta || a.likely).localeCompare(String(b.eta || b.likely)));
+  return sorted.slice(0, 3).map(r => `${esc(r.supplier)}, ${num(r.qty)} units<br><span class="muted">${late(r) ? "truck due " + fmtDay(r.eta) + ", late" : r.type === "in transit" ? "truck on the way" : "open order"}; likely ${fmtDay(r.likely)}</span>`).join("<br>") +
+    (rows.length > 3 ? `<br><span class="muted">and ${rows.length - 3} more</span>` : "");
+}
 function latestOnly(name) { const n = (loadSeq[name] = (loadSeq[name] || 0) + 1); return () => loadSeq[name] === n; }
 async function loadTiles() {
   const isLatest = latestOnly("tiles");
@@ -334,11 +345,11 @@ async function loadTiles() {
     const show = (x, f) => none(x) ? "–" : f(x);
     const rate = (x, cls) => none(x) ? "" : cls;
     $("tiles").innerHTML =
-      tile("Suppliers on time (delivered by promised date)", show(v(ot), x => x + "%"), rate(v(ot), v(ot) >= 90 ? "good" : v(ot) >= 75 ? "warn" : "bad"), "BG_SupplierOnTime") +
-      tile("Stock that can no longer ship", show(v(us), x => x + "%"), rate(v(us), v(us) <= 10 ? "good" : v(us) <= 25 ? "warn" : "bad"), "BG_UnshippableStock") +
-      tile("Store orders past ship date", show(v(lo), num), rate(v(lo), v(lo) == 0 ? "good" : v(lo) < 20 ? "warn" : "bad"), "BG_LateStoreOrders") +
-      tile("Value of those late orders", show(v(lv), usd), rate(v(lv), v(lv) == 0 ? "good" : "bad"), "BG_LateOrderValue") +
-      tile("Peak humidity, next 48 h", show(h, x => x + "%"), rate(h, h >= 80 ? "bad" : h >= 70 ? "warn" : "good"), "BG_WarehouseHumidity", "Above alert");
+      tile("Suppliers on time (delivered by promised date)", show(v(ot), x => x + "%"), rate(v(ot), v(ot) >= 90 ? "good" : v(ot) >= 75 ? "warn" : "bad"), "BG_SupplierOnTime", null, "90% or more") +
+      tile("Share of stock units that can no longer ship", show(v(us), x => x + "%"), rate(v(us), v(us) <= 10 ? "good" : v(us) <= 25 ? "warn" : "bad"), "BG_UnshippableStock", null, "10% or less") +
+      tile("Store orders past ship date", show(v(lo), num), rate(v(lo), v(lo) == 0 ? "good" : v(lo) < 20 ? "warn" : "bad"), "BG_LateStoreOrders", null, "0") +
+      tile("Value of those late orders", show(v(lv), usd), rate(v(lv), v(lv) == 0 ? "good" : "bad"), "BG_LateOrderValue", null, "$0") +
+      tile("Peak humidity, next 48 h", show(h, x => x + "%"), rate(h, h >= 80 ? "bad" : h >= 70 ? "warn" : "good"), "BG_WarehouseHumidity", "Above alert", "under 80%");
   } catch (e) { $("tiles").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
@@ -358,8 +369,8 @@ async function loadMonday() {
     // The decisions above cover short parts, damp air and spoiling stock; late orders stay a note.
     const also = d.actions.filter(a => a.kind === "orders");
     $("actions").innerHTML = also.map(a => `<li>${tag("bad", "Late orders")} ${esc(a.text)}</li>`).join("");
-    $("shortages").innerHTML = d.shortages.length ? `<table><tr><th>Part</th><th class="n">Short</th><th class="n">Orders</th><th class="n">Value</th><th>First due</th><th>Next delivery</th></tr>` +
-      d.shortages.map(s => `<tr><td><b>${esc(s.name)}</b><br><span class="muted">${esc(s.baskets.join(", "))}</span></td><td class="n">${num(Math.round(s.unitsShort))}</td><td class="n">${s.ordersAtRisk}</td><td class="n">${usd(s.valueAtRisk)}</td><td>${fmtDay(s.firstShipBy)}</td><td>${s.inboundSoon[0] ? `${fmtDay(s.inboundSoon[0].likely)}<br><span class="muted">${esc(s.inboundSoon[0].supplier)}, ${num(s.inboundSoon[0].qty)} units</span>` : tag("bad", "none")}</td></tr>`).join("") + "</table>"
+    $("shortages").innerHTML = d.shortages.length ? `<table><tr><th>Part</th><th class="n">Short</th><th class="n">Orders</th><th class="n">Value</th><th>First due</th><th>On the way</th></tr>` +
+      d.shortages.map(s => `<tr><td><b>${esc(s.name)}</b><br><span class="muted">${esc(s.baskets.join(", "))}</span></td><td class="n">${num(Math.round(s.unitsShort))}</td><td class="n">${s.ordersAtRisk}</td><td class="n">${usd(s.valueAtRisk)}</td><td>${fmtDay(s.firstShipBy)}</td><td>${inboundList(s.inboundSoon, d.asOf)}</td></tr>`).join("") + "</table>"
       + `<p class="muted">Arrival dates are likely dates: the supplier's promised date plus their average delay so far.</p>`
       : "<p>Every store order due in the next two weeks can be packed from stock and deliveries on the way.</p>";
     $("whatif").hidden = !d.shortages.length;
@@ -378,7 +389,7 @@ async function loadMonday() {
       (h.valueExpired != null ? `<p>${usd(h.valueExpired)} already expired; ${usd(h.valueExpiring)} more expires inside the ship window. <span class="muted">Value at what CrunchCo pays per unit (its purchase orders).</span></p>` : "") +
       (d.headline.lotsExpiringOrExpired > 12 ? `<p class="muted">${d.headline.lotsExpiringOrExpired - 12} more lots in the API: GET ${esc(API)}/monday</p>` : "") : "<p>No lots are expired or inside the ship window.</p>";
     const sup = d.suppliers;
-    const byName = Object.fromEntries((await kpi("BG_SupplierOnTime", "supplier")).map(x => [x.label, x.details && x.details.baseValue ? +(100 * x.details.rawValue / x.details.baseValue).toFixed(1) : x.value]));
+    const byName = Object.fromEntries((await kpi("BG_SupplierOnTime", "supplier")).map(x => [x.label, x.details && x.details.baseValue ? (100 * x.details.rawValue / x.details.baseValue).toFixed(1) : x.value]));
     $("suppliers").innerHTML = `<table><tr><th>Supplier</th><th style="width:36%">On time</th><th class="n">Late, avg days</th><th class="n">In transit past promise</th></tr>` +
       sup.map(s => { const p = byName[s.supplier] ?? s.onTimePct; const c = p >= 90 ? "var(--pine)" : p >= 75 ? "var(--ink)" : "var(--brick)";
         return `<tr><td>${esc(s.supplier)}</td><td><div class="bar"><span style="width:${p}%;background:${c}"></span></div><span class="muted">${p}% of ${s.delivered}</span></td><td class="n">${s.avgDaysLateWhenLate}</td><td class="n">${s.inTransitPastPromise} of ${s.inTransit}</td></tr>`; }).join("") + "</table>";
@@ -424,7 +435,8 @@ async function loadChristmas() {
     $("xmasDays").textContent = d.daysLeft > 0 ? `Christmas Eve countdown · ${d.daysLeft} day${d.daysLeft === 1 ? "" : "s"} left` : "Christmas Eve countdown";
     if (!n) { $("xmasLede").textContent = "No open store orders ask for delivery by Christmas Eve."; $("xmasWhy").textContent = ""; $("xmasDaysStrip").innerHTML = ""; $("xmasStores").textContent = ""; $("xmasDef").textContent = d.definition || ""; return; }
     $("xmasLede").textContent = d.byChristmasEve === n
-      ? `All ${num(n)} Christmas orders (${usd(d.value)}) reach their stores by ${eve}.`
+      ? (d.onAskedDate === n ? `All ${num(n)} Christmas orders (${usd(d.value)}) reach their stores by the day asked, before ${eve}.`
+        : `${num(d.onAskedDate)} of ${num(n)} Christmas orders land by the day the store asked; all ${num(n)} (${usd(d.value)}) reach their stores by ${eve}.`)
       : `${num(d.byChristmasEve)} of ${num(n)} Christmas orders reach their stores by ${eve}; ${num(n - d.byChristmasEve)} would miss it.`;
     // Two separate questions, answered apart so they don't read as a contradiction:
     // does the order make Christmas Eve, and does it land by the day the store asked for?
@@ -437,6 +449,12 @@ async function loadChristmas() {
     let whyText = `${num(d.onAskedDate)} land on or before the day the store asked for.`;
     if (late) whyText += ` ${num(late)} land later than that day${d.byChristmasEve === n ? ", but still before Christmas Eve" : ""}: ${why.join("; ")}.`;
     if (d.noStock) whyText += ` ${num(d.noStock)} ${d.noStock === 1 ? "has" : "have"} no stock coming.`;
+    // Explain the empty first days of the strip: nothing leaving today can land before the shortest truck time.
+    const truck = Object.values(d.truckDays || {}).filter(x => x > 0);
+    if (truck.length) {
+      const fast = Math.min(...truck), slow = Math.max(...truck);
+      whyText += ` Trucks to the stores take ${fast === slow ? fast : fast + " to " + slow} days, so nothing that leaves today lands before ${esc(fmtDay(addDays(d.asOf, fast)))}.`;
+    }
     $("xmasWhy").innerHTML = whyText;
     const days = d.days || [], top = Math.max(1, ...days.map(x => Math.max(x.arrive, x.wanted)));
     if ($("xmasDaysStrip").style) $("xmasDaysStrip").style.gridTemplateColumns = `repeat(${Math.max(1, days.length)},minmax(0,1fr))`;

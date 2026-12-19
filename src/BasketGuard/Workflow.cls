@@ -71,7 +71,7 @@ ClassMethod Status(issue As SC.Data.Issue, a) As %DynamicObject
 {
     if issue.status = "workflow" && $isobject(a) && (a.status = "workflow") && (a.workflowId '= "") {
         if $data(^BasketGuard("workflowSubmit", issue.uid)) quit {"status": "pending", "message": "SCO is completing this decision."}
-        quit {"status": "waiting", "message": "Waiting for BasketGuard Planner in SCO workflow"}
+        quit {"status": "waiting", "message": "Waiting for your decision (an SCO Workflow task for the BasketGuard Planner role)."}
     }
     if issue.status = "workflow action triggered" quit {"status": "pending", "message": "SCO is carrying out the selected option."}
     if issue.status = "workflow action error" quit {"status": "error", "message": "SCO could not carry out this task. No automatic retry."}

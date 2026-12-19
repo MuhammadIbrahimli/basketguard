@@ -629,7 +629,9 @@ ClassMethod UndoLocked(uid, why, user) As %DynamicObject [ Private ]
     tstart
     do ..RestoreJSON(json)
     // The published Issue API has no reopen operation. Preserve the closed record.
-    set newUid = "BG-UNDO-"_$translate($zdatetime($ztimestamp, 8, 1), ": ", "")_"-"_$increment(^BasketGuard("undoSequence"))
+    // Keep the kind's own prefix so a reopened issue reads like any other on Sam's screen.
+    set prefix = $case(old.issueCategory, "Humidity": "BG-HUM", "BG-Shortage": "BG-SHT", "BG-Expiry": "BG-EXP", : "BG-ISS")
+    set newUid = prefix_"-"_$translate($zdatetime($ztimestamp, 8, 1), ": ", "")_"-R"_$increment(^BasketGuard("undoSequence"))
     set body = {"uid": (newUid), "issueCategory": (old.issueCategory),
         "impactedObjectType": (old.impactedObjectType), "impactedObjectId": (old.impactedObjectId),
         "source": "BasketGuard", "status": "open", "triggerType": "externalEvent", "triggerObjectId": "BasketGuard.Undo",
