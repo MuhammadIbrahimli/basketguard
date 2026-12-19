@@ -419,8 +419,15 @@ ClassMethod FinalizeWorkflow(uid As %String, aid As %Integer, choice As %String,
         if issueState '= "workflow action triggered" quit ..WorkflowFailure(uid, $$$ERROR($$$GeneralError, "SCO did not confirm the submitted workflow transition. Current status: "_issueState))
     }
     if actor = "" quit ..WorkflowFailure(uid, $$$ERROR($$$GeneralError, "SCO did not supply the signed-in planner's name."))
-    lock +^BasketGuard("decisions"):10
-    else  quit $$$ERROR($$$GeneralError, "Another decision is being saved.")
+    // A busy dashboard can hold the decision lock for a few seconds on a small server.
+    // Wait, and if it never frees, mark the SCO task failed so the card never hangs on "carrying out".
+    lock +^BasketGuard("decisions"):120
+    if '$test {
+        set sc = ..WorkflowFailure(uid, $$$ERROR($$$GeneralError, "Another decision was being saved for two minutes; nothing was changed."))
+        if submitted '= "" do ##class(SC.Core.Util.IssueUtil).WorkflowActionStatus(uid, 0)
+        kill ^BasketGuard("workflowSubmit", uid)
+        quit sc
+    }
     try {
         set r = ..DecideLocked(uid, choice, why, actor, 1, aid)
         if r.httpStatus '= 200 set sc = $$$ERROR($$$GeneralError, r.error)
@@ -663,6 +670,25 @@ ClassMethod UTCAgo(seconds As %Integer) As %String
     quit $zdatetime(d_","_t, 3)
 }
 
+/// A choice SCO accepted but whose effect never ran (or failed) has no BasketGuard decision.
+/// Reset retires that SCO issue so a fresh one is analysed, instead of a card that waits forever.
+ClassMethod RetireStuck() [ Private ]
+{
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT i.uid AS uid FROM SC_Data.Issue i WHERE i.source = 'BasketGuard' AND i.status IN ('workflow action triggered','workflow action error') AND NOT EXISTS (SELECT 1 FROM BasketGuard_Data.Decision d WHERE d.issueUid = i.uid)")
+    while rs.%Next() {
+        set uid = rs.uid, sentAt = +$listget($get(^BasketGuard("workflowSubmit", uid)), 5)
+        // A choice sent in the last two minutes may still be finishing.
+        continue:sentAt&&((##class(BasketGuard.Demo).Now() - sentAt) < 120)
+        kill ^BasketGuard("workflowSubmit", uid)
+        set r = ..Sco("CloseIssue", uid, {"comment": "Demo reset: the earlier choice never finished, so BasketGuard asks SCO for a fresh analysis."})
+        if r.Status '= "Success" {
+            // Older SCO builds refuse to close a task in this state; close the record directly.
+            do ##class(BasketGuard.IssueApi).Update(uid, {"status": "closed"})
+        }
+        do ..Stamp(uid, "noLongerValid", "Demo reset: the earlier choice never finished. A new issue will be analysed.", "BasketGuard")
+    }
+}
+
 /// POST /demo/reset: put the demo back as it was installed (zones, lots, as-of date) and
 /// forget the decisions. Closed SCO issues stay closed, as history.
 ClassMethod Reset() As %DynamicObject
@@ -671,6 +697,7 @@ ClassMethod Reset() As %DynamicObject
     else  quit {"reset": false, "error": "Another decision is being saved. Try again."}
     set transaction = $tlevel
     try {
+        do ..RetireStuck()
         tstart
         set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM BasketGuard_Data.Decision WHERE kind = 'shortage' AND undoneAt IS NULL ORDER BY ID DESC")
         while rs.%Next() {
