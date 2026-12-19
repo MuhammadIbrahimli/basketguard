@@ -7,7 +7,8 @@
 /// - summaries, descriptions, query parameters and example bodies come from the doc comment
 ///   of the method each route calls. The first comment line may name the route with example
 ///   query values, e.g. "GET /lots/next/{item}?location=LOC-WARE-001&amp;asOf=2026-12-14 — text";
-///   a JSON object on that line ("PUT /asof {...}") becomes the example request body.
+///   a JSON object on that line ("PUT /asof {...}") becomes the example request body;
+///   a "Response: {...}" line gives an example answer, from which the response schema is inferred.
 /// - nested Map entries (Forward to another REST class) are followed.
 /// BasketGuard serves it at /api/basketguard/openapi.json and the explorer at /api/basketguard/docs.
 Class BasketGuard.OpenAPI
@@ -30,6 +31,22 @@ ClassMethod SpecJSON(className As %String, basePath As %String = "", title As %S
     def class_doc(cls):
         rows = list(iris.sql.exec("SELECT Description FROM %Dictionary.CompiledClass WHERE ID = ?", cls))
         return (rows[0][0] or "") if rows else ""
+
+    def schema_of(v):
+        # Response schema inferred from the example in the method's doc comment ("Response: {...}").
+        if isinstance(v, bool):
+            return {"type": "boolean"}
+        if isinstance(v, int):
+            return {"type": "integer"}
+        if isinstance(v, float):
+            return {"type": "number"}
+        if isinstance(v, str):
+            return {"type": "string"}
+        if isinstance(v, list):
+            return {"type": "array", "items": schema_of(v[0]) if v else {}}
+        if isinstance(v, dict):
+            return {"type": "object", "properties": {k: schema_of(x) for k, x in v.items()}}
+        return {"nullable": True}
 
     paths, tags, seen = {}, [], set()
 
@@ -54,6 +71,14 @@ ClassMethod SpecJSON(className As %String, basePath As %String = "", title As %S
             path = re.sub(r":([A-Za-z0-9_]+)", r"{\1}", full) or "/"
             pnames = re.findall(r":([A-Za-z0-9_]+)", full)
             d = doc(cls, call).replace("\r", "")
+            example = None
+            at = d.find("Response:")
+            if at >= 0:
+                try:
+                    example, end = json.JSONDecoder().raw_decode(d[at + 9:].lstrip())
+                    d = d[:at]
+                except ValueError:
+                    example = None
             lines = [l.strip() for l in d.split("\n")]
             first = lines[0] if lines else ""
             rest = " ".join(l for l in lines[1:] if l)
@@ -85,6 +110,9 @@ ClassMethod SpecJSON(className As %String, basePath As %String = "", title As %S
             op = {"operationId": opid, "tags": [tag], "summary": summary[:120],
                   "responses": {"200": {"description": "JSON", "content": {"application/json": {"schema": {"type": "object"}}}},
                                 "401": {"description": "Missing or wrong credentials"}}}
+            if example is not None:
+                op["responses"]["200"] = {"description": "JSON (example trimmed to one item per list)",
+                                          "content": {"application/json": {"schema": schema_of(example), "example": example}}}
             if summary != first or rest:
                 op["description"] = (summary + (" " + rest if rest else "")).strip()
             params = [{"name": p, "in": "path", "required": True, "schema": {"type": "string"}} for p in pnames]

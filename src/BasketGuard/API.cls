@@ -91,6 +91,7 @@ ClassMethod Health() As %Status
 }
 
 /// GET /lots/next/{item}?location=LOC-WARE-001&asOf=2026-12-14&windowDays=21 — next lot to pick (first expiring lot that still clears the ship window), with every skipped lot and why. asOf defaults to the app's as-of date (GET /asof), the same day the dashboard shows; days are whole calendar days.
+/// Response: {"item": "PART003", "itemName": "Butter Sugar Cookies (12 ct)", "asOf": "2026-12-14", "shipWindowDays": 21, "nextLot": {"lot": "111f92ef-a269-4ef6-8e60-475015b0d418", "inventoryId": "111f92ef-a269-4ef6-8e60-475015b0d418", "location": "LOC-WARE-001", "quantity": 2960, "uom": "Each", "expirationDate": "2027-01-11 14:26:00", "daysToExpiry": 28}, "found": true, "skipped": [{"lot": "d9abe5f0-6cc5-4c2d-afac-3991f6893ea7", "inventoryId": "d9abe5f0-6cc5-4c2d-afac-3991f6893ea7", "location": "LOC-WARE-001", "quantity": 1690, "uom": "Each", "expirationDate": "2026-12-14 11:53:00", "daysToExpiry": 0, "reason": "expired"}], "summary": {"expiredLots": 1, "tooSoonLots": 4, "shippableLots": 3, "shippableUnits": 9400}, "message": "Pick lot 111f92ef-a269-4ef6-8e60-475015b0d418 (2960 Each, expires 2027-01-11)."}
 ClassMethod NextLot(item As %String) As %Status
 {
     quit ..LeaseRoute("LiveNextLot", "read", item)
@@ -125,6 +126,7 @@ ClassMethod LiveZoneAccuracy() As %Status [ Private ]
 }
 
 /// GET /zones[?outdoorPeak=95] — zone-by-zone humidity plan from BasketGuard's own dataset
+/// Response: {"location": "LOC-WARE-001", "asOf": "2026-12-14 08:00:00", "forecast": {"source": "open-meteo", "peakOutdoorRH": 86.0, "at": "2026-12-20 02:00:00"}, "headline": "$54,805 of stock in 5 slots (9,106 units) will sit above its humidity limit; move 9,106...", "shipWindowDays": 21, "unshippableUnitsLeftOut": 73024, "accuracy": {"summary": "Checked on our synthetic loggers: off by 1.6 %RH on average; 704 of 720 above/below-lim...", "zones": [{"zoneId": "Z-AISLE-B", "maeRH": 1.94, "worstMissRH": 6.0, "confidence": "checked"}]}, "zones": [{"zoneId": "Z-DOCK-A", "name": "Dock A, beside bay doors 1-4", "shortName": "Dock A", "nearDockDoors": true, "dehumidifier": false, "freeCapacityUnits": 2000, "readings": 336, "base": 13.27, "gain": 0.734, "r2": 0.915, "confidence": "checked", "productsAtRisk": 4, "unitsAtRisk": 7394, "predictedPeakRH": 76.4}], "moves": [{"productId": "PART013", "name": "Caramel Popcorn Tin", "family": "Popcorn", "limitRH": 60.0, "whatGoesWrong": "Caramel coating turns sticky", "fromZone": "Z-DOCK-A", "fromZoneName": "Dock A", "fromPeakRH": 76.4, "units": 2040, "overBy": 16.4, "unitCost": 6.5, "valueAtRisk": 13260.0, "toZone": "Z-MEZZ-C", "toZoneName": "Mezzanine C", "toPeakRH": 47.1, "unitsToMove": 2040, "value": 13260.0, "confidence": "checked", "confidenceNote": ""}], "unmoved": [], "unitsToMove": 9106, "valueAtRisk": 54804.5, "valueMoved": 54804.5, "valueNotMoved": 0.0, "currency": "USD", "dataset": "BasketGuard own dataset (data/own), synthetic logger readings, see data/own/README.md"}
 ClassMethod ZonePlan() As %Status
 {
     quit ..LeaseRoute("LiveZonePlan", "read")
@@ -139,6 +141,7 @@ ClassMethod LiveZonePlan() As %Status [ Private ]
 }
 
 /// GET /shortages/whatif?part=PART001&units=50&arrives=2026-12-16 — what-if for a short part: if this many more units arrive on this date, which waiting store orders ship on their date, which still wait, and when the last one ships.
+/// Response: {"asOf": "2026-12-14 08:00:00", "part": "PART001", "name": "Candy Canes (12 ct)", "delivery": {"units": 50.0, "arrives": "2026-12-14"}, "baselineInbound": [{"arrives": "2026-12-15", "units": 290.0, "type": "open PO", "supplierId": "SUP-0002", "purchaseOrder": "75ec0d2d-690f-4f17-a5a9-0049c7bacb58", "purchaseOrderLine": "75ec0d2d-690f-4f17-a5a9-0049c7bacb58-30", "promised": "2026-12-14", "likely": "2026-12-15"}], "before": {"ordersWaiting": 23, "valueWaiting": 1994.58, "notCovered": 0, "lastShips": "2026-12-15"}, "after": {"ordersWaiting": 0, "valueWaiting": 0.0, "notCovered": 0, "lastShips": null}, "ordersFreed": 23, "valueFreed": 1994.58, "summary": "With 50 more Candy Canes (12 ct) on Mon, Dec 14, 23 store orders ($1,995) can ship today.", "orders": [{"order": "de9a5575-66ce-4c5f-ba9e-02d317e45ac9", "store": "Main Street Market", "shipBy": "2026-12-11", "value": 34.99, "before": "2026-12-15", "after": "2026-12-14", "waitingBefore": true, "waitingAfter": false, "daysSooner": 1, "stillWaitsFor": []}]}
 ClassMethod ShortageWhatIf() As %Status
 {
     quit ..LeaseRoute("LiveShortageWhatIf", "read")
@@ -160,6 +163,7 @@ ClassMethod LiveShortageWhatIf() As %Status [ Private ]
 }
 
 /// GET /suppliers/ontime — supplier scorecard, worst first: on-time %, average days late, shipments in transit past their promise.
+/// Response: {"asOf": "2026-12-14 08:00:00", "definition": "On time = delivered no later than the supplier's committed arrival date.", "suppliers": [{"supplierId": "SUP-0001", "supplier": "North Pole Confections", "delivered": 304, "onTime": 169, "late": 135, "inTransit": 13, "inTransitPastPromise": 5, "openPOs": 28, "openPOValue": 88487.5, "onTimePct": 55.6, "avgDaysLateWhenLate": 2.5, "expectedSlipDays": 1.1, "rating": "poor"}]}
 ClassMethod SupplierOnTime() As %Status
 {
     quit ..LeaseRoute("LiveSupplierOnTime", "read")
@@ -172,6 +176,7 @@ ClassMethod LiveSupplierOnTime() As %Status [ Private ]
 }
 
 /// GET /monday — Sam's Monday plan: actions, shortages by part, late store orders, expiring lots, suppliers.
+/// Response: {"asOf": "2026-12-14 08:00:00", "horizonDays": 14, "shipWindowDays": 21, "headline": {"openOrdersDue": 304, "openValueDue": 26894.71, "ordersAtRisk": 23, "valueAtRisk": 1994.58, "ordersAlreadyLate": 127, "partsShort": 1, "lotsExpiringOrExpired": 64, "valueExpired": 56897.5, "valueExpiring": 331546.0}, "actions": [{"priority": 1, "kind": "shortage", "part": "PART001", "text": "Candy Canes (12 ct): 50 units short for 23 store orders worth $1,994.58 (Gingerbread Ho..."}], "shortages": [{"part": "PART001", "name": "Candy Canes (12 ct)", "unitsShort": 50.0, "ordersAtRisk": 23, "valueAtRisk": 1994.58, "firstShipBy": "2026-12-11", "baskets": ["Gingerbread House Kit Basket"], "shippableStock": 70.0, "inboundSoon": [{"likely": "2026-12-15", "qty": 290.0, "supplier": "Golden Oven Bakery", "supplierOnTimePct": 56.5, "type": "open PO", "supplierId": "SUP-0002", "purchaseOrder": "75ec0d2d-690f-4f17-a5a9-0049c7bacb58", "purchaseOrderLine": "75ec0d2d-690f-4f17-a5a9-0049c7bacb58-30", "promised": "2026-12-14"}], "bestSupplier": {"supplier": "Cocoa Ridge Chocolatiers", "supplierId": "SUP-0003", "onTimePct": 67.0}, "partSuppliers": [{"supplier": "Cocoa Ridge Chocolatiers", "supplierId": "SUP-0003", "onTimePct": 67.0}]}], "ordersAtRisk": [{"order": "de9a5575-66ce-4c5f-ba9e-02d317e45ac9", "store": "Main Street Market", "shipBy": "2026-12-11", "alreadyLate": true, "value": 34.99, "baskets": [{"product": "PROD002", "name": "Peppermint Lovers Basket", "qty": 1.0}], "missingParts": [{"part": "PART001", "name": "Candy Canes (12 ct)", "short": 2.0}]}], "lateOrdersByStore": [{"store": "Hilltop General Store", "orders": 16, "value": 1229.77}], "expiringLots": [{"lot": "364c0237-587f-47e1-821e-b92595de7cc7", "item": "PART015", "itemName": "Chocolate Covered Pretzels (8 oz)", "quantity": 230.0, "expirationDate": "2026-11-21", "daysToExpiry": -23, "state": "expired", "value": 1092.5}], "suppliers": [{"supplierId": "SUP-0001", "supplier": "North Pole Confections", "delivered": 304, "onTime": 169, "late": 135, "inTransit": 13, "inTransitPastPromise": 5, "openPOs": 28, "openPOValue": 88487.5, "onTimePct": 55.6, "avgDaysLateWhenLate": 2.5, "expectedSlipDays": 1.1, "rating": "poor"}]}
 ClassMethod Monday() As %Status
 {
     quit ..LeaseRoute("LiveMonday", "read")
@@ -184,6 +189,7 @@ ClassMethod LiveMonday() As %Status [ Private ]
 }
 
 /// GET /christmas — Christmas Eve countdown: every open store order whose store asked for delivery by Dec 24, when it ships, when it lands at the store, and why it is late against the asked date.
+/// Response: {"asOf": "2026-12-14 08:00:00", "christmasEve": "2026-12-24", "daysLeft": 10, "definition": "Christmas orders: open store orders whose store asked for delivery by Christmas Eve. Sh...", "orders": 216, "value": 17046.57, "byChristmasEve": 216, "onAskedDate": 112, "afterChristmasEve": 0, "noStock": 0, "lateAgainstAsked": {"dateGone": 101, "parts": 2, "queue": 1}, "lateParts": [{"part": "Candy Canes (12 ct)", "orders": 2}], "truckDays": {"CUST003": 4, "CUST006": 3, "CUST005": 3, "CUST009": 3, "CUST001": 3, "CUST010": 3, "CUST008": 3, "CUST007": 3, "CUST004": 3, "CUST002": 3}, "days": [{"date": "2026-12-14", "arrive": 0, "wanted": 15}], "stores": [{"store": "Riverbend Pharmacy", "late": 18, "orders": 29}], "list": [{"order": "6950087e-5fca-46df-bba4-d7ce3f77d40e", "store": "Northpoint Foods", "storeId": "CUST004", "value": 49.99, "wanted": "2026-12-12", "truckDays": 3, "ships": "2026-12-14", "arrives": "2026-12-17", "status": "by Christmas Eve", "why": "the asked date is closer than a truck can make it"}]}
 ClassMethod Christmas() As %Status
 {
     quit ..LeaseRoute("LiveChristmas", "read")
@@ -196,6 +202,7 @@ ClassMethod LiveChristmas() As %Status [ Private ]
 }
 
 /// GET /humidity — stored hourly humidity around now, the alert threshold and open humidity issues (times in UTC).
+/// Response: {"location": "LOC-WARE-001", "threshold": 80, "timesAreUTC": true, "now": "2026-12-19 06:59:15", "hours": [{"time": "2026-12-18 07:00:00", "rh": 80, "tempC": -1.4, "source": "open-meteo"}], "openIssues": [{"uid": "BG-HUM-20261219044912", "description": "Humidity 86% forecast at the warehouse, 12-20 02:00 UTC. Protect cookies.", "severity": 2, "urgency": 2, "created": "2026-12-19 04:49:12.688"}]}
 ClassMethod Humidity() As %Status
 {
     quit ..LeaseRoute("LiveHumidity", "read")
@@ -225,6 +232,7 @@ ClassMethod LiveHumidityPoll() As %Status [ Private ]
 
 /// GET /kpi/{name}[?expandDimension=x] — SCO Business KPI value from SCO's own KPI code
 /// (the class behind /api/SC/scbi/v1/kpi/values), so the dashboard needs only one login.
+/// Response: {"kpiName": "BG_SupplierOnTime", "values": [{"label": "kpi", "value": 60, "details": {"rawValue": 994, "baseValue": 1667}}]}
 ClassMethod KpiValue(name As %String) As %Status
 {
     quit ..LeaseRoute("LiveKpiValue", "read", name)
@@ -333,6 +341,7 @@ ClassMethod LiveSetAsOf() As %Status [ Private ]
 }
 
 /// GET /decisions — problems to decide as open SCO Issues, with the options SCO's issue analysis saved, the cost of doing nothing and today's decisions.
+/// Response: {"asOf": "2026-12-14 08:00:00", "currency": "USD", "headline": "23 store orders wait for 50 more Candy Canes (12 ct). Chase Cocoa Ridge Chocolatiers' t...", "costOfDoingNothing": 445242.58, "recommendedSaves": 222572.08, "estimateNote": "Estimates, not measured savings. recommendedSaves assumes local outlets pay back about ...", "open": [{"uid": "BG-SHT-20261219045103-R60", "kind": "shortage", "title": "Candy Canes (12 ct) short: $1,995 of store orders waiting", "atStake": 1994.58, "severity": 2, "urgency": 1, "opened": "2026-12-19 04:51:03.813", "analysis": {"status": "ready", "run": 1, "analysisId": "113", "rootCause": "Candy Canes (12 ct) is 50 units short for 23 store orders (Gingerbread House Kit Basket...", "impact": "$1,995 of store orders cannot be packed.", "recommendation": "Chase Cocoa Ridge Chocolatiers' late truck", "options": [{"number": "1", "name": "Chase Cocoa Ridge Chocolatiers' late truck", "description": "A truck with 440 units left Cocoa Ridge Chocolatiers and was due Tue, Dec 8; it is now ...", "costImpact": 0, "timeImpact": 1, "recommended": 1}], "analysedAt": "2026-12-19 04:52:00.427"}, "workflow": {"status": "waiting", "message": "Waiting for your decision (an SCO Workflow task for the BasketGuard Planner role)."}}], "pending": 0, "done": [], "lastFailure": "", "how": "Each problem is an SCO Issue. The planner chooses one native scenario. The card shows w..."}
 ClassMethod DecisionsState() As %Status
 {
     quit ..LeaseRoute("LiveDecisionsState", "read")
