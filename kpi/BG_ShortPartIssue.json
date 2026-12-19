@@ -1,0 +1,20 @@
+{
+  "name": "BG_ShortPartIssue",
+  "label": "Open problems: short part",
+  "description": "A part is short for store orders that are due. SCO raises one issue for each open BasketGuard problem of this kind.",
+  "type": "DeepSee",
+  "baseObject": "BGProblem",
+  "status": "Active",
+  "issueKpi": true,
+  "defaultIssueSeverity": 2,
+  "analysisService": "BasketGuard.BP.DecisionAnalysis",
+  "watchingThreshold": 1,
+  "warningThreshold": 1,
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "BGProblems",
+    "kpiMeasure": "Problems",
+    "valueType": "raw",
+    "kpiConditions": ["[Kind].[H1].[Kind].&[shortage]", "[State].[H1].[State].&[open]"]
+  }
+}

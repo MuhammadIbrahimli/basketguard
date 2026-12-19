@@ -1,0 +1,54 @@
+{
+  "objectName": "BGProblem",
+  "description": "A warehouse problem BasketGuard found for Sam to decide. Issue KPIs list the open ones and SCO raises and closes one Issue for each",
+  "attributes": [
+    {
+      "name": "kind",
+      "dataType": "String",
+      "maxLength": 20,
+      "required": 1,
+      "description": "shortage or zone or expiry"
+    },
+    {
+      "name": "state",
+      "dataType": "String",
+      "maxLength": 20,
+      "required": 1,
+      "description": "open or decided or gone"
+    },
+    {
+      "name": "objectType",
+      "dataType": "String",
+      "maxLength": 50,
+      "required": 0,
+      "description": "SCO object type the problem is about"
+    },
+    {
+      "name": "objectId",
+      "dataType": "String",
+      "maxLength": 50,
+      "required": 0,
+      "description": "uid of that SCO object"
+    },
+    {
+      "name": "title",
+      "dataType": "String",
+      "maxLength": 256,
+      "required": 0,
+      "description": "One line for Sam"
+    },
+    {
+      "name": "atStake",
+      "dataType": "Numeric",
+      "required": 0,
+      "description": "Dollars at stake as an estimate"
+    },
+    {
+      "name": "reopenedFrom",
+      "dataType": "String",
+      "maxLength": 50,
+      "required": 0,
+      "description": "Issue uid this problem reopens after an Undo"
+    }
+  ]
+}

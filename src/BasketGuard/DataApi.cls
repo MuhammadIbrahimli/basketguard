@@ -7,7 +7,7 @@ Class BasketGuard.DataApi
 {
 
 /// SC_Data table name to the entity name used by the Data Model API methods.
-Parameter ENTITIES = "ProductInventory,PurchaseOrder,PurchaseOrderLine,SupplyShipment,SupplyShipmentLine,SalesShipment,SalesShipmentLine";
+Parameter ENTITIES = "ProductInventory,PurchaseOrder,PurchaseOrderLine,SupplyShipment,SupplyShipmentLine,SalesShipment,SalesShipmentLine,BGProblem";
 
 /// op is Create, Update or Delete. entity is one of ENTITIES. bodyJSON holds the record's
 /// fields by their API names (the same names as the SC_Data columns); dates as ISO 8601.

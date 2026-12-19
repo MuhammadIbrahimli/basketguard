@@ -3,7 +3,9 @@
 # Prints each test and exits non-zero if any assertion failed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-docker compose exec -T sco iris session IRIS -U SC <<'OS' | tee /tmp/basketguard-unit.log
+# Inside the sco container (docker compose exec sco bash /opt/basketguard/scripts/unit_tests.sh) run IRIS directly.
+if command -v iris >/dev/null 2>&1 && ! command -v docker >/dev/null 2>&1; then RUN="iris session IRIS -U SC"; else RUN="docker compose exec -T sco iris session IRIS -U SC"; fi
+$RUN <<'OS' | tee /tmp/basketguard-unit.log
 set ^UnitTestRoot = "/opt/basketguard/tests/unit"
 do ##class(%UnitTest.Manager).RunTest("", "/loadudl/recursive")
 set id = $order(^UnitTest.Result(""), -1)

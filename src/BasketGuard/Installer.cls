@@ -20,6 +20,7 @@ ClassMethod Setup(home As %String = "/opt/basketguard", loadData As %Boolean = 1
         set:'$data(^BasketGuard("humidityThreshold")) ^BasketGuard("humidityThreshold") = ##class(BasketGuard.Weather.Monitor).#DEFAULTTHRESHOLD
         if loadData $$$ThrowOnError(..LoadData(home))
         $$$ThrowOnError(..WebAndSSL())
+        $$$ThrowOnError(..ScoObjects(home))
         $$$ThrowOnError(..BuildCubes())
         $$$ThrowOnError(..AddWeatherService())
         $$$ThrowOnError(..AddDecisionProcess())
@@ -106,11 +107,46 @@ ClassMethod WebAndSSL() As %Status
     quit $$$OK
 }
 
+/// Create BasketGuard's SCO custom objects (home/sco/*.json) through SCO's Data Model
+/// definition API (the code behind POST /api/SC/scmodel/v1/objects), which also generates their
+/// Data API endpoints under /api/SC/scdata/v1. Then load the cube over them (home/sco/*.cls),
+/// which can only compile once its source class exists. Safe to re-run.
+ClassMethod ScoObjects(home As %String = "/opt/basketguard") As %Status
+{
+    set sc = $$$OK
+    new %response
+    set %response = ##class(%CSP.Response).%New()
+    try {
+        set dir = ##class(%File).NormalizeDirectory(home_"/sco")
+        set rs = ##class(%File).FileSetFunc(dir, "*.json")
+        while rs.%Next() {
+            set file = ##class(%Stream.FileCharacter).%New()
+            $$$ThrowOnError(file.LinkToFile(rs.Name))
+            set body = {}.%FromJSON(file)
+            if ##class(%Dictionary.CompiledClass).%ExistsId("SC.Data."_body.objectName) {
+                write "SCO custom object ", body.objectName, ": exists", !
+                continue
+            }
+            set r = ##class(scmodelAPI.impl).CreateCustomObject(body)
+            if '$isobject(r) && ($extract(r) = "{") set r = {}.%FromJSON(r)
+            set ok = ##class(%Dictionary.CompiledClass).%ExistsId("SC.Data."_body.objectName)
+            write "SCO custom object ", body.objectName, ": ", $select(ok: "ok", 1: "FAILED "_$select($isobject(r): r.%ToJSON(), 1: r)), !
+            if 'ok set sc = $$$ADDSC(sc, $$$ERROR($$$GeneralError, "Custom object "_body.objectName_" was not created"))
+        }
+        set rs = ##class(%File).FileSetFunc(dir, "*.cls")
+        while rs.%Next() { set sc = $$$ADDSC(sc, $system.OBJ.Load(rs.Name, "ck-d")) }
+    } catch ex {
+        set sc = ex.AsStatus()
+    }
+    quit sc
+}
+
 /// Build (or rebuild) the BasketGuard cubes. The date-based ones depend on the as-of date.
 ClassMethod BuildCubes() As %Status
 {
     set sc = $$$OK
-    for cube = "BGSupplierDelivery", "BGLotFreshness", "BGOrderService", "BGHumidity" {
+    for cube = "BGSupplierDelivery", "BGLotFreshness", "BGOrderService", "BGHumidity", "BGProblems" {
+        continue:(cube = "BGProblems")&&'##class(%Dictionary.CompiledClass).%ExistsId("BasketGuard.Cube.Problems")
         set s = ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0)
         set:$$$ISERR(s) sc = $$$ADDSC(sc, s)
     }

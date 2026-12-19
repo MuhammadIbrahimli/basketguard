@@ -208,7 +208,7 @@ ClassMethod CaseFor(issue As SC.Data.Issue, cases As %DynamicObject = "") As %Dy
     set:'$isobject(cases) cases = ..Cases()
     set kind = ..KindOf(issue.issueCategory), it = cases.cases.%GetIterator()
     while it.%GetNext(, .c) {
-        if (c.kind = kind) && ((kind '= "shortage") || (c.objectId = issue.impactedObjectId)) quit
+        if (c.kind = kind) && ((kind '= "shortage") || (c.objectId = ##class(BasketGuard.Problems).ObjectId(issue))) quit
         set c = ""
     }
     quit $get(c)
@@ -233,9 +233,7 @@ ClassMethod State() As %DynamicObject
             if '$isobject(issue) continue
             set a = ..LatestAnalysis(issue)
             if (issue.source = "BasketGuard") && ((issue.status = "workflow") || (issue.status = "workflow action error")) && $isobject(a) && (a.supportingData '= c.fingerprint) && '$data(^BasketGuard("workflowSubmit", issue.uid)) {
-                set retired = ..Sco("CloseIssue", issue.uid, {"comment": "The input data changed. A new issue will be analysed."})
-                if retired.Status = "Success" {
-                    do ..Stamp(issue.uid, "noLongerValid", "The old options are no longer current. BasketGuard requested new SCO analysis.", "BasketGuard")
+                if ..Retire(issue, c.kind, "The input data changed. A new issue will be analysed.", "The old options are no longer current. BasketGuard requested new SCO analysis.") {
                     set issue = ..OpenIssueFor(c)
                     if '$isobject(issue) continue
                     set a = ..LatestAnalysis(issue)
@@ -260,7 +258,7 @@ ClassMethod State() As %DynamicObject
             set rank = $case(c.kind, "shortage": 1, "zone": 2, : 3)
             if (c.lead '= "") && ((lead = "") || (rank < leadRank)) set lead = c.lead, leadRank = rank
             set row = {"uid": (issue.uid), "kind": (c.kind), "title": (c.title), "atStake": (c.atStake), "severity": (issue.severity),
-                       "urgency": (issue.urgency), "opened": (issue.recordCreatedTime), "analysis": (..AnalysisJSON(a, c)), "workflow": (##class(BasketGuard.Workflow).Status(issue,a))}
+                       "urgency": (issue.urgency), "opened": (issue.recordCreatedTime), "raisedBy": ($select(issue.triggerType = "KPI": issue.triggerObjectId, 1: "")), "problem": (##class(BasketGuard.Problems).Problem(issue)), "analysis": (..AnalysisJSON(a, c)), "workflow": (##class(BasketGuard.Workflow).Status(issue,a))}
             // A choice SCO could not carry out shows its reason instead of "carrying out" forever.
             if (row.workflow.status = "pending") && $data(^BasketGuard("workflowSubmit", issue.uid)) && ($get(^BasketGuard("workflowDiagnostic", issue.uid)) '= "") {
                 set row.workflow = {"status": "error", "message": ("SCO could not carry out this choice: "_$piece(^BasketGuard("workflowDiagnostic", issue.uid), ": ", 2, *)_" Nothing was changed. Reset demo to start again.")}
@@ -276,8 +274,11 @@ ClassMethod State() As %DynamicObject
         while rs.%Next() {
             continue:$listfind(seen, rs.uid)
             continue:$data(^BasketGuard("workflowSubmit", rs.uid))
-            set retired = ..Sco("CloseIssue", rs.uid, {"comment": "The data changed; no decision remains."})
-            if retired.Status = "Success" do ..Stamp(rs.uid, "noLongerValid", "The data changed and BasketGuard finds nothing left to decide.", "BasketGuard")
+            set guid = rs.uid
+            &sql(SELECT ID INTO :gid FROM SC_Data.Issue WHERE uid = :guid)
+            continue:SQLCODE'=0
+            set gone = ##class(SC.Data.Issue).%OpenId(gid)
+            do ..Retire(gone, ..KindOf(gone.issueCategory), "The data changed; no decision remains.", "The data changed and BasketGuard finds nothing left to decide.")
         }
     } catch ex {
         lock -^BasketGuard("decisions")
@@ -302,22 +303,21 @@ ClassMethod State() As %DynamicObject
 ClassMethod OpenIssueFor(c As %DynamicObject) As SC.Data.Issue
 {
     set cat = c.category, obj = c.objectId
-    &sql(SELECT TOP 1 ID INTO :id FROM SC_Data.Issue WHERE issueCategory = :cat AND impactedObjectId = :obj AND status IN ('open','workflow','workflow action triggered','workflow action error') ORDER BY ID DESC)
-    set body = {}, found = (SQLCODE = 0)
+    set id = ..OpenIssueId(c.kind, cat, obj), body = {}, found = (id '= "")
     if found {
         set issue = ##class(SC.Data.Issue).%OpenId(id)
         if issue.status '= "open" quit issue
-        set uid = issue.uid, reopened = (issue.triggerObjectId = "BasketGuard.Undo")
+        set uid = issue.uid, reopened = (issue.triggerObjectId = "BasketGuard.Undo") || (issue.issueData [ """reopenedFrom""")
         if issue.processName '= ..#PROCESS set body.processName = ..#PROCESS
     } else {
         if ..DecidedRecently(c.kind, obj) '= "" quit ""
         set uid = "BG-"_$case(c.kind, "zone": "HUM", "shortage": "SHT", : "EXP")_"-"_$translate($zdatetime($ztimestamp, 8, 1), ": ", "")_"-"_$increment(^BasketGuard("issueSequence"))
-        set body = {"uid": (uid), "issueCategory": (cat), "impactedObjectType": (c.objectType), "impactedObjectId": (obj),
-                    "triggerType": "externalEvent", "triggerObjectId": "BasketGuard.Decisions", "source": "BasketGuard", "status": "open",
+        set body = {"issueCategory": (cat), "source": "BasketGuard", "triggerType": "externalEvent", "triggerObjectId": "BasketGuard.Decisions",
                     "severity": ($select(c.atStake >= 10000: 1, 1: 2)), "urgency": ($select(c.kind = "expiry": 2, 1: 1)), "processName": (..#PROCESS)}
         set reopened = 0
     }
     // A humidity issue keeps the weather monitor's text; the others follow the case.
+    if (c.kind = "zone") && 'found set body.description = $extract(c.title, 1, 128)
     if (c.kind '= "zone") && 'reopened {
         set body.description = $extract(c.title, 1, 128)
         set body.issueData = $extract({"atStake": (c.atStake), "currency": "USD", "recommendation": (c.recommendation)}.%ToJSON(), 1, 512)
@@ -330,9 +330,27 @@ ClassMethod OpenIssueFor(c As %DynamicObject) As SC.Data.Issue
         }
         quit issue
     }
-    if $$$ISERR(##class(BasketGuard.IssueApi).Create(body)) quit ""
+    // SCO raises the issue: a BGProblem record, then SCO's issue KPI for the kind (BasketGuard.Problems).
+    set body.atStake = c.atStake
+    set uid = ##class(BasketGuard.Problems).Raise(c.kind, uid, c.objectType, obj, body, .err)
+    if err '= "" set ^BasketGuard("lastRaiseError") = $zdatetime($ztimestamp, 3)_" "_err
+    quit:uid="" ""
     &sql(SELECT ID INTO :id FROM SC_Data.Issue WHERE uid = :uid)
     quit $select(SQLCODE = 0: ##class(SC.Data.Issue).%OpenId(id), 1: "")
+}
+
+/// ID of the open (or in-workflow) SCO issue for a kind of problem and object, or "": an issue
+/// SCO raised through the kind's issue KPI for an open BGProblem, or an older issue BasketGuard
+/// created directly with this category and object.
+ClassMethod OpenIssueId(kind As %String, category As %String, objectId As %String) As %String
+{
+    set targets = $listbuild(objectId)_##class(BasketGuard.Problems).OpenFor(kind, objectId), best = ""
+    for i = 1:1:$listlength(targets) {
+        set t = $list(targets, i)
+        &sql(SELECT TOP 1 ID INTO :id FROM SC_Data.Issue WHERE impactedObjectId = :t AND (issueCategory = :category OR impactedObjectType = 'BGProblem') AND status IN ('open','workflow','workflow action triggered','workflow action error') ORDER BY ID DESC)
+        if (SQLCODE = 0) && (id > best) set best = id
+    }
+    quit best
 }
 
 ClassMethod LatestAnalysis(issue As SC.Data.Issue) As %Persistent
@@ -577,6 +595,9 @@ ClassMethod RecordDecision(uid, c, a, opt, nothing, why, user, path) As %Dynamic
             if nowStatus '= "closed" { $$$ThrowOnError($$$ERROR($$$GeneralError, "SCO closure was not confirmed ("_beforeStatus_" -> "_nowStatus_").")) }
         }
         $$$ThrowOnError(..Stamp(uid, "manual", note, user))
+        // The problem behind a KPI-raised issue is decided, so the issue KPI no longer lists it.
+        &sql(SELECT ID INTO :did FROM SC_Data.Issue WHERE uid = :uid)
+        if SQLCODE = 0 do ##class(BasketGuard.Problems).SetState(##class(SC.Data.Issue).%OpenId(did), "decided")
         set d = ##class(BasketGuard.Data.Decision).%New()
         set d.issueUid = uid, d.kind = c.kind, d.objectId = c.objectId, d.title = $extract(c.title, 1, 256), d.optionNumber = optionNumber, d.optionName = $extract(opt.name, 1, 128)
         set d.decidedBy = $extract(user, 1, 64), d.decidedAt = $zdatetime($ztimestamp, 3), d.why = why, d.path = path
@@ -692,19 +713,29 @@ ClassMethod UndoLocked(uid, why, user) As %DynamicObject [ Private ]
     // Keep the kind's own prefix so a reopened issue reads like any other on Sam's screen.
     set prefix = $case(old.issueCategory, "Humidity": "BG-HUM", "BG-Shortage": "BG-SHT", "BG-Expiry": "BG-EXP", : "BG-ISS")
     set newUid = prefix_"-"_$translate($zdatetime($ztimestamp, 8, 1), ": ", "")_"-R"_$increment(^BasketGuard("undoSequence"))
-    set body = {"uid": (newUid), "issueCategory": (old.issueCategory),
-        "impactedObjectType": (old.impactedObjectType), "impactedObjectId": (old.impactedObjectId),
-        "source": "BasketGuard", "status": "open", "triggerType": "externalEvent", "triggerObjectId": "BasketGuard.Undo",
+    // One "Reopened after undo of ..." prefix, not one per undo.
+    set text = old.description
+    if $extract(text, 1, 23) = "Reopened after undo of " set text = $piece(text, ": ", 2, *)
+    set body = {"issueCategory": (old.issueCategory),
+        "source": "BasketGuard", "triggerType": "externalEvent", "triggerObjectId": "BasketGuard.Undo",
         "severity": (old.severity), "urgency": (old.urgency), "processName": (..#PROCESS),
-        "description": ($extract("Reopened after undo of "_uid_": "_old.description, 1, 128)),
-        "issueData": ($extract({"reopenedFrom": (uid)}.%ToJSON(), 1, 512))}
-    $$$ThrowOnError(##class(BasketGuard.IssueApi).Create(body))
-    set issue = {"uid": (newUid)}
+        "description": ($extract("Reopened after undo of "_uid_": "_text, 1, 128)),
+        "issueData": ($extract({"reopenedFrom": (uid)}.%ToJSON(), 1, 512)), "reopenedFrom": (uid)}
     set d.undoneBy = $extract(user, 1, 64), d.undoneAt = $zdatetime($ztimestamp, 3), d.undoReason = $extract($zstrip(why, "<>W"), 1, 512)
-    set d.reopenedIssue = issue.uid
     $$$ThrowOnError(d.%Save())
     do ##class(BasketGuard.Demo).Touch("undo", user)
     tcommit
+    // SCO raises the reopened issue through the kind's issue KPI, on a new BGProblem record.
+    set kind = ..KindOf(old.issueCategory), objType = old.impactedObjectType, objId = ##class(BasketGuard.Problems).ObjectId(old)
+    if ##class(BasketGuard.Problems).Problem(old) '= "" {
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT objectType FROM SC_Data.BGProblem WHERE uid = ?", old.impactedObjectId)
+        set:rs.%Next() objType = rs.objectType
+    }
+    set body.atStake = d.valueProtected + d.costAfter
+    set issue = {"uid": (##class(BasketGuard.Problems).Raise(kind, newUid, objType, objId, body, .err))}
+    if issue.uid = "" quit {"httpStatus": 500, "undone": true, "issue": (uid), "error": ("The changes were undone, but SCO raised no new issue: "_err)}
+    set d.reopenedIssue = issue.uid
+    do d.%Save()
     set r = ..Sco("RunIssueAnalysis", issue.uid)
     quit {"httpStatus": 200, "undone": true, "issue": (uid), "reopenedIssue": (issue.uid),
           "undoneBy": (d.undoneBy), "undoneAt": (d.undoneAt), "analysisRequested": (r.Status = "Success"),
@@ -734,6 +765,25 @@ ClassMethod UTCAgo(seconds As %Integer) As %String
     quit $zdatetime(d_","_t, 3)
 }
 
+/// Retire an issue whose problem is gone or out of date. For an issue SCO raised through an issue
+/// KPI, BasketGuard marks the problem gone and SCO's own KPI run closes the issue; any other issue
+/// (or one the KPI run left open) is closed with SCO's CloseIssue. Then the resolution is stamped.
+ClassMethod Retire(issue As SC.Data.Issue, kind As %String, comment As %String, note As %String) As %Boolean
+{
+    quit:'$isobject(issue) 0
+    set uid = issue.uid
+    if ##class(BasketGuard.Problems).Problem(issue) '= "" {
+        do ##class(BasketGuard.Problems).SetState(issue, "gone", kind)
+        do issue.%Reload()
+    }
+    if issue.status '= "closed" {
+        set r = ..Sco("CloseIssue", uid, {"comment": (comment)})
+        quit:r.Status'="Success" 0
+    }
+    do ..Stamp(uid, "noLongerValid", note, "BasketGuard")
+    quit 1
+}
+
 /// A choice SCO accepted but whose effect never ran (or failed) has no BasketGuard decision.
 /// Reset retires that SCO issue so a fresh one is analysed, instead of a card that waits forever.
 ClassMethod RetireStuck() [ Private ]
@@ -750,6 +800,8 @@ ClassMethod RetireStuck() [ Private ]
             do ##class(BasketGuard.IssueApi).Update(uid, {"status": "closed"})
         }
         do ..Stamp(uid, "noLongerValid", "Demo reset: the earlier choice never finished. A new issue will be analysed.", "BasketGuard")
+        &sql(SELECT ID INTO :sid FROM SC_Data.Issue WHERE uid = :uid)
+        if SQLCODE = 0 do ##class(BasketGuard.Problems).SetState(##class(SC.Data.Issue).%OpenId(sid), "gone")
     }
 }
 

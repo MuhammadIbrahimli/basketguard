@@ -18,31 +18,26 @@ Dollar figures are estimates from the contest data, not measured savings; each o
 
 ## Run it locally
 
-**Needs Supply Chain Orchestrator, not plain IRIS.** BasketGuard reads SCO's own tables (`SC_Data`), adds SCO Business KPIs and opens SCO issues, so it does not run on a plain InterSystems IRIS instance. The supported way to try it is the one-command Docker install below: `scripts/install.sh` pulls the free SCO Community image (`supplychainorchestrator-community:2026.1-1.7.3`) and sets everything up. To see it working, open the dashboard at http://localhost:42773/api/basketguard/ and run `tests/test_api.py`. IPM install also needs an SCO instance, see [Install with IPM](#install-with-ipm).
+Three commands, the same on Windows, macOS and Linux. You need Docker Desktop (or Docker with Compose) and Git; nothing else on your computer.
 
-**Quickest look, Docker only** (no Git, no Python; about 10 minutes to build): `docker build -t basketguard https://github.com/MuhammadIbrahimli/basketguard.git && docker run -p 42773:52773 basketguard`, then open http://localhost:42773/ (no login, the same image as the live demo; the same port as the full install below).
-
-**Full install with tests** (about 3 minutes on the first run, plus the image download). You need Docker Desktop or Docker with Compose, Git, and Python 3; Node.js only for the two optional browser-free UI tests.
-
-macOS / Linux:
-
-```bash
-git clone https://github.com/MuhammadIbrahimli/basketguard && cd basketguard
-./scripts/install.sh
-python3 tests/test_api.py
+```
+git clone https://github.com/MuhammadIbrahimli/basketguard
+cd basketguard
+docker compose up -d --wait
 ```
 
-Windows (PowerShell, with [Git for Windows](https://git-scm.com/download/win), which brings Git Bash):
+The last command pulls the free SCO Community image (`supplychainorchestrator-community:2026.1-1.7.3`), and on the first start the container compiles BasketGuard, loads the contest data and sets everything up ([`scripts/container-install.sh`](scripts/container-install.sh)); it returns when BasketGuard is ready, after the image download plus about a minute. Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` / `SYS`) and http://localhost:42773/api/basketguard/docs (interactive API docs). The web port is 42773, below the port range that Windows reserves for Hyper-V and WSL; if it is taken, set `BASKETGUARD_PORT` before the command.
 
-```powershell
-git clone https://github.com/MuhammadIbrahimli/basketguard; cd basketguard
-& "$env:ProgramFiles\Git\bin\bash.exe" scripts/install.sh
-python tests\test_api.py
+Run the tests inside the container, with IRIS's own Python, so you need no Python on your computer:
+
+```
+docker compose exec sco /usr/irissys/bin/irispython /opt/basketguard/tests/test_api.py http://localhost:52773
+docker compose exec sco bash /opt/basketguard/scripts/unit_tests.sh
 ```
 
-On Windows use `python`, not `python3`: there `python3` is usually a Microsoft Store shortcut that only prints "Python". Plain `bash` in PowerShell starts WSL, not Git Bash, so call Git Bash by its path as above.
+**Needs Supply Chain Orchestrator, not plain IRIS.** BasketGuard reads SCO's own tables (`SC_Data`), adds SCO custom objects and KPIs, and SCO raises its issues, so it does not run on a plain InterSystems IRIS instance. IPM install also needs an SCO instance, see [Install with IPM](#install-with-ipm). `./scripts/install.sh` does the same as the compose command with friendlier messages, and `BASKETGUARD_REINSTALL=1 ./scripts/install.sh` runs the setup again after a `git pull`.
 
-Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` / `SYS`) and http://localhost:42773/api/basketguard/docs (interactive API docs). The web port is 42773, below the port range that Windows reserves for Hyper-V and WSL.
+**Quickest look without Git** (about 10 minutes to build): `docker build -t basketguard https://github.com/MuhammadIbrahimli/basketguard.git && docker run -p 42773:52773 basketguard`, then open http://localhost:42773/ (no login, the same image as the live demo).
 
 **Planning boundary.** The contest SCO image has requested and committed store ship dates, not a separate planned ship date. BasketGuard does not overwrite a customer's request or promise. The contest dataset has no local-sales customer/destination, so lots marked for local sales are not turned into a native shipment with invented data. Draft JSON is for review, not a standards-validated X12 envelope; nothing is sent.
 
@@ -52,7 +47,7 @@ Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` 
 
 | What you are judging | Where to see it | How long |
 |---|---|---|
-| **Uses SCO itself, not a copy of its data** | Live demo, **Do this first**: each card is a real SCO issue waiting in SCO workflow. Decide, then open **Changed fields** to see the native SCO records it wrote; **Undo** restores them and SCO reopens a linked issue. Field-by-field list: [Every write](#every-write-field-by-field-and-how-sco-reads-it-back) | 1 min |
+| **Uses SCO itself, not a copy of its data** | Live demo, **Do this first**: each card is a real SCO issue that SCO raised itself, through an issue KPI, and that waits in SCO workflow ([how](#sco-raises-the-issues)). Decide, then open **Changed fields** to see the native SCO records it wrote; **Undo** restores them and SCO reopens a linked issue. Field-by-field list: [Every write](#every-write-field-by-field-and-how-sco-reads-it-back) | 1 min |
 | **Supplier documents in, native SCO records out** | Live demo, **Preview a new supplier despatch**: preview the UBL 2.1 sample, record it, Undo. Then **Paste your own UBL despatch** and edit the quantity or dates: the same strict checks run on your document | 2 min |
 | **Analytics and KPIs** | The five tiles under **Do this first** are SCO Business KPIs (names under each tile); four SCO analytics cubes back them; [Power BI report](https://github.com/MuhammadIbrahimli/basketguard/tree/main/bi) | 1 min |
 | **Real problem, real decision** | The first line of the dashboard: one decision in Sam's words, then three priced options per problem; the humidity forecast is turned into a zone-by-zone move plan using our synthetic sample [logger dataset](https://github.com/MuhammadIbrahimli/basketguard/blob/main/data/own/README.md) | 30 s |
@@ -99,17 +94,21 @@ The page is laid out like a printed shipping sheet: paper, ink, one green for wh
 |---|---|---|
 | 1. Supplier performance KPI | Cube `BGSupplierDelivery` over `SC_Data.SupplyShipment` (on time = arrived on or before the committed day). KPI **BG_SupplierOnTime** (percentage, breaks down by `supplier`). `GET /api/basketguard/suppliers/ontime` adds average days late, shipments in transit past their promise, and open POs per supplier. | Analytics cube, Business KPI (`/api/SC/scbi/v1/kpi`) |
 | 2. Next-expiring lot API | `GET /api/basketguard/lots/next/{item}?location=&asOf=&windowDays=21` returns the in-stock lot that expires next. It skips expired lots and lots expiring within the ship window, and lists each skipped lot with its reason. It returns 404 when there is no stock. Days are whole calendar days counted from the app's as-of date, the same Monday, December 14 the dashboard uses (`asOf` changes it): a lot that expires that day or earlier is expired, and a lot with fewer than 21 days left cannot ship. | SCO inventory data (`SC_Data.ProductInventory`), IRIS REST (`%CSP.REST`) |
-| 3. Humidity alerts | Business service **BasketGuard.Weather** is added to SCO's production and runs every hour. It pulls the Open-Meteo hourly forecast for the warehouse's coordinates, stores readings in `BasketGuard_Data.HumidityReading` and feeds cube `BGHumidity`. When the 48-hour peak reaches the threshold (80%), it opens one SCO **Issue** (category *Humidity*, severity by peak level, urgency by hours to peak) with the soft-goods stock at risk. It never opens duplicates. KPI **BG_WarehouseHumidity** has watch and warning thresholds. | Data Integration (interoperability production), Business KPI, Issue Management (`SC_Data.Issue`, visible in `/api/SC/scdata/v1/issues`) |
+| 3. Humidity alerts | Business service **BasketGuard.Weather** is added to SCO's production and runs every hour. It pulls the Open-Meteo hourly forecast for the warehouse's coordinates, stores readings in `BasketGuard_Data.HumidityReading` and feeds cube `BGHumidity`. When some stock will sit above its own humidity limit in its zone (the zone plan below; 80% outside is the KPI's watch line), SCO's damp-air issue KPI raises one SCO **Issue** (category *Humidity*, severity by the money at stake, urgency by hours to the peak). It never opens duplicates. KPI **BG_WarehouseHumidity** has watch and warning thresholds. | Data Integration (interoperability production), Business KPI, Issue Management (`SC_Data.Issue`, visible in `/api/SC/scdata/v1/issues`) |
 | Decisions and undo | The BPL saves priced scenarios, then sends a task to **BasketGuard Planner**. A dashboard answer uses `completeissueworkflow`; the native Inbox also feeds the same decision process. The card identifies the direct SCO fallback when workflow is unavailable. Undo restores the saved fields and reruns analysis on a replacement issue linked to the original. | Issue Management, Workflow Inbox, Interoperability BPL |
 | Planned store dispatch and drafts | When an earlier receipt that CrunchCo controls (a new purchase, or a faster date on its own open order line) makes a store order ready today, BasketGuard creates a `Planned` SCO sales shipment linked to the store order lines, with zero actual shipped units and no carrier notification. Buy saves an 850-style JSON purchase draft; a planned dispatch saves an 856-style JSON draft. Download them from the **Documents** line under **Done today**; **Changed fields** groups the records by type. Undo removes the planned records and cancels the downloads. | Native SalesShipment and SalesShipmentLine; IRIS decision journal |
 | Shortage decisions | Chasing a truck already on the way records CrunchCo's requested arrival on it and changes nothing else until the supplier confirms; expediting an open order line moves its requested delivery date. Buy creates an open purchase order and one line for the part. Nothing is sent to any supplier. Changed fields are visible in the decision. | Native SCO purchase orders and inbound shipments, Embedded Python |
 | 4. Warehouse dashboard | Cubes `BGLotFreshness` and `BGOrderService`. KPIs **BG_UnshippableStock**, **BG_LateStoreOrders** (by store) and **BG_LateOrderValue**. `GET /api/basketguard/monday` returns the plan. The dashboard page is served by the same REST app. | Analytics cubes, Business KPIs, dashboard |
 
-The five KPIs are ordinary SCO Business KPIs, so they also appear in SCO's own KPI list and can be used by SCO's issue and workflow tools.
+The five KPIs are ordinary SCO Business KPIs, so they also appear in SCO's own KPI list.
+
+### SCO raises the issues
+
+BasketGuard does not open its issues itself. Each problem Sam has to decide (a short part, damp air, spoiling stock) is a record of **BGProblem**, an SCO custom object that the installer creates with SCO's own model API (`POST /api/SC/scmodel/v1/objects`, definition in [`sco/BGProblem.json`](sco/BGProblem.json)); BasketGuard writes the records through the generated Data API (`/api/SC/scdata/v1/bgproblems`). Three **issue KPIs** (`issueKpi: true`; [`kpi/BG_ShortPartIssue.json`](kpi/BG_ShortPartIssue.json), `BG_DampAirIssue`, `BG_SpoilingStockIssue`) list the open problems of their kind from cube `BGProblems`, and SCO's own `UpdateKpiIssues` (`POST /api/SC/scbi/v1/kpiissues`) raises one issue per open problem, with `triggerType` `KPI`, the KPI's name as trigger and the KPI's analysis service as its process. When a problem is decided or gone, its record leaves the list and SCO's next KPI run closes the issue. BasketGuard then adds Sam's wording (category, title, severity, urgency) to SCO's issue through the Issue API. You can see both sides in SCO: `GET /api/SC/scdata/v1/bgproblems` lists each problem with the issues SCO raised for it, and `GET /api/SC/scdata/v1/issues` shows those issues with `triggerType: "KPI"`.
 
 ## Every write, field by field, and how SCO reads it back
 
-A decision changes only the records below, and every change goes through SCO's published Data Model API: `datamodelAPI.impl`, the code behind `/api/SC/scdata/v1`, called in-process (`CreatePurchaseOrder`, `UpdateSupplyShipment`, `DeleteSalesShipment` and so on, in `BasketGuard.DataApi`), so SCO validates every write. Issues go the same way (`CreateIssue`, `UpdateIssue`), and are analysed, closed and completed through `scbiAPI` (`RunIssueAnalysis`, `CloseIssue`, `CompleteWorkflow`). The API calls run inside one IRIS transaction with the decision record and its change log, so a decision commits or rolls back as a whole. A test (`tests/test_sco_api_usage.py`) fails the build if any code writes an `SC_Data` table with SQL, saves an issue directly, or names an SCO class other than the published API implementations, the business-process extension points and the one exception listed below.
+A decision changes only the records below, and every change goes through SCO's published Data Model API: `datamodelAPI.impl`, the code behind `/api/SC/scdata/v1`, called in-process (`CreatePurchaseOrder`, `UpdateSupplyShipment`, `DeleteSalesShipment` and so on, in `BasketGuard.DataApi`), so SCO validates every write. Issues are raised by SCO's own issue KPIs ([SCO raises the issues](#sco-raises-the-issues)), get Sam's wording through `UpdateIssue`, and are analysed, closed and completed through `scbiAPI` (`RunIssueAnalysis`, `CloseIssue`, `CompleteWorkflow`). The API calls run inside one IRIS transaction with the decision record and its change log, so a decision commits or rolls back as a whole. A test (`tests/test_sco_api_usage.py`) fails the build if any code writes an `SC_Data` table with SQL, saves an issue directly, or names an SCO class other than the published API implementations, the business-process extension points and the one exception listed below.
 
 | Decision | SCO table | What changes |
 |---|---|---|
@@ -156,29 +155,27 @@ Open [Who to call on Monday](https://github.com/MuhammadIbrahimli/basketguard/tr
 
 ## Live demo on InterSystems Developer Cloud
 
-[The live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/) (no login) runs the current `main`; every push redeploys it. It holds three separate SCO warehouses (each a whole SCO namespace), so visitors at the same time each get their own; your first change reserves your copy for 20 minutes, and reading never reserves one. How the copies, the demo image and the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) work, and the supplier-despatch and delay-notice samples: [docs/live-demo.md](https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/live-demo.md).
+[The live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/) (no login) runs the current `main`; every push redeploys it. It holds three separate SCO warehouses (each a whole SCO namespace), so visitors at the same time each get their own; your first change reserves your copy for 20 minutes. Reading never reserves a copy, and a GET to a copy someone else is using is redirected (307) to a free copy, so API reads are not refused while any copy is free. How the copies, the demo image and the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) work, and the supplier-despatch and delay-notice samples: [docs/live-demo.md](https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/live-demo.md).
 
 ## Tests
 
-After `./scripts/install.sh` (it starts the containers, loads the 17 contest CSVs and our zone dataset, builds the cubes, the web app, the weather service and the KPIs; safe to re-run):
+After `docker compose up -d --wait` (it starts the containers; on the first start it loads the 17 contest CSVs and our zone dataset and creates the SCO custom object, cubes, web app, weather service and KPIs). Inside the container, with no Python or Node on your computer:
+
+```
+docker compose exec sco bash /opt/basketguard/scripts/unit_tests.sh          # %UnitTest classes in tests/unit, run inside IRIS
+docker compose exec sco /usr/irissys/bin/irispython /opt/basketguard/tests/test_api.py http://localhost:52773   # end-to-end checks, standard library only
+```
+
+With Python 3 and Node.js on your computer you can also run, against http://localhost:42773:
 
 ```bash
-./scripts/unit_tests.sh        # %UnitTest classes in tests/unit, run inside IRIS
-python3 tests/test_api.py      # 288 end-to-end checks, standard library only (Windows: python)
+python3 tests/test_api.py      # the same end-to-end checks (Windows: python)
 python3 tests/test_oracle.py   # independent oracle: recomputes supplier on-time, next lots and unshippable lots from the CSVs and compares with the API
-node tests/dashboard_smoke.js  # optional: runs the dashboard script against the live API
-node tests/docs_smoke.js       # optional: the API explorer lists every route and "Try it" works
+node tests/dashboard_smoke.js  # runs the dashboard script against the live API
+node tests/docs_smoke.js       # the API explorer lists every route and "Try it" works
 ```
 
-The same steps run on every push in [CI](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml). Ports: 42773 (web) and 1972 (IRIS); data in `./.iris-data`. If those ports are taken: Another IRIS may hold 1972, or another app 42773. Both can be changed (in Git Bash on Windows):
-
-```bash
-export BASKETGUARD_PORT=43773 BASKETGUARD_IRIS_PORT=11972
-./scripts/install.sh
-python3 tests/test_api.py
-node tests/dashboard_smoke.js http://localhost:43773/api/basketguard
-node tests/docs_smoke.js http://localhost:43773/api/basketguard
-```
+The same steps run on every push in [CI](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml). Ports: 42773 (web) and 1972 (IRIS). If those ports are taken (another IRIS may hold 1972, or another app 42773), set others before the command, for example `BASKETGUARD_PORT=43773 BASKETGUARD_IRIS_PORT=11972 docker compose up -d --wait` (PowerShell: `$env:BASKETGUARD_PORT=43773` first).
 
 ### Install with IPM
 
@@ -221,7 +218,7 @@ module.xml         IPM package definition
 | Build Your Own Dataset | [`data/own/`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/data/own/README.md): warehouse zones, slotting, humidity limits and 1,344 logger readings, made by [`scripts/make_zone_dataset.py`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/scripts/make_zone_dataset.py); used by [`BasketGuard.Zones`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Zones.cls) and the "Move before the damp spell" panel | + |
 | Business Intelligence Visualization | [Power BI supplier report](https://github.com/MuhammadIbrahimli/basketguard/tree/main/bi) | + |
 | Embedded Python | [`BasketGuard.Zones`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Zones.cls) (zone fits and move plan), [`BasketGuard.OpenAPI`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/OpenAPI.cls) (spec generator), [`Installer.LoadData`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Installer.cls) with [`scripts/load_data.py`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/scripts/load_data.py), and [`python/basketguard_logic.py`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/python/basketguard_logic.py) for the plan, all run inside IRIS | + |
-| Docker Container Usage | [`docker-compose.yml`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/docker-compose.yml) and [`scripts/install.sh`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/scripts/install.sh): one command from an empty folder; see [Install in detail](#tests). The root [`Dockerfile`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/Dockerfile) builds the one-container image that runs the [live demo](https://basketguard.developer.iris-cloud.app/) | + |
+| Docker Container Usage | [`docker-compose.yml`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/docker-compose.yml) with a healthcheck: `docker compose up -d --wait` installs everything from an empty folder and returns when it is ready; tests run inside the container ([Tests](#tests)). The root [`Dockerfile`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/Dockerfile) builds the one-container image that runs the [live demo](https://basketguard.developer.iris-cloud.app/) | + |
 | IPM Package Deployment | [`basketguard` in the public IPM registry](https://pm.community.intersystems.com/packages/basketguard), from [`module.xml`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/module.xml): `zpm "install basketguard"` on an SCO instance, with checks in [Install with IPM](#install-with-ipm) | + |
 | Online Demo | Live on InterSystems Developer Cloud: https://basketguard.developer.iris-cloud.app/ (no login; see [Live demo](#live-demo-on-intersystems-developer-cloud)), plus a read-only snapshot at https://muhammadibrahimli.github.io/basketguard/ | + |
 | Implement an InterSystems Community Idea | [DPI-I-767](https://ideas.intersystems.com/ideas/DPI-I-767): `/api/basketguard/docs` and `/openapi.json`, see [Interactive API docs](#interactive-api-docs-community-idea-dpi-i-767) | + |

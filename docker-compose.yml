@@ -1,5 +1,6 @@
 # BasketGuard on InterSystems Supply Chain Orchestrator (Community Edition).
 # Same images as the contest setup; the project folder is mounted at /opt/basketguard.
+# One command installs and starts everything: docker compose up -d --wait
 services:
   sco:
     image: containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
@@ -9,10 +10,15 @@ services:
     ports:
       - "${BASKETGUARD_IRIS_PORT:-1972}:1972"
     volumes:
-      - ./.iris-data:/external
       - ./:/opt/basketguard
-    environment:
-      - ISC_DATA_DIRECTORY=/external/dur
+    # First start: compile BasketGuard, load the contest data and set it up (a few minutes).
+    command: --after "bash /opt/basketguard/scripts/container-install.sh"
+    healthcheck:
+      test: ["CMD-SHELL", "bash /opt/basketguard/scripts/healthcheck.sh"]
+      interval: 10s
+      timeout: 10s
+      start_period: 20m
+      retries: 3
 
   webgateway:
     image: containers.intersystems.com/intersystems/webgateway:2026.1
@@ -29,4 +35,5 @@ services:
         source: ./webgateway
         target: /webgateway-shared
     depends_on:
-      - sco
+      sco:
+        condition: service_healthy

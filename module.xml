@@ -11,6 +11,7 @@
       <Resource Name="BasketGuard.PKG"/>
       <FileCopy Name="data/" Target="${mgrdir}basketguard/data/"/>
       <FileCopy Name="kpi/" Target="${mgrdir}basketguard/kpi/"/>
+      <FileCopy Name="sco/" Target="${mgrdir}basketguard/sco/"/>
       <FileCopy Name="dashboard/" Target="${mgrdir}basketguard/dashboard/"/>
       <FileCopy Name="weather/" Target="${mgrdir}basketguard/weather/"/>
       <FileCopy Name="scripts/" Target="${mgrdir}basketguard/scripts/"/>
