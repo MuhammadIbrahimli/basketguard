@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BasketGuard API docs</title>
-<style>/*BG_FONTS*/</style>
 <style>
   :root {
     --paper:#f5f1e8; --sheet:#fcfaf4; --ink:#1c1b18; --muted:#5a564b; --rule:#d5cebd;
@@ -51,10 +50,10 @@
 <header>
   <h1 id="title">API docs</h1>
   <span class="muted" id="meta"></span>
-  <a id="specLink" href="#">openapi.json</a>
+  <a id="specLink" href="openapi.json">openapi.json</a>
   <a id="dashLink" href="./">Dashboard</a>
 </header>
-<main id="ops"><p class="muted">Loading the OpenAPI description…</p></main>
+<main id="ops">/*BG_ROUTES*/</main>
 <script>
 const BASE = location.pathname.replace(/\/docs\/?$/, "");
 const $ = id => document.getElementById(id);
@@ -118,5 +117,6 @@ async function tryIt(id, method, path, op, server) {
   for (const [id, method, path, op] of ops) $(id).querySelector("button").onclick = () => tryIt(id, method, path, op, server);
 })();
 </script>
+<style>/*BG_FONTS*/</style>
 </body>
 </html>

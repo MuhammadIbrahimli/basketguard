@@ -36,7 +36,15 @@ ClassMethod Install() As %Status
         quit:$listlength(list)<2
         for i = 1:1:$listlength(list) {
             set id = ##class(%SYS.Task).FindId($listget($listget(list, i), 1)_"_MasterTask")
-            if id '= "" $$$ThrowOnError(##class(%SYS.Task).Suspend(id))
+            continue:id=""
+            // The master task may be running right now and hold its row (SQLCODE -110):
+            // wait a little and try again instead of failing the image build.
+            for try = 1:1:30 {
+                set st = ##class(%SYS.Task).Suspend(id)
+                quit:$$$ISOK(st)
+                hang 1
+            }
+            $$$ThrowOnError(st)
         }
         quit:##class(%SYS.Task).FindId(..#TaskName)'=""
         // Same every-minute schedule and user as SCO's own master task.

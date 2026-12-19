@@ -19,6 +19,7 @@ ClassMethod NextLot(item As %String, location As %String = "", asOf As %String =
     if windowDays = "" set windowDays = ##class(BasketGuard.Util).#SHIPWINDOWDAYS
     set result = {"item": (item), "itemName": (##class(BasketGuard.Util).ProductName(item)), "asOf": (asOf), "shipWindowDays": (windowDays),
                   "shipRule": ("Whole calendar days from the as-of date to the expiry date. A lot with "_windowDays_" or more days left can ship (exactly "_windowDays_" ships); fewer than "_windowDays_" cannot, and 0 days means it expires today. lastShipDate is the last day a lot still has "_windowDays_" days left.")}
+    set result.lotIs = "The contest dataset has no lot numbers: each stock row (productInventory.csv id) is one lot, so lot is that id. pickZones is per item, because SCO keeps one location per site."
     set skipped = [], shippable = [], next = "", expired = 0, tooSoon = 0, usableUnits = 0, usableLots = 0
     set sql = "SELECT uid, lotNumber, siteLocationId, quantity, quantityUom, expirationDate FROM SC_Data.ProductInventory"
             _" WHERE productId = ? AND quantity > 0"_$select(location '= "": " AND siteLocationId = ?", 1: "")

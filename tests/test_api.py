@@ -76,8 +76,9 @@ check("KPI BG_SupplierOnTime returns a percentage", code == 200 and v and 0 <= v
 code, by = kpi("BG_SupplierOnTime", "supplier")
 check("on-time KPI breaks down by supplier", code == 200 and len(by) == 6, by)
 code, sc = call(A + "/suppliers/ontime")
-check("scorecard has 6 suppliers, worst first", code == 200 and len(sc["suppliers"]) == 6 and
-      sc["suppliers"][0]["onTimePct"] <= sc["suppliers"][-1]["onTimePct"], sc)
+check("scorecard has 6 suppliers, best first, rated against each other", code == 200 and len(sc["suppliers"]) == 6 and
+      sc["suppliers"][0]["onTimePct"] >= sc["suppliers"][-1]["onTimePct"] and sc["suppliers"][0]["rank"] == 1 and
+      len({x["rating"] for x in sc["suppliers"]}) > 1, sc)
 
 # Task 2: next lot API
 code, lot = call(A + "/lots/next/PART003")

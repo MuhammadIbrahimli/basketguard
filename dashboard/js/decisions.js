@@ -1,0 +1,237 @@
+// Do this first: SCO issues, their options, Decide, Undo, the crew plan and the self-check.
+// Inlined into dashboard/index.html in this order (core, panels, decisions, demo) when the page is served.
+let LEDE = "", pollTimer = null;
+const KINDS = {zone: ["bad", "Damp air (next 48 h; sample zone sensors)"], shortage: ["bad", "Short part"], expiry: ["warn", "Spoiling stock"]};
+// What an option's dollar figure is: money spent, stock still at risk, or stock or orders lost. Never summed across kinds.
+function costMeaning(kind, o) {
+  if (kind === "zone") return ["still at risk", "Stock value that stays above its humidity limit after this option"];
+  if (kind === "expiry") return ["lost", "Stock value lost to expiry after this option (local sales assumed to bring back about half of cost)"];
+  if (/^Buy /.test(o.name)) return ["spent", "Money spent on the extra units, at what CrunchCo usually pays"];
+  return o.costImpact > 0 ? ["of orders lost", "Store orders that stay unpacked after this option"] : ["spent", "No money spent; the work time is beside it"];
+}
+const hours = h => h == null || h === "" ? "" : h < 1 ? "under 1 h" : Math.round(h) + " h";
+function workflowNote(w) {
+  if (!w || !w.message) return "";
+  return `<p class="muted">${esc(w.message)}</p>`;
+}
+// Only use rows recorded by the decision, not promise dates or projections.
+function plannedDispatchProof(changes, undone) {
+  const dispatches = new Map(), lines = new Map();
+  for (const row of changes) {
+    const records = row.table === "SC_Data.SalesShipment" ? dispatches
+      : row.table === "SC_Data.SalesShipmentLine" ? lines : null;
+    if (!records || row.old !== null || !row.id) continue;
+    if (!records.has(row.id)) records.set(row.id, new Map());
+    records.get(row.id).set(row.field, row.new);
+  }
+  const planned = new Set([...dispatches.values()]
+    .filter(row => row.get("status") === "Planned" && row.get("uid"))
+    .map(row => row.get("uid")));
+  if (!planned.size) return "";
+  const orders = new Map();
+  for (const line of lines.values()) {
+    const order = line.get("salesOrderId"), shipment = line.get("salesShipmentId");
+    if (!order || !planned.has(shipment)) continue;
+    if (!orders.has(order)) orders.set(order, new Set());
+    orders.get(order).add(shipment);
+  }
+  if (!orders.size) return "";
+  const orderLabel = orders.size === 1 ? "1 store order" : orders.size + " store orders";
+  return `<details><summary>${undone ? "Undone: " : ""}Planned dispatch recorded for ${orderLabel}</summary>
+    <p>${undone ? "These links were removed by Undo." : "These are native SCO shipment records marked Planned at decision time, not completed shipments."}</p>
+    <ul>${[...orders].map(([order, shipments]) =>
+      `<li>Store order <b>${esc(order)}</b> · SCO shipment ${[...shipments].map(esc).join(", ")}</li>`).join("")}</ul></details>`;
+}
+function decisionRecord(x) {
+  const title = x.path === "workflow" ? "Completed in SCO by " : x.path === "fallback" ? "Direct SCO fallback by " : "Decided by ";
+  const when = x.decidedAt ? x.decidedAt.slice(11, 16) + " UTC" : "";
+  const changes = Array.isArray(x.changes) ? x.changes : [];
+  const groups = new Map();
+  const scoRecords = new Set();
+  const type = table => ({
+    "SC_Data.ProductInventory": "Inventory", "BasketGuard_Data.ZoneSlot": "Inventory", "BasketGuard_Data.Zone": "Inventory",
+    "SC_Data.SupplyShipment": "Inbound", "SC_Data.SupplyShipmentLine": "Inbound",
+    "SC_Data.PurchaseOrder": "Purchase order", "SC_Data.PurchaseOrderLine": "Purchase order",
+    "SC_Data.SalesOrder": "Store order", "SC_Data.SalesShipment": "Outbound shipment",
+    "SC_Data.SalesShipmentLine": "Outbound shipment", "BasketGuard.Document": "Document"
+  }[table] || "Other");
+  for (const v of changes) {
+    const group = type(v.table), key = JSON.stringify([v.table, v.id]);
+    if (!groups.has(group)) groups.set(group, {records: new Set(), fields: []});
+    groups.get(group).records.add(key);
+    groups.get(group).fields.push(v);
+    if (v.table.startsWith("SC_Data.")) scoRecords.add(key);
+  }
+  const detail = changes.length ? `<details><summary>Changed fields (${changes.length})</summary>
+    <p>This choice changed ${scoRecords.size} SCO record(s).${x.undoneAt ? " These are the original changes, now undone." : ""}</p>` +
+    [...groups].map(([name, g]) => `<p><b>${esc(name)} (${g.records.size})</b></p><ul>` +
+      g.fields.map(v => `<li>${esc(v.table)} · ${esc(v.id)} · ${esc(v.field)}: ${esc(v.old ?? "empty")} → ${esc(v.new ?? "empty")}</li>`).join("") + "</ul>").join("") + "</details>" : "";
+  const docs = Array.isArray(x.documents) ? x.documents : [];
+  const docList = docs.length ? docs.map(d => {
+    const label = esc(d.id) + " (" + esc(d.status) + ")";
+    const path = API + "/decisions/" + encodeURIComponent(x.issue) + "/documents/" + encodeURIComponent(d.id);
+    if (STATIC || x.undoneAt) return label;
+    const xml = d.hasUBL ? ` · <a href="${esc(path)}?format=ubl" aria-label="Download UBL XML draft for ${esc(d.id)}" download>UBL XML draft</a>` : "";
+    return `<a href="${esc(path)}" download>${label}</a>${xml}`;
+  }).join(", ") : "";
+  // Many unsent drafts (one per planned dispatch) read as a wall of ids: fold them.
+  const docLinks = !docs.length ? "" : docs.length <= 3 ? `<p>Documents: ${docList}</p>`
+    : `<details><summary>Documents (${docs.length} unsent drafts${x.undoneAt ? ", cancelled by Undo" : ""})</summary><p>${docList}</p></details>`;
+  const undo = x.undoneAt ? `<p class="muted">Undone by ${esc(x.undoneBy ?? "")} at ${esc(x.undoneAt)} UTC. New SCO issue: ${esc(x.reopenedIssue ?? "")}.</p>` :
+    (!STATIC && x.canUndo ? `<button type="button" class="undoBtn" data-uid="${esc(x.issue)}">Undo</button>` : "");
+  const ck = x.check;
+  const checkLine = !ck ? "" : `<p class="check">${ck.state === "kept" ? tag("good", "held") : ck.state === "broken" ? tag("bad", "did not hold") : ck.state === "undone" ? tag("plain", "undone") : tag("plain", "check pending")} ${esc(ck.promise)}` +
+    (ck.detail ? ` <b>${esc(ck.detail)}</b>` : "") + (ck.followUpIssue ? ` SCO raised follow-up issue <span class="id">${esc(ck.followUpIssue)}</span> above.` : "") +
+    (ck.state === "waiting" && !STATIC ? ` <button type="button" class="ghost checkBtn" data-asof="${esc(String(ck.dueAsOf).slice(0, 10))}">Move the plan date to ${esc(fmtDay(ck.dueAsOf))} and check</button>` : "") + "</p>";
+  return `<li>${tag("good", (KINDS[x.kind] || ["", x.kind])[1])} <b>${esc(x.optionName)}</b>: ${esc(x.summary || "")}
+    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.${x.lateCallback ? " SCO accepted this choice but its workflow callback was late, so BasketGuard carried out the accepted choice itself." : ""}</span>${checkLine}${plannedDispatchProof(changes, !!x.undoneAt)}${detail}${docLinks}${undo}</li>`;
+}
+async function undoDecision(b) {
+  const msg = $("undoStatus");
+  if (!window.confirm("Undo this decision and open a new SCO issue?")) return;
+  b.disabled = true;
+  msg.className = "muted"; msg.textContent = "Reversing the decision…";
+  try {
+    const r = await get("/decisions/" + encodeURIComponent(b.dataset.uid) + "/undo", {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"
+    });
+    if (!r?.undone) throw new Error(r?.error || "Undo was not confirmed.");
+    await loadAll(); findLot();
+    msg.textContent = "Decision reversed. New SCO issue: " + r.reopenedIssue;
+  } catch (e) { msg.className = "err"; msg.textContent = e.message; b.disabled = false; }
+}
+// SCO refreshes all cards while it analyses an issue. Keep the judge's draft
+// for any card still present, without carrying it to a different issue.
+function decisionDrafts(container) {
+  const drafts = new Map();
+  for (const card of container.querySelectorAll(".case[data-issue]")) {
+    const reason = card.querySelector(".decide input");
+    if (!reason) continue;
+    const focused = document.activeElement === reason;
+    drafts.set(card.dataset.issue, {
+      why: reason.value, option: card.querySelector(".opt input:checked")?.value,
+      selection: focused ? [reason.selectionStart, reason.selectionEnd, reason.selectionDirection] : null
+    });
+  }
+  return drafts;
+}
+function restoreDecisionDrafts(container, drafts) {
+  for (const card of container.querySelectorAll(".case[data-issue]")) {
+    const draft = drafts.get(card.dataset.issue), reason = card.querySelector(".decide input");
+    if (!draft || !reason) continue;
+    reason.value = draft.why;
+    const radio = Array.from(card.querySelectorAll(".opt input")).find(input => input.value === draft.option);
+    if (radio) radio.checked = true;
+    if (draft.selection) {
+      reason.focus({preventScroll: true});
+      reason.setSelectionRange(...draft.selection);
+    }
+  }
+}
+const submittedDecisions = new Set();
+async function loadShift() {
+  const fresh = latestOnly("shift");
+  try {
+    const crew = STATIC ? 6 : (+$("crew").value || 6), hrs = STATIC ? 8 : (+$("shiftHours").value || 8);
+    if (STATIC) ["crew", "shiftHours", "planShift", "saveShift", "removeShift"].forEach(id => $(id).disabled = true);
+    const d = await get(`/shift?crew=${crew}&hours=${hrs}`);
+    if (!fresh()) return;
+    const row = t => `<tr><td class="when">${esc(t.start)}–${esc(t.end.replace(/^\w+ /, ""))}</td><td>${esc(t.task)}${t.lot ? `<br><span class="muted id" style="font-size:12px;word-break:break-all">lot ${esc(t.lot)}</span>` : ""}<br><span class="muted">${esc(t.why)}</span></td><td class="n">${t.hours < 0.1 ? "under 0.1" : t.hours} h</td><td class="when">${esc(t.deadline)}${t.late ? " " + tag("bad", "late") : ""}</td><td class="n">${t.protects ? usd(t.protects) : "–"}</td></tr>`;
+    const head = `<table><tr><th>When</th><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th class="n">Protects</th></tr>`;
+    const kinds = (d.byKind || []).length ? `<table><tr><th>Work today</th><th class="n">Tasks</th><th class="n">Crew-hours</th><th class="n" title="Crew-hours divided by the shift length">People for the shift</th><th>Must finish by</th><th class="n">Protects</th></tr>` +
+      d.byKind.map(g => `<tr><td>${esc(g.work)}</td><td class="n">${g.tasks}</td><td class="n">${g.hours} h</td><td class="n">${g.people}</td><td class="when">${esc(g.finishBy)}</td><td class="n">${g.protects ? usd(g.protects) : "–"}</td></tr>`).join("") + "</table>" : "";
+    const later = d.nextShift.length ? `<details><summary>Does not fit today: ${d.nextShift.length} tasks, ${d.nextShiftHours} crew-hours${d.waitCost >= 1 ? `, waiting costs about ${usd(d.waitCost)}` : ", none loses money by waiting a day"}</summary><table><tr><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th>If it waits</th></tr>` +
+      d.nextShift.map(t => `<tr><td>${esc(t.task)}</td><td class="n">${t.hours} h</td><td class="when">${esc(t.deadline)}</td><td>${t.waitCost >= 1 ? usd(t.waitCost) + " lost: " : ""}${esc(t.waitWhy)}</td></tr>`).join("") + "</table></details>" : "";
+    const saved = d.saved && d.saved.length ? `<p>${tag("good", d.saved.length + " work orders saved in SCO")} <a href="${STATIC ? staticFile("/shift?crew=6&hours=8") : API + "/sco/bgworkorders"}" target="_blank" rel="noopener">see them as SCO records</a></p>` : "";
+    $("shift").className = "";
+    $("shift").innerHTML = `<p class="lead">${esc(d.headline)}</p><p class="muted">${usd(d.protectedToday)} of stock and orders protected today, ${d.shiftStart} to ${d.shiftEnd}, ${esc(d.timesAre)}. ${d.lateTasks ? d.lateTasks + " task" + (d.lateTasks === 1 ? "" : "s") + " finish after their deadline; add people or hours. " : "Every task fits before its deadline. "}Tasks run in order of deadline, then dollars protected per crew-hour.</p>${saved}` +
+      (d.today.length ? kinds + `<details><summary>Timed list of the ${d.today.length} tasks today</summary>${head}${d.today.map(row).join("")}</table></details>` : `<p>No open problem needs crew time today.</p>`) +
+      later + `<p class="muted" style="font-size:12.5px">${esc(d.assumptions)}</p>`;
+  } catch (e) { if (fresh()) $("shift").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+async function loadDecisions() {
+  try {
+    const d = await get("/decisions");
+    LEDE = d.headline;
+    // A short heading: the first sentence says what waits; the next sentences say what to do.
+    const cut = d.headline.search(/\.\s/);
+    $("lede").textContent = cut > 0 ? d.headline.slice(0, cut + 1) : d.headline;
+    $("ledeMore").textContent = cut > 0 ? d.headline.slice(cut + 2) : "";
+    $("ledeMore").hidden = !(cut > 0);
+    // No summed "savings" figure up here: each option shows its own dollars and the assumption behind them.
+    const recHours = d.recommendedHours || 0;
+    $("stake").innerHTML = d.open.length ? `<span style="text-transform:none;letter-spacing:0;font:13px var(--sans)">Dollar figures are estimates from the contest data, not measured savings; "$0" means no money spent, and work time is shown beside it${recHours ? ` (the recommended options take about ${Math.round(recHours)} crew-hours in all; the crew plan below fits them into today's shift)` : ""}. Each option says what it assumes. Order: short parts first, because those store orders are already past their due day and the fix is quick; then damp air, which peaks within 48 hours; then spoiling lots, which expire over days.</span>` : "";
+    const cases = $("cases"), drafts = decisionDrafts(cases);
+    // Redraw only what changed, so a poll never closes a fold or moves a button under the pointer.
+    const casesHtml = d.open.length ? d.open.map(c => {
+      const k = KINDS[c.kind] || ["plain", c.kind], a = c.analysis;
+      const head = `${tag(k[0], k[1])} <span title="SCO issue ${esc(c.uid)}">${tag("plain", c.raisedBy ? "Raised by SCO's issue KPI " + c.raisedBy : "SCO issue")}</span><h3>${esc(c.title)}</h3>`;
+      const fu = c.followUp ? `<p class="err">Follow-up: an earlier decision on this problem did not hold by the next shift. ${esc(c.followUp)}</p>` : "";
+      const preview = a.status !== "ready" && a.preview && a.options && a.options.length;
+      if (a.status !== "ready" && !preview) return `<div class="case">${head}${fu}${workflowNote(c.workflow)}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
+      const off = preview ? " disabled" : "";
+      const opts = a.options.map(o => `<label class="opt${o.recommended ? " rec" : ""}"><input type="radio" name="opt-${esc(c.uid)}" value="${esc(o.number)}"${o.recommended ? " checked" : ""}${off}>` +
+        `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="${esc(costMeaning(c.kind, o)[1])}">${usd(o.costImpact)} ${costMeaning(c.kind, o)[0]}</span><span class="t" title="Work time">${hours(o.timeImpact)}</span><span class="ds">${esc(o.description)}</span></label>`).join("");
+      const wait = preview ? `<p class="muted">${esc(a.message)} These are the options SCO is storing; you can choose one in about a minute.</p>` : "";
+      return `<div class="case" data-issue="${esc(c.uid)}">${head}${fu}${workflowNote(c.workflow)}<p class="why">${esc(a.rootCause)}</p>${wait}<div class="opts">${opts}</div>
+        <div class="decide"><input type="text" maxlength="400" placeholder="Why this option (saved on the SCO issue)" id="why-${esc(c.uid)}" aria-label="Why">
+        <button data-uid="${esc(c.uid)}" class="decideBtn"${preview || ["pending", "error"].includes(c.workflow?.status) ? " disabled" : ""}>${preview ? "SCO is storing the options…" : "Decide and close the issue"}</button></div><p class="muted" id="msg-${esc(c.uid)}"></p></div>`;
+    }).join("") : `<p class="lead">${esc(d.headline)}</p>`;
+    if (casesHtml !== cases.dataset.drawn) {
+      cases.innerHTML = casesHtml; cases.dataset.drawn = casesHtml;
+      restoreDecisionDrafts(cases, drafts);
+      document.querySelectorAll(".decideBtn").forEach(b => b.onclick = () => decide(b));
+      if (STATIC) document.querySelectorAll(".decideBtn, .decide input, .opt input").forEach(x => x.disabled = true);
+    }
+    const fail = d.lastFailure && d.lastFailure.issue
+      ? `<p class="err">SCO did not carry out the choice on issue ${esc(d.lastFailure.issue)}: ${esc(d.lastFailure.message)} Nothing was changed; the problem is open again above.</p>` : "";
+    $("done").hidden = !d.done.length && !fail;
+    const doneHtml = fail + (d.done.length ? `<h2 class="sec" style="border:0;padding:0">Done today</h2><ul class="also">` + d.done.map(decisionRecord).join("") + "</ul>" : "");
+    if (doneHtml !== $("done").dataset.drawn) {
+      $("done").innerHTML = doneHtml; $("done").dataset.drawn = doneHtml;
+      document.querySelectorAll(".undoBtn").forEach(b => b.onclick = () => undoDecision(b));
+      document.querySelectorAll(".checkBtn").forEach(b => b.onclick = async () => {
+        b.disabled = true;
+        try {
+          await get("/asof", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({asOf: b.dataset.asof})});
+          $("asof").value = b.dataset.asof;
+          await loadAll(); findLot();
+        } catch (e) { $("undoStatus").className = "err"; $("undoStatus").textContent = "Date not changed: " + e.message; b.disabled = false; }
+      });
+    }
+    let refresh = false;
+    for (const rec of d.done) {
+      if (submittedDecisions.delete(rec.issue)) refresh = true;
+    }
+    if (refresh && !STATIC) {
+      await Promise.all([loadChristmas(), loadTiles(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadShift(), loadDemoState()]);
+      findLot();
+    }
+    clearTimeout(pollTimer);
+    for (const c of d.open) if (c.workflow?.status === "error") submittedDecisions.delete(c.uid);
+    if (d.lastFailure) submittedDecisions.delete(d.lastFailure.issue);
+    const awaiting = d.open.some(c => submittedDecisions.has(c.uid));
+    if ((d.pending || awaiting) && !STATIC) pollTimer = setTimeout(loadDecisions, 5000);
+  } catch (e) { $("cases").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+async function decide(b) {
+  const uid = b.dataset.uid, pick = document.querySelector(`input[name="opt-${CSS.escape(uid)}"]:checked`);
+  const msg = $("msg-" + uid);
+  if (!pick) { msg.textContent = "Pick an option first."; return; }
+  b.disabled = true; msg.textContent = "Carrying it out and closing the issue in SCO…";
+  try {
+    const r = await get("/decisions/" + encodeURIComponent(uid), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({option: pick.value, why: $("why-" + uid).value})});
+    if (r.error) throw new Error(r.error);
+    if (r.pending) submittedDecisions.add(uid);
+    await loadAll(); findLot();
+  } catch (e) { msg.className = "err"; msg.textContent = e.message; b.disabled = false; }
+}
+async function selfTest() {
+  const box = $("checks");
+  box.hidden = false; box.innerHTML = `<h2 class="sec" style="border:0;padding:0">Check everything</h2><p class="muted">Running the checks on the server…</p>`;
+  const d = await get("/selftest");
+  box.innerHTML = `<h2 class="sec" style="border:0;padding:0">Check everything: ${d.allPassed ? tag("good", `all ${d.passed} passed`) + (d.skipped ? " " + tag("plain", `${d.skipped} skipped`) : "") : tag("bad", `${d.failed} of ${d.passed + d.failed + (d.skipped || 0)} failed`)}</h2>` +
+    `<table><tr><th>Result</th><th>Task</th><th>What is checked</th><th>Found</th></tr>` +
+    d.checks.map(c => `<tr><td>${c.skipped ? tag("plain", "skipped") : c.pass ? tag("good", "pass") : tag("bad", "fail")}</td><td>${esc(c.task)}</td><td>${esc(c.name)}</td><td class="muted">${esc(c.detail)}</td></tr>`).join("") +
+    `</table><p class="muted">Ran on the server at ${esc(d.ranAt)} in ${esc(d.seconds)} s. API: GET ${esc(API)}/selftest</p>`;
+}

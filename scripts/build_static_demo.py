@@ -54,11 +54,21 @@ def summary():
             % (h.escape(d.get("headline", "")), h.escape(d.get("asOf", "")[:10]), "".join(rows)))
 
 
+def assemble(html):
+    """Put the page together from its parts, as the server does (BasketGuard.API ServeFile)."""
+    def part(m):
+        if m.group(1) == "CASES":   # the saved decisions, for readers without JavaScript
+            return summary() or '<p class="muted">Loading…</p>'
+        name = "fonts/fonts.css" if m.group(1) == "FONTS" else m.group(1)[5:]
+        with open(os.path.join(ROOT, "dashboard", name), encoding="utf-8") as f:
+            return f.read()
+    return re.sub(r"/\*BG_(FONTS|CASES|FILE:[A-Za-z0-9_./-]+)\*/", part, html)
+
+
 def write_page(saved):
     with open(os.path.join(ROOT, "dashboard", "index.html"), encoding="utf-8") as f:
         html = f.read()
-    with open(os.path.join(ROOT, "dashboard", "fonts", "fonts.css"), encoding="utf-8") as f:
-        html = html.replace("/*BG_FONTS*/", f.read(), 1)
+    html = assemble(html)
     # The no-JavaScript links point at live routes; in the snapshot they open the saved JSON files.
     def local(m):
         target = m.group(1)
@@ -70,10 +80,6 @@ def write_page(saved):
     start, end = html.find("<noscript>"), html.find("</noscript>")
     if start >= 0 and end > start:
         html = html[:start] + re.sub(r'href="([^"]+)"', local, html[start:end]) + html[end:]
-    # The saved decisions are in the page itself, so a reader without JavaScript sees them too;
-    # the dashboard's script replaces them when it runs.
-    html = html.replace('<div class="cases" id="cases"><p class="muted">Loading…</p></div>',
-                        '<div class="cases" id="cases">' + summary() + '</div>', 1)
     html = html.replace("<script>", '<script>window.BG_STATIC = {"savedAt": "%s"};</script>\n<script>' % saved, 1)
     with open(os.path.join(OUT, "index.html"), "w", encoding="utf-8") as f:
         f.write(html)

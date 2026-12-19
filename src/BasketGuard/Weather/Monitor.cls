@@ -288,7 +288,9 @@ ClassMethod Status() As %DynamicObject
     }
     set cat = ..#ISSUECATEGORY
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, description, severity, urgency, recordCreatedTime FROM SC_Data.Issue WHERE issueCategory = ? AND status IN ('open','workflow','workflow action triggered','workflow action error') ORDER BY recordCreatedTime DESC", cat)
-    while rs.%Next() { do out.openIssues.%Push({"uid": (rs.uid), "description": (rs.description), "severity": (rs.severity), "urgency": (rs.urgency), "created": (rs.recordCreatedTime)}) }
+    while rs.%Next() { do out.openIssues.%Push({"uid": (rs.uid), "description": (rs.description), "severity": (rs.severity), "urgency": (rs.urgency), "raisedAt": (rs.recordCreatedTime)}) }
+    // The demo replays the warehouse at "now"; SCO stamps an issue with the real clock time it raised it.
+    set out.raisedAtIs = "the real clock time SCO raised the issue (UTC). The warehouse itself is replayed at 'now', so the two differ in the demo."
     quit out
 }
 

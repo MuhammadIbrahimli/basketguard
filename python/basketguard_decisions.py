@@ -24,8 +24,17 @@ def fingerprint(obj):
     return hashlib.sha1(json.dumps(obj, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
+def fit(text, limit=512):
+    """SCO keeps 512 characters: never cut a sentence in half, drop whole sentences from the end."""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    end = cut.rfind(". ")
+    return cut[:end + 1] if end > 0 else cut[:limit - 1].rstrip() + "\u2026"
+
+
 def option(n, name, description, cost, hours, action, recommended=False, feasible=True):
-    return {"number": str(n), "name": name[:64], "description": description[:512], "costImpact": money(cost),
+    return {"number": str(n), "name": name[:64], "description": fit(description), "costImpact": money(cost),
             "timeImpact": None if hours is None else round(hours, 1), "feasibility": 1 if feasible else 0,
             "recommended": 1 if recommended else 0, "action": action}
 
@@ -73,15 +82,17 @@ def zone_case(plan):
     peak = plan["forecast"]["peakOutdoorRH"]
 
     def left(ms):
-        return total - sum(m["value"] for m in ms)
+        # Whole dollars, so the protected part and what stays at risk add up to the headline.
+        return int(total + 0.5) - int(sum(m["value"] for m in ms) + 0.5)
 
     def units(ms):
         return sum(m["unitsToMove"] for m in ms)
 
     opts = [option(1, "Move %s to %s" % (count(units(moves), "unit"), _names(moves, "toZoneName")),
-                   "Move every item that will sit above its humidity limit, worst first: %s. Protects %s of stock%s."
-                   % ("; ".join("%s %s %s to %s" % (format(m["unitsToMove"], ","), m["name"], m["fromZoneName"], m["toZoneName"]) for m in moves[:4])
-                      + ("; and %d more" % (len(moves) - 4) if len(moves) > 4 else ""), usd(plan["valueMoved"]),
+                   "Move %s that fit in the dry zones, worst first: %s. Protects %s of stock%s."
+                   % ("the only item" if len({m["name"] for m in moves}) == 1 else "the %d items" % len({m["name"] for m in moves}),
+                      "; ".join("%s %s %s to %s" % (format(m["unitsToMove"], ","), m["name"], m["fromZoneName"], m["toZoneName"]) for m in moves[:4])
+                      + ("; and %d more" % (len(moves) - 4) if len(moves) > 4 else ""), usd(int(total + 0.5) - left(moves)),
                       "; %s stays at risk because the dry zones are full" % usd(left(moves)) if left(moves) > 0.5 else ""),
                    left(moves), units(moves) / MOVE_UNITS_PER_HOUR, {"moves": "all"}, recommended=True)]
     if worst and len(worst) < len(moves):
@@ -99,7 +110,9 @@ def zone_case(plan):
              for z in plan.get("accuracy", {}).get("zones", []) if z.get("maeRH") is not None]
     held_out = " Synthetic logger test (last 48h): " + "; ".join(rated) + "." if rated else " No held-out logger result."
     return {"kind": "zone", "category": "Humidity", "objectType": "Location", "objectId": plan["location"],
-            "title": "Damp air at %.0f%% outside: %s of stock above its limit (sample zone data)" % (peak, usd(total)),
+            "title": "Damp air %s: %s go above their humidity limit, %s at cost (sample zone data)"
+                     % (("by " + _wh(plan["forecast"]["at"])) if plan["forecast"].get("at") and _wh(plan["forecast"]["at"]) else "ahead",
+                        count(len({m["name"] for m in moves + plan["unmoved"]}), "item"), usd(total)),
             "atStake": money(total),
             "root": "Outside humidity peaks at %.0f%%%s (%s).%s Each zone's inside humidity follows from that moisture and the zone's own temperature, fitted to sample (synthetic) logger data, so %s %s above the limit for the items stored there."
                     % (peak, (" on %s warehouse time" % _wh(plan["forecast"]["at"])) if plan["forecast"].get("at") else "",
@@ -138,9 +151,9 @@ def shortage_case(brief, costs, lead_days):
             name = "Chase %s late truck" % owner(e["supplier"])
             where = (" It was last reported %s km from the warehouse%s." % (format(e["kmAway"], ","), " on " + spoken(e["seenAt"], now) if e.get("seenAt") else "")
                      if e.get("kmAway") is not None else "")
-            text = ("A truck with %s units left %s and was expected %s; it is now likely %s%s.%s Ask them to get it in on %s. "
-                    "No purchase ($0). In SCO this records CrunchCo's requested arrival (%s) on the truck; its expected arrival and the waiting orders "
-                    "stay as they are until the supplier confirms, so nothing is planned or sent yet. Undo removes the request."
+            text = ("A truck with %s units left %s and was due %s; it is now likely %s%s.%s Ask them to get it in on %s. "
+                    "No purchase ($0). In SCO this records the requested arrival (%s) on the truck; nothing else changes "
+                    "until the supplier confirms. Undo removes it."
                     % (format(int(e["qty"]), ","), e["supplier"], spoken(e["eta"], now), spoken(e["likely"], now), late_why(e), where, spoken(arrives, now), spoken(arrives, now)))
         else:
             name = "Plan a faster arrival from %s" % e["supplier"]
@@ -235,9 +248,9 @@ def expiry_case(lots, costs, window_days, on_hand=0):
     if soon:
         opts.append(option(1, "Pull expired lots, sell the rest locally",
                            "Take %s (%s) off the pick face as written off, and send %s (%s) that expire within %d days to local outlets now, while they can still sell. "
-                           "Assumes a local sale brings back about %d%% of cost, so about %s is lost."
+                           "If a local sale brings back about %d%% of cost (an assumption), that wins back about %s of the %s."
                            % (count(len(dead), "expired lot"), usd(dv), count(len(soon), "lot"), usd(sv), window_days,
-                              LOCAL_RECOVERY * 100, usd(dv + sv * (1 - LOCAL_RECOVERY))),
+                              LOCAL_RECOVERY * 100, usd(sv * LOCAL_RECOVERY), usd(dv + sv)),
                            dv + sv * (1 - LOCAL_RECOVERY), (qty(dead) + qty(soon)) / PULL_UNITS_PER_HOUR, {"pull": True, "local": True}, recommended=True))
     if dead:
         opts.append(option(len(opts) + 1, "Pull only the expired lots",

@@ -4,6 +4,14 @@ What changed in BasketGuard, newest first. The README describes the current `mai
 
 ## Since 1.5.0 (on `main` and the live demo)
 
+- `GET /suppliers/ontime` ranks the suppliers best first and rates each against the average of all six (every supplier misses its own promise often, so a fixed bar called them all "poor"); its definition explains `expectedSlipDays`. The dashboard shows the rank.
+- The damp-air card leads with when and how many items go above their limit; its first option says it moves the items that fit in the dry zones, and the protected and at-risk dollars add up to the headline. The spoiling-stock card gives one total and what selling locally would win back.
+- `GET /humidity` calls an issue's time `raisedAt` and says it is the real clock time SCO raised it, while the warehouse is replayed at `now`.
+- `GET /lots/next/{item}` says why a lot is its stock row id (`lotIs`: the dataset has no lot numbers).
+- The dashboard and the API docs page are readable without JavaScript: the open decisions and the route table are in the page itself, ahead of the bundled fonts. The docs page's openapi.json link works.
+- Decision options longer than SCO's 512 characters lose whole sentences, never half of one; the late-truck option is shorter.
+- The live demo's image build waits and retries when SCO's master task is busy (a random CI failure).
+- The dashboard source is split into `dashboard/index.html` (markup), `dashboard/app.css` and four script files in `dashboard/js/`; the server puts them together into the same single page as before.
 - The README leads with Sam's Monday and a table of the four contest tasks; one way to run it locally, and CI runs the README's install and test commands word for word.
 - Data loads through SCO's own loader (`SC.Core.Util.DataLoader.LoadData`); the BOM rows and the fields it leaves out (coordinates, lot numbers, shipment transport mode and last position) are written through SCO's Data API, not SQL.
 - `GET /lots/next/{item}` lists every shippable lot (`shippable`), not only the next one.
