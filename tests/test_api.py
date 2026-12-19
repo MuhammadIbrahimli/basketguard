@@ -238,6 +238,7 @@ check("headline is one decision: chase the receipt for the short part, no cost c
       and "more problems below" in d["headline"] and d["costOfDoingNothing"] > d["recommendedSaves"] > 0
       and "50%" in d.get("estimateNote", "") and "synthetic" in d.get("estimateNote", ""), d.get("headline"))
 check("the first card is the decision the headline names", (d.get("open") or [{}])[0].get("kind") == "shortage", [c["kind"] for c in d.get("open", [])])
+check("a choice SCO could not carry out is reported, not hidden (lastFailure field)", "lastFailure" in d and (d["lastFailure"] in ("", None) or "message" in d["lastFailure"]), d.get("lastFailure"))
 for _ in range(40):
     if not d.get("pending"):
         break
