@@ -38,25 +38,30 @@ def _names(items, key):
     return ", ".join(seen)
 
 
+def _wh(utc):
+    """A UTC 'YYYY-MM-DD HH:MM:SS' as warehouse time, e.g. 'Tue 7 AM'."""
+    try:
+        from datetime import datetime, timezone
+        from zoneinfo import ZoneInfo
+        t = datetime.strptime(str(utc)[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc).astimezone(ZoneInfo("America/New_York"))
+        return t.strftime("%a %-I %p")
+    except Exception:
+        return ""
+
+
 def _damp_hour(plan):
-    """The zones take in moisture, not relative humidity: name the hour with the wettest outside air
-    that drives the worst zone, because it is not always the hour with the highest percentage."""
+    """Each zone peaks at its own hour (outside moisture over the zone's own temperature), so the
+    hour of the highest outside percentage is not always the hour the zones are dampest. Name the
+    zone that goes highest and its hour, in the same words as the zone table."""
     zs = [z for z in plan.get("zones", []) if z.get("predictedPeakRH") is not None and z.get("outsideAtPeak") and z.get("peakAt")]
     if not zs:
         return ""
     z = max(zs, key=lambda z: z["predictedPeakRH"])
-    o = z["outsideAtPeak"]
-    try:
-        from datetime import datetime, timezone
-        from zoneinfo import ZoneInfo
-        t = datetime.strptime(z["peakAt"][:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc).astimezone(ZoneInfo("America/New_York"))
-        when = t.strftime("%a %-I %p")
-    except Exception:
+    o, when = z["outsideAtPeak"], _wh(z["peakAt"])
+    if not when:
         return ""
-    if o.get("dewPointC") is not None and o["dewPointC"] == plan["forecast"].get("dewPointC"):
-        return ""
-    return (" The zones' dampest hour is the wettest air, not the highest percentage: %s warehouse time, %.0f%% at %s°C (dew point %s°C)."
-            % (when, o["rh"], o["tempC"], o["dewPointC"]))
+    return (" Each zone peaks at its own hour, when the outside air is both warm and damp: %s, the zone that goes highest, peaks %s warehouse time, with the outside air at %.0f%% and %s°C."
+            % ((z.get("name") or z["zoneId"]).split(",")[0], when, o["rh"], o["tempC"]))
 
 
 def zone_case(plan):
@@ -96,8 +101,8 @@ def zone_case(plan):
     return {"kind": "zone", "category": "Humidity", "objectType": "Location", "objectId": plan["location"],
             "title": "Damp air at %.0f%% outside: %s of stock above its limit" % (peak, usd(total)),
             "atStake": money(total),
-            "root": "Outside humidity peaks at %.0f%%%s (%s).%s Inside, each zone's humidity is the outside moisture it takes in over saturation at its own temperature, learned from our sample logger data (synthetic, made for this demo), so %s %s above the limit for the items stored there."
-                    % (peak, (", dew point %s°C" % plan["forecast"]["dewPointC"]) if plan["forecast"].get("dewPointC") is not None else "",
+            "root": "Outside humidity is highest at %.0f%%%s (%s).%s Inside, each zone's humidity is the outside moisture it takes in over saturation at its own temperature, learned from our sample logger data (synthetic, made for this demo), so %s %s above the limit for the items stored there."
+                    % (peak, (" on %s warehouse time, at %s°C" % (_wh(plan["forecast"]["at"]), plan["forecast"]["tempC"])) if plan["forecast"].get("at") and plan["forecast"].get("tempC") is not None else "",
                        {"open-meteo": "today's live Open-Meteo forecast", "open-meteo-replay": "Open-Meteo weather for the replayed days", "sample-file": "bundled sample forecast"}.get(plan["forecast"].get("source"), "forecast"),
                        _damp_hour(plan),
                        _names(moves + plan["unmoved"], "fromZoneName"),

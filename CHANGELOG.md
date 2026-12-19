@@ -4,6 +4,12 @@ What changed in BasketGuard, newest first. The README describes the current `mai
 
 ## Since 1.5.0 (on `main` and the live demo)
 
+- SCO's "Queue Issue Analysis" item checks for new analysis requests every 5 seconds instead of 30 (a production setting set by the installer), so after a reset or a new as-of date the cards get their options about twice as fast.
+- One humidity story: the chart, the damp-air issue and the zone table all name the highest outside humidity with its hour, and say that each zone peaks at its own hour (the zone that goes highest is named on the issue).
+- `GET /lots/next/{item}` states its day rule (`shipRule`: a lot with exactly 21 days left ships) and gives `lastShipDate` only for lots that can still ship.
+- **Print shift sheet** prints the decisions, the crew plan and what was decided on one page.
+- The README is about 1,500 words; the details are in [docs/guide.md](docs/guide.md), with a short guide to adding a problem kind.
+- The crew plan counts a supplier call as 1 hour, the same as the decision card.
 - While SCO's issue analysis runs (about a minute after a reset), each card already shows the options BasketGuard handed to SCO, greyed out until SCO has stored them.
 - `GET /lots/next/{item}` gives each lot's last ship day (`lastShipDate`), says "expires today" for a lot that expires on the as-of day, and lists the zones the item is stored in (`pickZones`, from the SCO custom objects `BGZoneSlot` and `BGZone`).
 - The humidity chart and the damp-air issue name both hours: the highest percentage and the wettest air, which is what drives the zones.

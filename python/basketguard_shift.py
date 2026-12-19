@@ -13,7 +13,7 @@ from basketguard_logic import LOCAL, PULLED, dt, money, unit_costs, usd
 
 WAREHOUSE_UTC_OFFSET = -5   # America/New_York in December
 SHIFT_START_HOUR = 8        # warehouse time
-CHASE_HOURS = 0.5           # one phone call to the supplier
+CHASE_HOURS = 1.0           # one call to the supplier, the same hour the decision card shows
 
 
 def wh(utc):

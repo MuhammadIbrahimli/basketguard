@@ -25,6 +25,7 @@ ClassMethod Setup(home As %String = "/opt/basketguard", loadData As %Boolean = 1
         $$$ThrowOnError(..BuildCubes())
         $$$ThrowOnError(..AddWeatherService())
         $$$ThrowOnError(..AddDecisionProcess())
+        $$$ThrowOnError(..TuneIssueAnalysis())
         $$$ThrowOnError(..CreateKpis(home))
         set poll = ##class(BasketGuard.Weather.Monitor).Poll()
         write !, "Weather: ", $select(poll.source '= "": poll.source, 1: "?"), ", ", $select(poll.action '= "": poll.action, 1: ""), !
@@ -223,6 +224,38 @@ ClassMethod AddDecisionProcess() As %Status
     set sc = ##class(Ens.Director).UpdateProduction(10, 1)
     if $$$ISOK(sc) && workflow set ^BasketGuard("workflowEnabled") = 1
     quit sc
+}
+
+/// SCO's issue analysis runs through two items of SCO's production: "Queue Issue Analysis" looks for
+/// new analysis requests every 30 seconds and "Run Issue Analysis" handles one at a time. BasketGuard
+/// raises three issues at once (after a reset or a new as-of date), so with those settings the third
+/// card waits about two minutes on a laptop and longer on a small cloud server. This checks for work
+/// every 5 seconds and lets SCO start three analysis jobs side by side (one per problem kind).
+/// BasketGuard's own decision process stays one at a time, because it also carries out choices.
+/// Only these production settings change; SCO's code and its other items stay as they are.
+ClassMethod TuneIssueAnalysis(interval As %Integer = 5, pool As %Integer = 1) As %Status
+{
+    set prod = ##class(Ens.Config.Production).%OpenId(..#PRODUCTION)
+    if '$isobject(prod) quit $$$ERROR($$$GeneralError, "Production "_..#PRODUCTION_" not found")
+    set changed = 0
+    for i = 1:1:prod.Items.Count() {
+        set item = prod.Items.GetAt(i)
+        if item.ClassName = "SC.Core.BP.Service.QueueIssueAnalysis" {
+            for j = 1:1:item.Settings.Count() {
+                set st = item.Settings.GetAt(j)
+                if (st.Name = "CallInterval") && (st.Value '= interval) set st.Value = interval, changed = 1
+            }
+        }
+        if (item.ClassName = "SC.Core.BP.Process.RunIssueAnalysisJob") && (item.PoolSize < pool) {
+            set item.PoolSize = pool, changed = 1
+        }
+    }
+    quit:'changed $$$OK
+    set sc = prod.%Save()
+    quit:$$$ISERR(sc) sc
+    set sc = prod.SaveToClass()
+    quit:$$$ISERR(sc) sc
+    quit ##class(Ens.Director).UpdateProduction(10, 1)
 }
 
 /// Developer Cloud (and any public demo): run while the image is built, after Setup.

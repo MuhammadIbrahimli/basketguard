@@ -173,6 +173,8 @@
     .kpi:nth-child(2n+1) { border-left:0; padding-left:0; }
   }
   @media print { .ctl, .mast nav, button, select { display:none; } body { background:#fff; } .wrap { max-width:none; padding:0; } }
+  /* Print shift sheet: the decisions, the crew plan and what was decided; the rest of the page stays on screen. */
+  @media print { body.sheet main > section:not(.first):not(.shiftsec), body.sheet main > p.src, body.sheet main > .grid, body.sheet .judgepath, body.sheet .checks, body.sheet .src, body.sheet .decide, body.sheet .opt .ds { display:none !important; } body.sheet .opt:not(.rec) { display:none !important; } body.sheet .case { break-inside:avoid; } }
 </style>
 </head>
 <body>
@@ -193,6 +195,7 @@
       <button id="applyAsof">Apply</button>
       <button class="ghost" id="pollWeather" title="Fetch the weather forecast now">Check weather now</button>
       <button class="ghost" id="selftest" title="Run every check a judge would make and show pass or fail">Check everything</button>
+      <button class="ghost" id="printSheet" title="Print a one-page sheet for the shift handover: today's decisions, the crew plan and what was decided">Print shift sheet</button>
       <button class="ghost" id="resetDemo" title="Put the demo back as installed: stock, zones, date">Reset demo</button>
       <div id="sharedDemo" class="muted" hidden>
         <p id="sharedDemoText" role="status"></p>
@@ -288,7 +291,7 @@
     </div>
   </main>
 </div>
-<script>window.BG_STATIC = {"savedAt": "2026-12-19 16:18 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-19 17:22 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -432,10 +435,6 @@ async function loadHumidity() {
     const pts = hrs.map(r => `${x(at(r)).toFixed(1)},${y(r.rh).toFixed(1)}`).join(" ");
     const now = Date.parse(d.now.replace(" ", "T") + "Z");
     const peak = hrs.filter(r => at(r) >= now).reduce((a, r) => r.rh > a.rh ? r : a, {rh: -1});
-    // Moisture in the air (what the zones take in) grows with temperature at the same percentage,
-    // so the wettest hour can differ from the highest percentage. Magnus formula, relative units.
-    const wet = r => r.tempC == null ? -1 : r.rh * Math.exp(17.62 * r.tempC / (243.12 + r.tempC));
-    const wettest = hrs.filter(r => at(r) >= now).reduce((a, r) => wet(r) > wet(a) ? r : a, {rh: -1, tempC: null});
     const local = s => new Date(s.replace(" ", "T") + "Z").toLocaleString("en-US", {timeZone: "America/New_York", weekday: "short", hour: "numeric"});
     $("humidity").className = "";
     $("humidity").innerHTML = `<svg class="chart" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Relative humidity, 72 hours">
@@ -445,10 +444,9 @@ async function loadHumidity() {
       <polyline fill="none" stroke="var(--pine)" stroke-width="1.5" stroke-linejoin="round" points="${pts}"/>
       <text x="${W}" y="${y(d.threshold) + 13}" text-anchor="end" style="fill:var(--brick);stroke:var(--paper);stroke-width:4px;paint-order:stroke">alert at ${d.threshold}%</text>
       ${peak.rh >= 0 ? `<circle cx="${x(at(peak))}" cy="${y(peak.rh)}" r="3" fill="var(--pine)"/>` : ""}
-      ${wettest.rh >= 0 && wettest.time !== peak.time ? `<circle cx="${x(at(wettest))}" cy="${y(wettest.rh)}" r="3.5" fill="none" stroke="var(--brick)" stroke-width="1.5"/>` : ""}
       <text x="${pad}" y="${H - 5}">${esc(local(hrs[0].time))}</text><text x="${W}" y="${H - 5}" text-anchor="end">${esc(local(hrs[hrs.length - 1].time))}</text>
     </svg>
-    <p>${peak.rh >= 0 ? `Highest humidity ahead: <b>${peak.rh}%</b> on ${esc(local(peak.time))} (warehouse time).` : ""}${wettest.rh >= 0 && wettest.time !== peak.time ? ` Wettest air ahead, which drives the zones below: <b>${wettest.rh}% at ${Math.round(wettest.tempC)}°C</b> on ${esc(local(wettest.time))}.` : ""} <span class="muted">Source: ${esc(sourceName(hrs[hrs.length - 1].source))}.${hrs[hrs.length - 1].source === "open-meteo-replay" ? " The weather follows the replayed day, like the rest of the sheet." : hrs[hrs.length - 1].source === "open-meteo" ? " Today's live forecast." : ""}</span></p>` +
+    <p>${peak.rh >= 0 ? `Highest humidity ahead: <b>${peak.rh}%</b> on ${esc(local(peak.time))} (warehouse time).` : ""} Each zone peaks at its own hour, when the outside air is both warm and damp; the zone table below gives each one. <span class="muted">Source: ${esc(sourceName(hrs[hrs.length - 1].source))}.${hrs[hrs.length - 1].source === "open-meteo-replay" ? " The weather follows the replayed day, like the rest of the sheet." : hrs[hrs.length - 1].source === "open-meteo" ? " Today's live forecast." : ""}</span></p>` +
     (d.openIssues.length ? d.openIssues.map(i => `<p>${tag("bad", "SCO issue " + i.uid)}<br>${esc(i.description)}</p>`).join("") : `<p class="muted">No open humidity issue.</p>`);
   } catch (e) { $("humidity").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
@@ -573,7 +571,7 @@ async function loadZones() {
     const f = d.forecast;
     if (f.peakOutdoorRH == null) { $("zones").innerHTML = `<p>${esc(d.headline)}</p>`; return; }
     const zc = v => v >= 75 ? "var(--brick)" : v >= 65 ? "var(--ink)" : "var(--pine)";
-    let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Outside peak ${f.peakOutdoorRH}%${f.dewPointC != null ? ` at ${f.tempC}°C, dew point ${f.dewPointC}°C` : ""} (${esc(sourceName(f.source))}). Inside, each zone's humidity is the moisture it takes in from outside (plus a little of its own, from door traffic and pallets) over saturation at its own temperature, for every hour ahead; both lines are learned from two weeks of logger readings. A zone peaks when the outside air is both warm and damp, which need not be the hour of the outside humidity peak: the table shows the outside air at each zone's own peak.</span><br>${tag("warn", "Sample data")} <span class="muted">The zone loggers are synthetic, made for this demo; the outside weather is real Open-Meteo data.</span></p>`;
+    let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Highest outside humidity: ${f.peakOutdoorRH}%${f.at ? ` on ${esc(whTime(f.at))}` : ""}${f.dewPointC != null ? ` at ${f.tempC}°C, dew point ${f.dewPointC}°C` : ""} (${esc(sourceName(f.source))}). Inside, each zone's humidity is the moisture it takes in from outside (plus a little of its own, from door traffic and pallets) over saturation at its own temperature, for every hour ahead; both lines are learned from two weeks of logger readings. A zone peaks when the outside air is both warm and damp, which need not be the hour of the outside humidity peak: the table shows the outside air at each zone's own peak.</span><br>${tag("warn", "Sample data")} <span class="muted">The zone loggers are synthetic, made for this demo; the outside weather is real Open-Meteo data.</span></p>`;
     h += `<table><tr><th>Zone</th><th style="width:30%">Expected peak inside</th><th class="n">Zone temperature then</th><th class="n" title="Outside air at the zone's own peak hour">Outside then</th><th class="n">Takes in outside moisture</th><th class="n">Training fit (R²)</th><th class="n">Stock above its limit</th></tr>` +
       d.zones.map(z => `<tr><td><b>${esc(z.zoneId)}</b><br><span class="muted">${esc(z.name)}</span></td><td><div class="bar"><span style="width:${z.predictedPeakRH}%;background:${zc(z.predictedPeakRH)}"></span></div><span class="muted">${z.predictedPeakRH}%${z.peakAt ? " · " + esc(whTime(z.peakAt)) : ""}</span></td><td class="n">${z.tempAtPeakC != null ? z.tempAtPeakC + "°C" : "–"}${z.dewPointAtPeakC != null ? `<br><span class="muted">dew point ${z.dewPointAtPeakC}°C</span>` : ""}</td><td class="n">${z.outsideAtPeak ? `${z.outsideAtPeak.rh}% at ${z.outsideAtPeak.tempC}°C<br><span class="muted">dew point ${z.outsideAtPeak.dewPointC}°C</span>` : "–"}</td><td class="n" title="Slope of the fitted line from outside to inside moisture">${z.gain >= 0.97 ? "all of it" : Math.round(z.gain * 100) + "%"}</td><td class="n">${z.r2}</td><td class="n">${z.unitsAtRisk ? `${num(z.unitsAtRisk)} units, ${z.productsAtRisk} item${z.productsAtRisk === 1 ? "" : "s"}` : "none"}</td></tr>`).join("") + "</table>";
     if (d.moves.length) h += `<table style="margin-top:28px"><tr><th>Move</th><th class="n">Units</th><th class="n">Value</th><th>From</th><th>To</th><th>Why</th></tr>` +
@@ -1002,6 +1000,8 @@ const resetWarehouse = id => run(id, async () => {
   await loadAll(); findLot();
 }, why => $("asofText").textContent = "Reset failed: " + why);
 $("resetDemo").onclick = () => resetWarehouse("resetDemo");
+$("printSheet").onclick = () => { document.body.classList.add("sheet"); window.print(); };
+window.onafterprint = () => document.body.classList.remove("sheet");
 $("freshDemo").onclick = () => resetWarehouse("freshDemo");
 (async () => {
   if (STATIC) {

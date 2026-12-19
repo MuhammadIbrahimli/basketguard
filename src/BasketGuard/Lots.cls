@@ -17,7 +17,8 @@ ClassMethod NextLot(item As %String, location As %String = "", asOf As %String =
     if asOf = "" set asOf = ##class(BasketGuard.Util).AsOf()
     set asOf = $extract(asOf, 1, 10), today = $zdateh(asOf, 3)
     if windowDays = "" set windowDays = ##class(BasketGuard.Util).#SHIPWINDOWDAYS
-    set result = {"item": (item), "itemName": (##class(BasketGuard.Util).ProductName(item)), "asOf": (asOf), "shipWindowDays": (windowDays)}
+    set result = {"item": (item), "itemName": (##class(BasketGuard.Util).ProductName(item)), "asOf": (asOf), "shipWindowDays": (windowDays),
+                  "shipRule": ("Whole calendar days from the as-of date to the expiry date. A lot with "_windowDays_" or more days left can ship (exactly "_windowDays_" ships); fewer than "_windowDays_" cannot, and 0 days means it expires today. lastShipDate is the last day a lot still has "_windowDays_" days left.")}
     set skipped = [], next = "", expired = 0, tooSoon = 0, usableUnits = 0, usableLots = 0
     set sql = "SELECT uid, lotNumber, siteLocationId, quantity, quantityUom, expirationDate FROM SC_Data.ProductInventory"
             _" WHERE productId = ? AND quantity > 0"_$select(location '= "": " AND siteLocationId = ?", 1: "")
@@ -31,7 +32,7 @@ ClassMethod NextLot(item As %String, location As %String = "", asOf As %String =
                    "quantity": (+rs.quantity), "uom": (rs.quantityUom), "expirationDate": (exp),
                    "daysToExpiry": (days)}
         // The last calendar day the lot may still leave for a store: it then has exactly windowDays days left.
-        if exp '= "" set lot.lastShipDate = $zdate($zdateh($extract(exp, 1, 10), 3) - windowDays, 3)
+        if (exp '= "") && (days >= windowDays) set lot.lastShipDate = $zdate($zdateh($extract(exp, 1, 10), 3) - windowDays, 3)
         if (exp '= "") && (days <= 0) {
             set expired = expired + 1, lot.reason = $select(days = 0: "expires today ("_$extract(exp, 12, 16)_"), so it cannot ship", 1: "expired")
             do skipped.%Push(lot)
