@@ -74,7 +74,8 @@ ClassMethod ApplyJSON(kind As %String, actionJSON As %String, part As %String = 
         from basketguard_action_chain_plan import snapshot
         from basketguard_outbound import plan
         asof, window = util.AsOf(), int(util._GetParameter("SHIPWINDOWDAYS"))
-        writes_supply = action.get("type") in ("buy", "expedite")
+        # A chased truck only records the requested date: dispatches wait for the supplier's confirmation.
+        writes_supply = action.get("type") == "buy" or (action.get("type") == "expedite" and not action.get("shipment"))
         before = snapshot(q, asof, window) if writes_supply else None
         done = apply(q, journal, action, part, asof)
         if writes_supply:
@@ -290,8 +291,9 @@ ClassMethod State() As %DynamicObject
         lead = "": n_" problem"_$select(n = 1: "", 1: "s")_" wait for a decision below.",
         n = 1: lead,
         1: lead_" "_(n - 1)_" more problem"_$select(n = 2: "", 1: "s")_" below.")
-    quit {"asOf": (cases.asOf), "currency": "USD", "headline": (headline), "costOfDoingNothing": (nothing), "recommendedSaves": (protect),
-          "estimateNote": "Estimates, not measured savings. recommendedSaves assumes local outlets pay back about 50% of cost for lots inside the ship window, and the damp-air plan uses sample (synthetic) zone logger data.",
+    // No summed "savings" figure: each option carries its own dollars and says what they are.
+    quit {"asOf": (cases.asOf), "currency": "USD", "headline": (headline),
+          "estimateNote": "Dollar figures are estimates per option, not measured savings: a shortage option's figure is money spent, a damp-air option's is stock still at risk, a spoiling-stock option's is stock lost (it assumes local outlets pay back about 50% of cost for lots inside the ship window). The damp-air plan uses sample (synthetic) zone logger data.",
           "open": (open), "pending": (pending), "done": (..Done()), "lastFailure": (..LastFailure()),
           "how": "Each problem is an SCO Issue. The planner chooses one native scenario. The card shows whether SCO Workflow or the direct closing API handled the choice."}
 }

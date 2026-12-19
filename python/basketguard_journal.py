@@ -25,7 +25,7 @@ EDIT = {
     "BasketGuard_Data.Zone": ("freeCapacityUnits",),
     "SC_Data.ProductInventory": ("status",),
     "SC_Data.PurchaseOrderLine": ("requestedDeliveryDate",),
-    "SC_Data.SupplyShipment": ("estimatedTimeOfArrival",),
+    "SC_Data.SupplyShipment": ("estimatedTimeOfArrival", "requestedTimeOfArrival"),
 }
 CREATE = {
     "SC_Data.SupplyShipment": ("uid", "supplierId", "status", "carrierId", "originLocationId",
