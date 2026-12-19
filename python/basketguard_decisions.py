@@ -99,7 +99,7 @@ def zone_case(plan):
              for z in plan.get("accuracy", {}).get("zones", []) if z.get("maeRH") is not None]
     held_out = " Synthetic logger test (last 48h): " + "; ".join(rated) + "." if rated else " No held-out logger result."
     return {"kind": "zone", "category": "Humidity", "objectType": "Location", "objectId": plan["location"],
-            "title": "Damp air at %.0f%% outside: %s of stock above its limit" % (peak, usd(total)),
+            "title": "Damp air at %.0f%% outside: %s of stock above its limit (sample zone data)" % (peak, usd(total)),
             "atStake": money(total),
             "root": "Outside humidity peaks at %.0f%%%s (%s).%s Each zone's inside humidity follows from that moisture and the zone's own temperature, fitted to sample (synthetic) logger data, so %s %s above the limit for the items stored there."
                     % (peak, (" on %s warehouse time" % _wh(plan["forecast"]["at"])) if plan["forecast"].get("at") else "",

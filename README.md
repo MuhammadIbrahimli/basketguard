@@ -1,24 +1,33 @@
 # BasketGuard
 
-[![Clean install and tests](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml/badge.svg)](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml) A clean install and all tests run on every push.
+[![Clean install and tests](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml/badge.svg)](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml)
 
-**TL;DR:** BasketGuard turns InterSystems Supply Chain Orchestrator into Sam's Monday-morning shipping sheet. Each problem becomes a real SCO issue, SCO's issue analysis prices the options, and Sam's choice is carried out field by field with **Undo**. The first decision on Monday, December 14: 23 store orders wait for 50 more Candy Canes, and a Cocoa Ridge Chocolatiers truck with 440 of them was expected on December 8 and has not arrived. Sam chases that truck.
+BasketGuard is Sam's Monday-morning sheet inside InterSystems Supply Chain Orchestrator (SCO). It is Monday, December 14, ten days before Christmas Eve. 23 store orders wait for 50 more Candy Canes, and a Cocoa Ridge Chocolatiers truck with 440 of them was due on December 8. BasketGuard puts that first, with two other problems (damp air at the dock, stock that expires too soon to ship). Each problem is a real SCO issue with priced options. Sam picks one, SCO records it, and **Undo** puts every changed field back.
 
 [![One decision in five steps: open the live demo with no login, SCO raised the issue through an issue KPI and prices the options, decide in SCO, one field written to SC_Data, Undo](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/one-decision.png)](https://basketguard.developer.iris-cloud.app/api/basketguard/)
 
-**Try it in 60 seconds** on the [live demo](https://basketguard.developer.iris-cloud.app/) (no login, every button works):
+**Try it in 60 seconds** on the [live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/) (no login; each visitor gets their own copy of the warehouse):
 
-1. Under **Do this first**, on the **Candy Canes (12 ct) short** card, keep **Chase Cocoa Ridge Chocolatiers' late truck**, write why, and press **Decide and close the issue**.
-2. Under **Done today**, open **Changed fields** to see what SCO recorded. Press **Undo**: the request is removed and SCO opens a linked issue again.
-3. Press **Check everything** to see every check pass, then **Reset demo**.
+1. On the **Candy Canes (12 ct) short** card, keep **Chase Cocoa Ridge Chocolatiers' late truck**, write why, and press **Decide and close the issue**.
+2. Under **Done today**, open **Changed fields** to see what SCO recorded, then press **Undo**.
+3. Press **Check everything** to run every self-check, then **Reset demo**.
 
-[Project page](https://muhammadibrahimli.github.io/basketguard/home/) · [Demo video](https://youtu.be/S-8VVTNGVic) · [Read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) · [Install with one command](#run-it-locally) · [Where to look, by what judges check](#where-to-look-by-what-judges-check)
+[Demo video](https://youtu.be/S-8VVTNGVic) · [Project page](https://muhammadibrahimli.github.io/basketguard/home/) · [Read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) · [API docs](https://basketguard.developer.iris-cloud.app/api/basketguard/docs) · [Run it locally](#run-it-locally)
 
-Dollar figures are estimates from the contest data, not measured savings; each option says what it assumes. The zone humidity readings are a synthetic sample dataset made for this demo; the outside weather is real Open-Meteo data for the replayed days (December 14 to 16), so every panel shows the same Monday.
+## The four contest tasks
+
+| Task | Where to see it | How it uses SCO |
+|---|---|---|
+| 1. Supplier KPIs | Dashboard **Suppliers** panel; [`GET /suppliers/ontime`](https://basketguard.developer.iris-cloud.app/api/basketguard/suppliers/ontime) | Cube over `SC_Data.SupplyShipment`; SCO Business KPI **BG_SupplierOnTime** (on time against the committed date, and against the date CrunchCo asked for) |
+| 2. Next lot to pick | Dashboard **Next lot** finder; [`GET /lots/next/PART003`](https://basketguard.developer.iris-cloud.app/api/basketguard/lots/next/PART003) | Reads `SC_Data.ProductInventory`; skips expired lots and lots with fewer than 21 days left (exactly 21 ships), lists every skipped lot with its reason, the last ship day and the zones the item is in |
+| 3. Humidity alerts as SCO issues | The damp-air card; [`GET /humidity`](https://basketguard.developer.iris-cloud.app/api/basketguard/humidity), [`GET /zones`](https://basketguard.developer.iris-cloud.app/api/basketguard/zones) | A business service in SCO's production stores the Open-Meteo forecast; an SCO issue KPI raises the issue; SCO issue analysis prices the zone moves |
+| 4. Warehouse dashboard | [The live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/) | Five SCO Business KPIs on four analytics cubes; every card is an SCO issue in SCO Workflow; [Power BI report](https://github.com/MuhammadIbrahimli/basketguard/tree/main/bi) |
+
+Dollar figures are estimates from the contest data, and each option says what it assumes. The damp-air figures also rest on a **synthetic** zone logger dataset made for this demo ([`data/own`](https://github.com/MuhammadIbrahimli/basketguard/blob/main/data/own/README.md)); the outside weather is real Open-Meteo data for the replayed days.
 
 ## Run it locally
 
-Three commands, the same on Windows, macOS and Linux. You need Docker Desktop (or Docker with Compose) and Git; nothing else on your computer.
+Three commands, the same on Windows, macOS and Linux. You need Docker (with Compose) and Git.
 
 ```
 git clone https://github.com/MuhammadIbrahimli/basketguard
@@ -26,52 +35,22 @@ cd basketguard
 docker compose up -d --wait
 ```
 
-The last command pulls the free SCO Community image (`supplychainorchestrator-community:2026.1-1.7.3`), and on the first start the container compiles BasketGuard, loads the contest data and sets everything up ([`scripts/container-install.sh`](scripts/container-install.sh)); it returns when BasketGuard is ready, after the image download plus about a minute. Then open http://localhost:42773/api/basketguard/ (dashboard, login `superuser` / `SYS`) and http://localhost:42773/api/basketguard/docs (interactive API docs). The web port is 42773, below the port range that Windows reserves for Hyper-V and WSL; if it is taken, set `BASKETGUARD_PORT` before the command.
+The last command pulls the free SCO Community image and, on the first start, compiles BasketGuard, loads the contest data and sets everything up. It returns when BasketGuard is ready (the image download plus about a minute). Then open **http://localhost:42773/api/basketguard/** and log in as `superuser` / `SYS` (a local install is a normal SCO instance, so it asks for the login; only the live demo is open without one). If port 42773 is taken, set `BASKETGUARD_PORT` before the command.
 
-Run the tests inside the container, with IRIS's own Python, so you need no Python on your computer:
+Run the tests inside the container, so you need no Python on your computer. CI runs these exact commands on every push:
 
 ```
-docker compose exec sco /usr/irissys/bin/irispython /opt/basketguard/tests/test_api.py http://localhost:52773
-docker compose exec sco bash /opt/basketguard/scripts/unit_tests.sh
+docker compose exec -T sco /usr/irissys/bin/irispython /opt/basketguard/tests/test_api.py http://localhost:52773
+docker compose exec -T sco bash /opt/basketguard/scripts/unit_tests.sh
 ```
 
-**Needs Supply Chain Orchestrator, not plain IRIS.** BasketGuard reads SCO's own tables (`SC_Data`), adds SCO custom objects and KPIs, and SCO raises its issues, so it does not run on a plain InterSystems IRIS instance. IPM install also needs an SCO instance, see [Install with IPM](docs/guide.md#install-with-ipm). `./scripts/install.sh` does the same as the compose command with friendlier messages, and `BASKETGUARD_REINSTALL=1 ./scripts/install.sh` runs the setup again after a `git pull`.
-
-**Quickest look without Git** (about 10 minutes to build): `docker build -t basketguard https://github.com/MuhammadIbrahimli/basketguard.git && docker run -p 42773:52773 basketguard`, then open http://localhost:42773/ (no login, the same image as the live demo).
-
-**Planning boundary.** The contest SCO image has requested and committed store ship dates, not a separate planned ship date. BasketGuard does not overwrite a customer's request or promise. The contest dataset has no local-sales customer/destination, so lots marked for local sales are not turned into a native shipment with invented data. Draft JSON is for review, not a standards-validated X12 envelope; nothing is sent.
-
-**Articles** on the InterSystems Developer Community: [Sam's Monday in Supply Chain Orchestrator: KPIs, an issue from the weather, and a plan you can act on](https://community.intersystems.com/node/591573) ([Spanish translation](https://es.community.intersystems.com/post/el-lunes-de-sam-en-supply-chain-orchestrator-kpi-una-incidencia-por-el-tiempo-y-un-plan-para)), [From a to-do list to a closed issue: letting Sam decide inside Supply Chain Orchestrator](https://community.intersystems.com/post/do-list-closed-issue-letting-sam-decide-inside-supply-chain-orchestrator) and [We let strangers paste XML into a live Supply Chain Orchestrator. Five gates keep it honest.](https://community.intersystems.com/post/we-let-strangers-paste-xml-live-supply-chain-orchestrator-five-gates-keep-it-honest)
-
-## Where to look, by what judges check
-
-| What you are judging | Where to see it | How long |
-|---|---|---|
-| **Uses SCO itself, not a copy of its data** | Live demo, **Do this first**: each card is a real SCO issue that SCO raised itself, through an issue KPI, and that waits in SCO workflow ([how](docs/guide.md#sco-raises-the-issues)). Decide, then open **Changed fields** to see the native SCO records it wrote; **Undo** restores them and SCO reopens a linked issue. Field-by-field list: [Every write](docs/guide.md#every-write-field-by-field-and-how-sco-reads-it-back); SCO's own records without a login: [`/api/basketguard/sco/issues`](https://basketguard.developer.iris-cloud.app/api/basketguard/sco/issues) | 1 min |
-| **Supplier documents in, native SCO records out** | Live demo, **Preview a new supplier despatch**: preview the UBL 2.1 sample, record it, Undo. Then **Paste your own UBL despatch** and edit the quantity or dates: the same strict checks run on your document | 2 min |
-| **What happens after the decision** | Live demo, **Your crew today**: the recommended work fitted into 6 people × 8 hours, saved as SCO work orders. Under **Done today**: what each decision promised for the next shift; choose *Move only the worst items*, press **Move the plan date … and check**, and SCO raises a follow-up issue ([how](docs/guide.md#after-the-decision-the-crew-plan-and-the-follow-up-check)) | 2 min |
-| **Analytics and KPIs** | The five tiles under **Do this first** are SCO Business KPIs (names under each tile); four SCO analytics cubes back them; [Power BI report](https://github.com/MuhammadIbrahimli/basketguard/tree/main/bi) | 1 min |
-| **Real problem, real decision** | The first line of the dashboard: one decision in Sam's words, then three priced options per problem; the humidity forecast is turned into a zone-by-zone move plan using our synthetic sample [logger dataset](https://github.com/MuhammadIbrahimli/basketguard/blob/main/data/own/README.md) | 30 s |
-| **Easy to install and verify** | [One command](#run-it-locally) with Docker, then `tests/test_api.py`; the badge above runs the same clean install on every push. On the live demo, **Check everything** runs the checks on the server | 3 min |
-| **Developer experience** | [Interactive API docs](https://basketguard.developer.iris-cloud.app/api/basketguard/docs) generated from the code (Community idea DPI-I-767), `zpm "install basketguard"`, embedded Python inside IRIS | 1 min |
-| **Safe to try** | Three separate SCO warehouses on the live demo, **Undo** on every write, **Reset demo**, and a [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) when all three are busy | — |
-
-![Judge path at the top of the live dashboard](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/judge-path.png)
-
-![A pasted UBL despatch with 40 units, recorded in SCO and ready to undo](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/own-despatch.png)
-
-What changed, version by version: [CHANGELOG.md](https://github.com/MuhammadIbrahimli/basketguard/blob/main/CHANGELOG.md).
+BasketGuard needs Supply Chain Orchestrator, not plain IRIS: it reads SCO's tables, adds SCO custom objects and KPIs, and SCO raises its issues. Other ways to install (IPM, the live demo's image) are in [docs/guide.md](docs/guide.md#install-with-ipm).
 
 ## More
 
-Everything else is in **[docs/guide.md](docs/guide.md)**:
-
-- [What Sam sees on Monday morning](docs/guide.md#what-sam-sees-on-monday-morning) and [after the decision](docs/guide.md#after-the-decision-the-crew-plan-and-the-follow-up-check)
-- [How each task maps to SCO](docs/guide.md#how-each-task-maps-to-sco) and [how SCO raises the issues](docs/guide.md#sco-raises-the-issues)
-- [Every write, field by field](docs/guide.md#every-write-field-by-field-and-how-sco-reads-it-back) ([docs/sco-writes.md](docs/sco-writes.md))
-- [The zone-by-zone humidity plan](docs/guide.md#zone-by-zone-humidity-plan-our-own-synthetic-sample-dataset), [Power BI](docs/guide.md#power-bi-report), [partner despatch intake](docs/guide.md#partner-despatch-advice-intake-local-operator)
-- [Tests](docs/guide.md#tests), [install with IPM](docs/guide.md#install-with-ipm), [the API](docs/guide.md#api) ([docs/api.md](docs/api.md)), [design notes](docs/guide.md#design-notes), [project layout](docs/guide.md#project-layout)
-- [Add a problem kind](docs/guide.md#add-a-problem-kind): the five files a new kind touches
+- **Articles** on the Developer Community: [Sam's Monday in Supply Chain Orchestrator](https://community.intersystems.com/node/591573), [From a to-do list to a closed issue](https://community.intersystems.com/post/do-list-closed-issue-letting-sam-decide-inside-supply-chain-orchestrator) and [We let strangers paste XML into a live Supply Chain Orchestrator](https://community.intersystems.com/post/we-let-strangers-paste-xml-live-supply-chain-orchestrator-five-gates-keep-it-honest).
+- **[docs/guide.md](docs/guide.md)**: [what Sam sees](docs/guide.md#what-sam-sees-on-monday-morning), [how each task maps to SCO](docs/guide.md#how-each-task-maps-to-sco), [how SCO raises the issues](docs/guide.md#sco-raises-the-issues), [every write, field by field](docs/guide.md#every-write-field-by-field-and-how-sco-reads-it-back), [supplier despatch intake](docs/guide.md#partner-despatch-advice-intake-local-operator), [tests](docs/guide.md#tests), [the API](docs/guide.md#api), [design notes](docs/guide.md#design-notes), [project layout](docs/guide.md#project-layout) and [how to add a problem kind](docs/guide.md#add-a-problem-kind).
+- What changed, version by version: [CHANGELOG.md](https://github.com/MuhammadIbrahimli/basketguard/blob/main/CHANGELOG.md).
 
 ## Bonus table
 

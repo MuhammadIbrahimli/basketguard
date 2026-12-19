@@ -1,9 +1,14 @@
 """Load the CrunchCo contest CSVs into SCO's SC_Data tables.
 
-Runs inside the SCO container with InterSystems embedded Python (irispython),
-or on the host with the intersystems-irispython driver (set IRIS_HOST etc).
-The CSV headers differ from SC_Data column names, so the mapping is explicit.
-Re-running is safe: each table is cleared before it is loaded.
+Inside IRIS (embedded Python, as the installer runs it) the data goes in through SCO's own
+loader, SC.Core.Util.DataLoader.LoadData. That loader skips BOM.csv and leaves a few columns
+empty (location latitude/longitude, lot numbers, shipment transport mode and last position),
+so those rows and fields are then written through SCO's Data Model API (datamodelAPI.impl,
+via BasketGuard.DataApi), never by SQL. PLAN below is the CSV-to-column mapping used to
+check the result and fill the gaps.
+
+From the host (the intersystems-irispython driver, IRIS_HOST etc.) there is no in-process
+SCO loader, so the same PLAN is loaded with SQL INSERTs. Re-running is safe either way.
 """
 import csv, os, sys
 
@@ -116,8 +121,69 @@ class DB:
             self.cur.executemany(sql, rows)
             self.conn.commit()
 
+def main_sco(db):
+    """SCO's loader first, then the rows and fields it leaves out, through SCO's Data API."""
+    import json
+    iris = db.iris
+    loader = iris.cls("SC.Core.Util.DataLoader")
+    loader.DeleteAll()
+    loader.LoadData(os.path.join(DATA, ""))
+    api = iris.cls("BasketGuard.DataApi")
+    log = iris.gref("^BasketGuard")
+    log.kill(["loadLog"])
+
+    def say(text):
+        print(text)
+        n = (log.get(["loadLog"]) or 0) + 1
+        log[["loadLog"]] = n
+        log[["loadLog", n]] = text
+
+    def iso(v, k=""):
+        if k == "isAlternate":            # a boolean in SCO's model
+            return bool(v)
+        return v.replace(" ", "T") if isinstance(v, str) and len(v) == 19 and v[10] == " " else v
+
+    for fname, table, cols in PLAN:
+        with open(os.path.join(DATA, fname), newline="", encoding="utf-8-sig") as f:
+            rows = list(csv.DictReader(f))
+        want = {}
+        for r in rows:
+            vals = {c: conv(r.get(h)) for h, c, conv in cols}
+            if table == "Location" and r.get("Coordinates"):
+                lat, lon = [x.strip() for x in r["Coordinates"].split(",")]
+                vals["latitude"], vals["longitude"] = lat, lon   # text columns in SCO's model
+            want[vals["uid"]] = vals
+        names = sorted({c for v in want.values() for c in v if c != "uid"})
+        have = {r[0]: dict(zip(names, r[1:])) for r in db.exec(f"SELECT uid, {', '.join(names)} FROM SC_Data.{table}")}
+        created = filled = 0
+        for uid, vals in want.items():
+            if uid not in have:
+                body = {k: iso(v, k) for k, v in vals.items() if v is not None}
+                err = api.Call("Create", table, "", json.dumps(body))
+                if err:
+                    say(f"{table} {uid}: {err}")
+                    raise SystemExit(1)
+                created += 1
+                continue
+            gap = {k: iso(v, k) for k, v in vals.items() if k != "uid" and v is not None and have[uid].get(k) in (None, "")}
+            if gap:
+                err = api.Call("Update", table, uid, json.dumps(gap))
+                if err:
+                    say(f"{table} {uid}: {err}")
+                    raise SystemExit(1)
+                filled += 1
+        n = db.exec(f"SELECT COUNT(*) FROM SC_Data.{table}")[0][0]
+        status = "ok" if n == len(rows) else "MISMATCH"
+        say(f"{table:20s} csv={len(rows):5d} loaded={n:5d} {status}"
+            + (f"  (Data API: {created} created, {filled} filled)" if created or filled else ""))
+        if n != len(rows):
+            sys.exit(1)
+
+
 def main():
     db = DB()
+    if db.conn is None and db.iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Core.Util.DataLoader"):
+        return main_sco(db)
     for _, table, _ in reversed(PLAN):
         db.exec(f"DELETE FROM SC_Data.{table}")
     for fname, table, cols in PLAN:

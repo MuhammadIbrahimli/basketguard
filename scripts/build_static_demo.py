@@ -36,6 +36,24 @@ def save(path, data):
         json.dump(data, f, separators=(",", ":"))
 
 
+def summary():
+    """The saved Monday decisions as plain HTML, for readers without JavaScript."""
+    import html as h
+    try:
+        with open(os.path.join(OUT, "data", "decisions.json"), encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return ""
+    rows = []
+    for c in d.get("open", []):
+        opts = (c.get("analysis") or {}).get("options") or []
+        rec = next((o for o in opts if o.get("recommended")), opts[0] if opts else None)
+        rows.append("<li><b>%s</b>%s</li>" % (h.escape(c.get("title", "")),
+                    (": recommended <i>%s</i>. %s" % (h.escape(rec.get("name", "")), h.escape(rec.get("description", "")))) if rec else ""))
+    return ("<p><b>%s</b></p><p>Saved answers as of %s. Each problem below is an SCO issue with priced options:</p><ul>%s</ul>"
+            % (h.escape(d.get("headline", "")), h.escape(d.get("asOf", "")[:10]), "".join(rows)))
+
+
 def write_page(saved):
     with open(os.path.join(ROOT, "dashboard", "index.html"), encoding="utf-8") as f:
         html = f.read()
@@ -52,6 +70,10 @@ def write_page(saved):
     start, end = html.find("<noscript>"), html.find("</noscript>")
     if start >= 0 and end > start:
         html = html[:start] + re.sub(r'href="([^"]+)"', local, html[start:end]) + html[end:]
+    # The saved decisions are in the page itself, so a reader without JavaScript sees them too;
+    # the dashboard's script replaces them when it runs.
+    html = html.replace('<div class="cases" id="cases"><p class="muted">Loading…</p></div>',
+                        '<div class="cases" id="cases">' + summary() + '</div>', 1)
     html = html.replace("<script>", '<script>window.BG_STATIC = {"savedAt": "%s"};</script>\n<script>' % saved, 1)
     with open(os.path.join(OUT, "index.html"), "w", encoding="utf-8") as f:
         f.write(html)

@@ -19,7 +19,7 @@ ClassMethod NextLot(item As %String, location As %String = "", asOf As %String =
     if windowDays = "" set windowDays = ##class(BasketGuard.Util).#SHIPWINDOWDAYS
     set result = {"item": (item), "itemName": (##class(BasketGuard.Util).ProductName(item)), "asOf": (asOf), "shipWindowDays": (windowDays),
                   "shipRule": ("Whole calendar days from the as-of date to the expiry date. A lot with "_windowDays_" or more days left can ship (exactly "_windowDays_" ships); fewer than "_windowDays_" cannot, and 0 days means it expires today. lastShipDate is the last day a lot still has "_windowDays_" days left.")}
-    set skipped = [], next = "", expired = 0, tooSoon = 0, usableUnits = 0, usableLots = 0
+    set skipped = [], shippable = [], next = "", expired = 0, tooSoon = 0, usableUnits = 0, usableLots = 0
     set sql = "SELECT uid, lotNumber, siteLocationId, quantity, quantityUom, expirationDate FROM SC_Data.ProductInventory"
             _" WHERE productId = ? AND quantity > 0"_$select(location '= "": " AND siteLocationId = ?", 1: "")
             _" ORDER BY CASE WHEN expirationDate IS NULL THEN 1 ELSE 0 END, expirationDate, uid"
@@ -41,6 +41,7 @@ ClassMethod NextLot(item As %String, location As %String = "", asOf As %String =
             do skipped.%Push(lot)
         } else {
             set usableLots = usableLots + 1, usableUnits = usableUnits + rs.quantity
+            do shippable.%Push(lot)
             if next = "" set next = lot
         }
     }
@@ -48,6 +49,8 @@ ClassMethod NextLot(item As %String, location As %String = "", asOf As %String =
     do:next="" result.%Set("nextLot", "", "null")
     do result.%Set("found", (next '= ""), "boolean")
     set result.skipped = skipped
+    // Every lot that can ship, first to expire first; nextLot is the first of them.
+    set result.shippable = shippable
     set result.pickZones = ..Zones(item)
     set result.summary = {"expiredLots": (expired), "tooSoonLots": (tooSoon), "shippableLots": (usableLots), "shippableUnits": (usableUnits)}
     if next = "" {
