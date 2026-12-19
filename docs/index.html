@@ -273,7 +273,7 @@
     </div>
   </main>
 </div>
-<script>window.BG_STATIC = {"savedAt": "2026-12-19 04:52 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-19 07:08 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -340,13 +340,16 @@ async function loadTiles() {
     const [ot, us, lo, lv, hu] = await Promise.all(["BG_SupplierOnTime","BG_UnshippableStock","BG_LateStoreOrders","BG_LateOrderValue","BG_WarehouseHumidity"].map(k => kpi(k)));
     if (!isLatest()) return;
     const v = a => a[0] ? a[0].value : null;
+    // Percent KPIs: one decimal from SCO's own numerator and denominator, so two KPIs never look like the same rounded number.
+    const pct = a => a[0] && a[0].details && a[0].details.baseValue ? Math.round(1000 * a[0].details.rawValue / a[0].details.baseValue) / 10 : v(a);
+    const of = (a, what) => a[0] && a[0].details && a[0].details.baseValue ? ` (${num(a[0].details.rawValue)} of ${num(a[0].details.baseValue)} ${what})` : "";
     const h = v(hu);
     const none = x => x == null || x === "";
     const show = (x, f) => none(x) ? "–" : f(x);
     const rate = (x, cls) => none(x) ? "" : cls;
     $("tiles").innerHTML =
-      tile("Suppliers on time (delivered by promised date)", show(v(ot), x => x + "%"), rate(v(ot), v(ot) >= 90 ? "good" : v(ot) >= 75 ? "warn" : "bad"), "BG_SupplierOnTime", null, "90% or more") +
-      tile("Share of stock units that can no longer ship", show(v(us), x => x + "%"), rate(v(us), v(us) <= 10 ? "good" : v(us) <= 25 ? "warn" : "bad"), "BG_UnshippableStock", null, "10% or less") +
+      tile("Suppliers on time (delivered by promised date)" + of(ot, "deliveries"), show(pct(ot), x => x.toFixed(1) + "%"), rate(v(ot), v(ot) >= 90 ? "good" : v(ot) >= 75 ? "warn" : "bad"), "BG_SupplierOnTime", null, "90% or more") +
+      tile("Share of stock units that can no longer ship" + of(us, "units"), show(pct(us), x => x.toFixed(1) + "%"), rate(v(us), v(us) <= 10 ? "good" : v(us) <= 25 ? "warn" : "bad"), "BG_UnshippableStock", null, "10% or less") +
       tile("Store orders past ship date", show(v(lo), num), rate(v(lo), v(lo) == 0 ? "good" : v(lo) < 20 ? "warn" : "bad"), "BG_LateStoreOrders", null, "0") +
       tile("Value of those late orders", show(v(lv), usd), rate(v(lv), v(lv) == 0 ? "good" : "bad"), "BG_LateOrderValue", null, "$0") +
       tile("Peak outside humidity, next 48 h (live forecast)", show(h, x => x + "%"), rate(h, h >= 80 ? "bad" : h >= 70 ? "warn" : "good"), "BG_WarehouseHumidity", "Above alert", "under 80%");
@@ -898,6 +901,7 @@ $("selftest").onclick = () => run("selftest", selfTest, why => $("checks").inner
 const resetWarehouse = id => run(id, async () => {
   if (!confirm("Put the demo back as installed? Moved stock goes back, pulled lots return to the racks and the date resets.")) return;
   await get("/demo/reset", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+  $("undoStatus").textContent = ""; $("undoStatus").className = "";
   const a = await get("/asof"); $("asof").value = a.asOf.slice(0, 10);
   await loadAll(); findLot();
 }, why => $("asofText").textContent = "Reset failed: " + why);
