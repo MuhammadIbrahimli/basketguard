@@ -746,10 +746,14 @@ check("own despatch: Reset also removes it",
 code, p = call(A + "/humidity/poll", "POST", {})
 if not isinstance(p, dict):
     p = {"httpStatus": code, "body": str(p)[:200] or "(empty)"}
-check("live weather poll after the tests", code == 200 and p.get("source") in ("open-meteo", "sample-file"), p)
+check("live weather poll after the tests", code == 200 and p.get("source") in ("open-meteo", "open-meteo-replay", "sample-file"), p)
 code, h = call(A + "/humidity")
-if p.get("source") == "open-meteo":
-    check("no sample readings left in the chart window", code == 200 and all(r["source"] == "open-meteo" for r in h["hours"]),
+if p.get("source") == "open-meteo-replay":
+    check("the weather follows the replayed Monday: chart, clock and readings are on Dec 13 to 16",
+          h.get("now", "").startswith("2026-12-14") and h["hours"] and all("2026-12-13" <= r["time"][:10] <= "2026-12-16" for r in h["hours"]),
+          (h.get("now"), h["hours"][:1], h["hours"][-1:]))
+if p.get("source") in ("open-meteo", "open-meteo-replay"):
+    check("no sample readings left in the chart window", code == 200 and all(r["source"] == p["source"] for r in h["hours"]),
           Counter(r["source"] for r in h.get("hours", [])))
     peak = (p.get("peak") or {}).get("relativeHumidity")
     if peak is not None and peak >= h["threshold"]:

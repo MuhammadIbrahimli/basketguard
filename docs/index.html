@@ -273,7 +273,7 @@
     </div>
   </main>
 </div>
-<script>window.BG_STATIC = {"savedAt": "2026-12-19 08:18 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-19 08:33 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -284,7 +284,7 @@ const addDays = (s, n) => { const d = new Date(String(s).slice(0, 10) + "T12:00:
 const fmtDay = s => { if (!s) return ""; const d = new Date(s.slice(0,10) + "T12:00:00"); const o = {weekday:"short", month:"short", day:"numeric"}; if (Math.abs(d - Date.now()) > 200 * 864e5) o.year = "numeric"; return d.toLocaleDateString("en-US", o); };
 const fmtLong = s => new Date(s.slice(0,10) + "T12:00:00").toLocaleDateString("en-US", {weekday:"long", month:"long", day:"numeric", year:"numeric"});
 const tag = (cls, text) => `<span class="tag ${cls}">${esc(text)}</span>`;
-const SOURCE = {"open-meteo": "live Open-Meteo forecast", "sample-file": "bundled sample forecast (made-up data, not today's weather)", "what-if": "what-if value"};
+const SOURCE = {"open-meteo": "live Open-Meteo forecast", "open-meteo-replay": "Open-Meteo weather for the replayed days", "sample-file": "bundled sample forecast (made-up data, not today's weather)", "what-if": "what-if value"};
 const sourceName = s => SOURCE[s] || s;
 // Online demo: scripts/build_static_demo.py sets window.BG_STATIC and saves every GET answer as a file.
 const STATIC = window.BG_STATIC || null;
@@ -352,7 +352,7 @@ async function loadTiles() {
       tile("Share of stock units that can no longer ship" + of(us, "units"), show(pct(us), x => x.toFixed(1) + "%"), rate(v(us), v(us) <= 10 ? "good" : v(us) <= 25 ? "warn" : "bad"), "BG_UnshippableStock", null, "10% or less") +
       tile("Store orders past ship date", show(v(lo), num), rate(v(lo), v(lo) == 0 ? "good" : v(lo) < 20 ? "warn" : "bad"), "BG_LateStoreOrders", null, "0") +
       tile("Value of those late orders", show(v(lv), usd), rate(v(lv), v(lv) == 0 ? "good" : "bad"), "BG_LateOrderValue", null, "$0") +
-      tile("Peak outside humidity, next 48 h (live forecast)", show(h, x => x + "%"), rate(h, h >= 80 ? "bad" : h >= 70 ? "warn" : "good"), "BG_WarehouseHumidity", "Above alert", "under 80%");
+      tile("Peak outside humidity, next 48 h", show(h, x => x + "%"), rate(h, h >= 80 ? "bad" : h >= 70 ? "warn" : "good"), "BG_WarehouseHumidity", "Above alert", "under 80%");
   } catch (e) { $("tiles").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
@@ -427,7 +427,7 @@ async function loadHumidity() {
       ${peak.rh >= 0 ? `<circle cx="${x(at(peak))}" cy="${y(peak.rh)}" r="3" fill="var(--pine)"/>` : ""}
       <text x="${pad}" y="${H - 5}">${esc(local(hrs[0].time))}</text><text x="${W}" y="${H - 5}" text-anchor="end">${esc(local(hrs[hrs.length - 1].time))}</text>
     </svg>
-    <p>${peak.rh >= 0 ? `Peak ahead: <b>${peak.rh}%</b> on ${esc(local(peak.time))} (warehouse time).` : ""} <span class="muted">Source: ${esc(sourceName(hrs[hrs.length - 1].source))}. This chart is the live forecast for today, not the replayed Monday.</span></p>` +
+    <p>${peak.rh >= 0 ? `Peak ahead: <b>${peak.rh}%</b> on ${esc(local(peak.time))} (warehouse time).` : ""} <span class="muted">Source: ${esc(sourceName(hrs[hrs.length - 1].source))}.${hrs[hrs.length - 1].source === "open-meteo-replay" ? " The weather follows the replayed day, like the rest of the sheet." : hrs[hrs.length - 1].source === "open-meteo" ? " Today's live forecast." : ""}</span></p>` +
     (d.openIssues.length ? d.openIssues.map(i => `<p>${tag("bad", "SCO issue " + i.uid)}<br>${esc(i.description)}</p>`).join("") : `<p class="muted">No open humidity issue.</p>`);
   } catch (e) { $("humidity").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
@@ -550,7 +550,7 @@ async function loadZones() {
     const f = d.forecast;
     if (f.peakOutdoorRH == null) { $("zones").innerHTML = `<p>${esc(d.headline)}</p>`; return; }
     const zc = v => v >= 75 ? "var(--brick)" : v >= 65 ? "var(--ink)" : "var(--pine)";
-    let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Outside peak ${f.peakOutdoorRH}% (${esc(sourceName(f.source))}). Each zone's line is learned from two weeks of logger readings.</span><br>${tag("warn", "Sample data")} <span class="muted">The zone loggers are synthetic, made for this demo; the outside forecast is real.</span></p>`;
+    let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Outside peak ${f.peakOutdoorRH}% (${esc(sourceName(f.source))}). Each zone's line is learned from two weeks of logger readings.</span><br>${tag("warn", "Sample data")} <span class="muted">The zone loggers are synthetic, made for this demo; the outside weather is real Open-Meteo data.</span></p>`;
     h += `<table><tr><th>Zone</th><th style="width:30%">Expected peak inside</th><th class="n">Reacts to outside air</th><th class="n">Training fit (R²)</th><th class="n">Stock above its limit</th></tr>` +
       d.zones.map(z => `<tr><td><b>${esc(z.zoneId)}</b><br><span class="muted">${esc(z.name)}</span></td><td><div class="bar"><span style="width:${z.predictedPeakRH}%;background:${zc(z.predictedPeakRH)}"></span></div><span class="muted">${z.predictedPeakRH}%</span></td><td class="n">${Math.round(z.gain * 100)}%</td><td class="n">${z.r2}</td><td class="n">${z.unitsAtRisk ? `${num(z.unitsAtRisk)} units, ${z.productsAtRisk} item${z.productsAtRisk === 1 ? "" : "s"}` : "none"}</td></tr>`).join("") + "</table>";
     if (d.moves.length) h += `<table style="margin-top:28px"><tr><th>Move</th><th class="n">Units</th><th class="n">Value</th><th>From</th><th>To</th><th>Why</th></tr>` +
@@ -563,7 +563,7 @@ async function loadZones() {
 }
 
 let LEDE = "", pollTimer = null;
-const KINDS = {zone: ["bad", "Damp air (live forecast for the next 48 h; sample zone sensors)"], shortage: ["bad", "Short part"], expiry: ["warn", "Spoiling stock"]};
+const KINDS = {zone: ["bad", "Damp air (next 48 h; sample zone sensors)"], shortage: ["bad", "Short part"], expiry: ["warn", "Spoiling stock"]};
 const hours = h => h == null || h === "" ? "" : h < 1 ? "under 1 h" : Math.round(h) + " h";
 function workflowNote(w) {
   if (!w || !w.message) return "";

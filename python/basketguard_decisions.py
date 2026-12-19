@@ -75,7 +75,7 @@ def zone_case(plan):
             "title": "Damp air at %.0f%% outside: %s of stock above its limit" % (peak, usd(total)),
             "atStake": money(total),
             "root": "Outside humidity peaks at %.0f%% (%s). Each zone follows outside air by a line learned from our sample logger data (synthetic, made for this demo), so %s %s above the limit for the items stored there."
-                    % (peak, {"open-meteo": "today's live Open-Meteo forecast", "sample-file": "bundled sample forecast"}.get(plan["forecast"].get("source"), "forecast"),
+                    % (peak, {"open-meteo": "today's live Open-Meteo forecast", "open-meteo-replay": "Open-Meteo weather for the replayed days", "sample-file": "bundled sample forecast"}.get(plan["forecast"].get("source"), "forecast"),
                        _names(moves + plan["unmoved"], "fromZoneName"),
                        "go" if len({m["fromZoneName"] for m in moves + plan["unmoved"]}) > 1 else "goes"),
             "impact": "%s across %s would go %s." % (usd(total), count(len(moves) + len(plan["unmoved"]), "stock slot"),
