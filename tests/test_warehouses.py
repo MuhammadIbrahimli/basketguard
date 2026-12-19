@@ -174,5 +174,15 @@ check("Reset clears B's own sample", reset_code == 200 and json.loads(reset_body
       and partner_state_code == 200 and not json.loads(partner_state_body).get("active"),
       (reset_code, reset_body[:600], state_code, state_body[:600]))
 
+# SCO's master task runs in the copies one at a time. When they ran in the same minute, SCO closed
+# open issues as "no longer valid" by itself and raised empty KPI issues a few minutes later.
+for who, app in ((A, primary), (B, secondary), (C, "/api/basketguard-3")):
+    code, _, body = call(who, app + "/sco/issues")
+    issues = json.loads(body) if code == 200 else []
+    stray = [i.get("uid") for i in issues
+             if (i.get("triggerType") == "KPI" and not i.get("impactedObjectId"))
+             or (i.get("resolutionUser") == "SYSTEM" and i.get("resolutionType") == "noLongerValid")]
+    check(app + ": SCO closed no open issue by itself and raised no empty one", code == 200 and not stray, (code, stray[:5]))
+
 print(f"\n{fails} FAILED" if fails else "\nAll warehouse checks passed.")
 sys.exit(1 if fails else 0)

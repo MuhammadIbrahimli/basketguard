@@ -4,6 +4,7 @@ What changed in BasketGuard, newest first. The README describes the current `mai
 
 ## Since 1.5.0 (on `main` and the live demo)
 
+- Live demo: SCO's every-minute master task now runs in the three warehouse copies one after another (task "BasketGuard warehouse copies"). When each copy ran its own at the same minute, SCO closed open issues as "no longer valid" a few minutes after they were analysed and raised empty KPI issues, so visitors often found cards still being prepared. The cloud CI test now checks that this no longer happens.
 - `GET /christmas` adds `wantedBefore`: the orders whose asked date had already passed on the as-of date, so they plus the per-day counts add up to the total; the dashboard shows them as an "Earlier" column.
 - A late truck's likely date says why (the supplier's usual slip, counted from the as-of day), and the Monday sheet no longer suggests buying extra from the supplier whose truck is late; it names the best other supplier, as the decision card does.
 - `GET /humidity` gives each hour in warehouse time too (`warehouseTime`, with its offset); `GET /zones` adds `peakAtWarehouse` and `forecast.atWarehouse`.

@@ -58,6 +58,9 @@ ClassMethod Prepare() As %Status
         for k = 2:1:(..#COPIES + 1) {
             $$$ThrowOnError(..PrepareOne("SC"_k, ##class(%File).NormalizeDirectory(src_"../bgslot"_k), ..#WEBAPP_"-"_k))
         }
+        // SCO's master task runs in each warehouse in turn, not in all of them at the same moment.
+        set $namespace = "SC"
+        $$$ThrowOnError(##class(BasketGuard.SlotsTask).Install())
     } catch ex {
         set sc = ex.AsStatus()
     }
