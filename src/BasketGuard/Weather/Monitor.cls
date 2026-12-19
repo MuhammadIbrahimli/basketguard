@@ -12,10 +12,19 @@ Parameter DEFAULTTHRESHOLD = 80;
 
 Parameter ISSUECATEGORY = "Humidity";
 
-/// Current time in UTC (weather readings are stored in UTC).
+/// 1 while the sheet replays a past day (the as-of date is before today, UTC). Then the weather
+/// follows the replayed day too: Open-Meteo's weather for those dates, not today's forecast,
+/// so the humidity chart, issue, KPI and zone plan are on the same day as the rest of the sheet.
+ClassMethod Replay() As %Boolean
+{
+    quit $zdateh($extract(##class(BasketGuard.Util).AsOf(), 1, 10), 3) < +$ztimestamp
+}
+
+/// The weather clock in UTC (weather readings are stored in UTC): the as-of moment while
+/// replaying a past day, otherwise now.
 ClassMethod NowUTC(addDays As %Integer = 0) As %String
 {
-    set ts = $ztimestamp
+    set ts = $select(..Replay(): $zdatetimeh(##class(BasketGuard.Util).AsOf(), 3), 1: $ztimestamp)
     quit $zdatetime(($piece(ts, ",", 1) + addDays)_","_($piece(ts, ",", 2) \ 1), 3)
 }
 
@@ -49,14 +58,15 @@ ClassMethod Poll(source As %String = "", changedBy As %String = "") As %DynamicO
     set json = "", used = ""
     // Reset owns the decision and visitor leases. It may reuse fresh live data,
     // but must not wait on an external network service while either lock is held.
+    set replay = ..Replay(), day = $extract(..NowUTC(), 1, 10), live = $select(replay: "open-meteo-replay", 1: "open-meteo")
     if source = "cached" {
         set cache = $get(^BasketGuard("weatherLiveCache"))
-        if (cache '= "") && ((##class(BasketGuard.Demo).Now() - $listget(cache, 1)) < 7200) {
-            set json = $listget(cache, 2), used = "open-meteo"
+        if (cache '= "") && ($listget(cache, 3) = $select(replay: day, 1: "")) && (replay || ((##class(BasketGuard.Demo).Now() - $listget(cache, 1)) < 7200)) {
+            set json = $listget(cache, 2), used = live
         }
     } elseif source '= "file" {
-        set sc = ..FetchOpenMeteo(lat, lon, .json)
-        if $$$ISOK(sc) { set used = "open-meteo" } else { set out.liveError = $system.Status.GetErrorText(sc) }
+        set sc = ..FetchOpenMeteo(lat, lon, .json, $select(replay: day, 1: ""))
+        if $$$ISOK(sc) { set used = live } else { set out.liveError = $system.Status.GetErrorText(sc) }
     }
     if json = "" {
         set sc = ..ReadSample(.json), used = "sample-file"
@@ -78,8 +88,8 @@ ClassMethod Poll(source As %String = "", changedBy As %String = "") As %DynamicO
         }
         do ##class(%DeepSee.Utils).%BuildCube("BGHumidity", 0, 0)
         set eval = ..Evaluate(used)
-        if (n > 0) && (source '= "cached") && (used = "open-meteo") {
-            set ^BasketGuard("weatherLiveCache") = $listbuild(##class(BasketGuard.Demo).Now(), json)
+        if (n > 0) && (source '= "cached") && (used = live) {
+            set ^BasketGuard("weatherLiveCache") = $listbuild(##class(BasketGuard.Demo).Now(), json, $select(replay: day, 1: ""))
         }
         set out.peak = eval.peak, out.issue = eval.issue, out.action = eval.action
     } catch ex {
@@ -92,13 +102,20 @@ ClassMethod Poll(source As %String = "", changedBy As %String = "") As %DynamicO
     quit out
 }
 
-ClassMethod FetchOpenMeteo(lat As %Numeric, lon As %Numeric, Output json As %String) As %Status
+/// day "" asks for today's forecast (yesterday and the next 3 days); a past day "YYYY-MM-DD"
+/// asks for Open-Meteo's weather from the day before it to 3 days after (its forecast API serves past days too).
+ClassMethod FetchOpenMeteo(lat As %Numeric, lon As %Numeric, Output json As %String, day As %String = "") As %Status
 {
     set json = ""
     try {
         set req = ##class(%Net.HttpRequest).%New()
         set req.Server = "api.open-meteo.com", req.Https = 1, req.SSLConfiguration = "BasketGuardSSL", req.Timeout = 15
-        set url = "/v1/forecast?latitude="_lat_"&longitude="_lon_"&hourly=relative_humidity_2m,temperature_2m&past_days=1&forecast_days=3&timezone=GMT"
+        if day = "" {
+            set range = "&past_days=1&forecast_days=3"
+        } else {
+            set d = $zdateh(day, 3), range = "&start_date="_$zdate(d - 1, 3)_"&end_date="_$zdate(d + 3, 3)
+        }
+        set url = "/v1/forecast?latitude="_lat_"&longitude="_lon_"&hourly=relative_humidity_2m,temperature_2m"_range_"&timezone=GMT"
         set sc = req.Get(url)
         if $$$ISERR(sc) return sc
         if req.HttpResponse.StatusCode '= 200 return $$$ERROR($$$GeneralError, "Open-Meteo returned HTTP "_req.HttpResponse.StatusCode)
@@ -120,7 +137,7 @@ ClassMethod ReadSample(Output json As %String) As %Status
     if 'stream.Size quit $$$ERROR($$$GeneralError, "Sample weather file not found: "_file)
     set data = {}.%FromJSON(stream)
     // shift sample hours so the damp spell is always "tomorrow"
-    set today = +$ztimestamp, times = []
+    set today = $zdateh($extract(..NowUTC(), 1, 10), 3), times = []
     for i = 0:1:data.hourly.time.%Size()-1 {
         set h = today + (i \ 24)
         do times.%Push($zdate(h, 3)_"T"_$translate($justify(i # 24, 2), " ", "0")_":00")
@@ -158,7 +175,7 @@ ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObj
     if rh < thr {
         // An issue opened from the bundled sample feed is not real: once the live forecast
         // stays dry, close it so the dashboard and SCO show the real weather again.
-        if $isobject(issue) && (issue.triggerObjectId = "sample-file") && (source = "open-meteo") {
+        if $isobject(issue) && (issue.triggerObjectId = "sample-file") && ($extract(source, 1, 10) = "open-meteo") {
             set sc = ##class(BasketGuard.IssueApi).Update(openUid, {"status": "closed", "closeTime": (##class(BasketGuard.IssueApi).Time()),
                 "resolutionNote": ("Opened from the bundled sample forecast; the live forecast stays below "_thr_"%.")})
             if $$$ISOK(sc) quit {"peak": (peak), "issue": "", "action": ("Closed sample-data issue "_openUid_": the live forecast stays below "_thr_"%.")}
@@ -186,7 +203,7 @@ ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObj
     }
     // SCO's issue analysis runs BasketGuard's decision process, which offers Sam the options.
     set body.processName = ##class(BasketGuard.Decisions).#PROCESS
-    set description = $extract("Humidity "_(+rh)_"% forecast at the warehouse, "_$extract(at, 6, 16)_" UTC. Protect cookies.", 1, 128)
+    set description = $extract("Humidity "_(+rh)_"% "_$select(source = "open-meteo-replay": "expected", 1: "forecast")_" at the warehouse, "_..WarehouseTime(at)_" warehouse time. Protect cookies.", 1, 128)
     set body.description = description
     set body.severity = $select(rh >= 90: 1, 1: 2)
     set hours = ##class(BasketGuard.Util).DaysBetween(now, at) * 24
@@ -201,6 +218,15 @@ ClassMethod OpenOrReuse(source, loc, thr, now, rh, at, peak, cat) As %DynamicObj
     if $$$ISERR(sc) quit {"peak": (peak), "issue": ($select(isNew: null, 1: openUid)), "action": ("Could not save issue: "_$system.Status.GetErrorText(sc))}
     if 'isNew quit {"peak": (peak), "issue": (uid), "action": ("Updated open issue "_uid_" to the latest forecast: "_description)}
     quit {"peak": (peak), "issue": (uid), "action": ("Opened issue "_uid_": "_description)}
+}
+
+/// A UTC reading time as the warehouse reads it (America/New_York, standard time in December), e.g. "Mon, Dec 14, 10 AM".
+ClassMethod WarehouseTime(utc As %String) As %String
+{
+    set h = $zdatetimeh($extract(utc, 1, 19), 3), d = $piece(h, ","), t = $piece(h, ",", 2) - 18000
+    if t < 0 set t = t + 86400, d = d - 1
+    set ymd = $zdate(d, 3), hr = t \ 3600, mi = t # 3600 \ 60
+    quit $piece("Sun,Mon,Tue,Wed,Thu,Fri,Sat", ",", $zdate(d, 10) + 1)_", "_$piece("Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec", ",", +$extract(ymd, 6, 7))_" "_(+$extract(ymd, 9, 10))_", "_$select(hr # 12 = 0: 12, 1: hr # 12)_$select(mi: ":"_$translate($justify(mi, 2), " ", "0"), 1: "")_$select(hr < 12: " AM", 1: " PM")
 }
 
 /// Units of soft goods (cookies) in the warehouse that damp air spoils first.

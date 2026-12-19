@@ -8,6 +8,7 @@ What changed in BasketGuard, newest first. The README describes the current `mai
 - Response schemas in the API docs, checked against the live answers; an independent oracle test recomputes key answers from the CSVs.
 - The shortage card says what each option really does: chasing the late truck sets the expected date and plans the freed dispatches, both waiting for the supplier to confirm; waiting is a one-day delay, not a loss. The truck's last reported distance is shown.
 - One headline line reconciles the open, late and blocked store orders.
+- The weather follows the replayed day: while the as-of date is in the past, the humidity chart, issue, KPI and zone plan use Open-Meteo's data for that day (December 14 to 16 by default), so the whole sheet shows one Monday. Issue texts give warehouse time.
 
 ## Earlier on `main` after 1.4.2
 
