@@ -16,6 +16,7 @@ ClassMethod Run(auth As %String = "") As %DynamicObject
     do ..Add(out, "Task 4", "The Monday plan builds, and its late-order count matches the SCO KPI", "Monday", auth)
     do ..Add(out, "Zones", "Every zone move goes to a zone that stays dry enough and has room", "Zones")
     do ..Add(out, "Zones", "Held-out logger readings measure forecast errors and limit checks", "ZoneAccuracy")
+    do ..Add(out, "Shift", "The crew plan fits 6 people x 8 hours and every task ends before its deadline", "Shift")
     do ..Add(out, "Decisions", "Each problem to decide is an open SCO Issue that SCO's issue analysis fills with options", "Decisions")
     do ..Add(out, "Decisions", "Every decision Sam made closed its SCO Issue, with who decided and why", "Closed")
     do ..Add(out, "Decisions", "Undo records link the closed original to a replacement SCO issue", "UndoLinks")
@@ -151,6 +152,15 @@ ClassMethod Zones(Output detail As %String, arg = "") As %Boolean
     while it.%GetNext(.k, .u) { set:u>cap.%Get(k) bad = bad + 1 }
     set detail = p.moves.%Size()_" moves, "_bad_" problems; "_p.headline
     quit 'bad
+}
+
+ClassMethod Shift(Output detail As %String, arg = "") As %Boolean
+{
+    set p = ##class(BasketGuard.Shift).Plan(6, 8), used = 0, late = 0
+    set it = p.today.%GetIterator()
+    while it.%GetNext(, .t) { set used = used + t.hours, late = late + ''t.late }
+    set detail = p.today.%Size()_" tasks today (about "_$justify(used, 0, 0)_" of "_p.crewHours_" crew-hours), "_p.nextShift.%Size()_" for the next shift, "_late_" late"
+    quit (used <= (p.crewHours + 0.5)) && 'late
 }
 
 ClassMethod Decisions(Output detail As %String, arg = "") As %Boolean

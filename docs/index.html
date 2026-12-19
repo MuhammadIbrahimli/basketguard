@@ -58,6 +58,12 @@
 
   .first { background:var(--sheet); border-top:4px solid var(--pine); border-bottom:1px solid var(--ink); padding:22px 32px 26px; }
   .first .sec { border:0; padding:0; color:var(--pine); }
+  .shiftsec { background:var(--sheet); border-bottom:1px solid var(--ink); padding:20px 32px 24px; }
+  .shiftsec .sec { border:0; padding:0; color:var(--pine); }
+  .shiftsec .ctl { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:0 0 12px; }
+  .shiftsec .ctl input { width:64px; }
+  .shiftsec .lead { font:600 18px/1.4 var(--serif); margin:0 0 8px; max-width:48em; }
+  .shiftsec td.when { white-space:nowrap; font:12.5px var(--mono); }
   ol.actions { list-style:none; margin:0; padding:0; counter-reset:act; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
   ol.actions li { counter-increment:act; position:relative; border-top:1px solid var(--rule); border-left:1px solid var(--rule); padding:16px 24px 0; color:var(--muted); }
   ol.actions li p { margin:8px 0 0; }
@@ -212,6 +218,12 @@
       <p id="undoStatus" role="status" aria-live="polite"></p>
     </section>
 
+    <section class="shiftsec" id="shiftSec"><h2 class="sec">Your crew today: the recommended work, fitted into the shift</h2>
+      <div class="ctl"><label>People <input type="number" id="crew" min="1" max="50" value="6"></label><span>×</span><label>Hours each <input type="number" id="shiftHours" min="1" max="12" step="0.5" value="8"></label><button id="planShift" class="ghost">Re-plan</button><button id="saveShift">Save as SCO work orders</button><button id="removeShift" class="ghost">Remove saved work orders</button></div>
+      <div id="shift" class="muted">Loading…</div>
+      <p class="src">Source: <a data-src="/shift?crew=6&amp;hours=8">GET /shift</a> · the recommended options above, crew and clock; Save writes SC_Data.BGWorkOrder (an SCO custom object) through SCO's Data Model API</p>
+    </section>
+
     <section class="ledger" id="tiles"></section>
     <p class="src">Source: SCO Business KPIs, read through <a data-src="/kpi/BG_LateStoreOrders">GET /kpi/{name}</a> (SCO's KPI API)</p>
 
@@ -274,7 +286,7 @@
     </div>
   </main>
 </div>
-<script>window.BG_STATIC = {"savedAt": "2026-12-19 13:22 UTC"};</script>
+<script>window.BG_STATIC = {"savedAt": "2026-12-19 13:58 UTC"};</script>
 <script>
 const API = location.pathname.replace(/\/(dashboard)?$/, "").replace(/\/$/, "");
 const $ = id => document.getElementById(id);
@@ -689,6 +701,25 @@ function restoreDecisionDrafts(container, drafts) {
   }
 }
 const submittedDecisions = new Set();
+async function loadShift() {
+  const fresh = latestOnly("shift");
+  try {
+    const crew = STATIC ? 6 : (+$("crew").value || 6), hrs = STATIC ? 8 : (+$("shiftHours").value || 8);
+    if (STATIC) ["crew", "shiftHours", "planShift", "saveShift", "removeShift"].forEach(id => $(id).disabled = true);
+    const d = await get(`/shift?crew=${crew}&hours=${hrs}`);
+    if (!fresh()) return;
+    const row = t => `<tr><td class="when">${esc(t.start)}–${esc(t.end.replace(/^\w+ /, ""))}</td><td>${esc(t.task)}${t.lot ? `<br><span class="muted id" style="font-size:12px;word-break:break-all">lot ${esc(t.lot)}</span>` : ""}<br><span class="muted">${esc(t.why)}</span></td><td class="n">${t.hours < 0.1 ? "under 0.1" : t.hours} h</td><td class="when">${esc(t.deadline)}${t.late ? " " + tag("bad", "late") : ""}</td><td class="n">${t.protects ? usd(t.protects) : "–"}</td></tr>`;
+    const head = `<table><tr><th>When</th><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th class="n">Protects</th></tr>`;
+    const first = d.today.slice(0, 8), rest = d.today.slice(8);
+    const later = d.nextShift.length ? `<details><summary>Does not fit today: ${d.nextShift.length} tasks, ${Math.round(d.nextShift.reduce((a, t) => a + t.hours, 0) * 10) / 10} crew-hours${d.waitCost >= 1 ? `, waiting costs about ${usd(d.waitCost)}` : ", none loses money by waiting a day"}</summary><table><tr><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th>If it waits</th></tr>` +
+      d.nextShift.map(t => `<tr><td>${esc(t.task)}</td><td class="n">${t.hours} h</td><td class="when">${esc(t.deadline)}</td><td>${t.waitCost >= 1 ? usd(t.waitCost) + " lost: " : ""}${esc(t.waitWhy)}</td></tr>`).join("") + "</table></details>" : "";
+    const saved = d.saved && d.saved.length ? `<p>${tag("good", d.saved.length + " work orders saved in SCO")} <a href="${STATIC ? staticFile("/shift?crew=6&hours=8") : API + "/sco/bgworkorders"}" target="_blank" rel="noopener">see them as SCO records</a></p>` : "";
+    $("shift").className = "";
+    $("shift").innerHTML = `<p class="lead">${esc(d.headline)}</p><p class="muted">${usd(d.protectedToday)} of stock and orders protected today, ${d.shiftStart} to ${d.shiftEnd} (${esc(d.timesAre)}). ${d.lateTasks ? d.lateTasks + " task" + (d.lateTasks === 1 ? "" : "s") + " finish after their deadline; add people or hours. " : "Every task fits before its deadline. "}Tasks run in order of deadline, then dollars protected per crew-hour.</p>${saved}` +
+      (d.today.length ? head + first.map(row).join("") + "</table>" + (rest.length ? `<details><summary>The other ${rest.length} tasks today</summary>${head}${rest.map(row).join("")}</table></details>` : "") : `<p>No open problem needs crew time today.</p>`) +
+      later + `<p class="muted" style="font-size:12.5px">${esc(d.assumptions)}</p>`;
+  } catch (e) { if (fresh()) $("shift").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
 async function loadDecisions() {
   try {
     const d = await get("/decisions");
@@ -696,7 +727,7 @@ async function loadDecisions() {
     $("lede").textContent = d.headline;
     // No summed "savings" figure up here: each option shows its own dollars and the assumption behind them.
     const recHours = d.recommendedHours || 0;
-    $("stake").innerHTML = d.open.length ? `<span style="text-transform:none;letter-spacing:0;font:13px var(--sans)">Dollar figures are estimates from the contest data, not measured savings; "$0" means no money spent, and work time is shown beside it${recHours ? ` (the recommended options take about ${Math.round(recHours)} work hours in all)` : ""}. Each option says what it assumes. Order: short parts first, because those store orders are already past their due day and the fix is quick; then damp air, which peaks within 48 hours; then spoiling lots, which expire over days.</span>` : "";
+    $("stake").innerHTML = d.open.length ? `<span style="text-transform:none;letter-spacing:0;font:13px var(--sans)">Dollar figures are estimates from the contest data, not measured savings; "$0" means no money spent, and work time is shown beside it${recHours ? ` (the recommended options take about ${Math.round(recHours)} crew-hours in all; the crew plan below fits them into today's shift)` : ""}. Each option says what it assumes. Order: short parts first, because those store orders are already past their due day and the fix is quick; then damp air, which peaks within 48 hours; then spoiling lots, which expire over days.</span>` : "";
     const cases = $("cases"), drafts = decisionDrafts(cases);
     // Redraw only what changed, so a poll never closes a fold or moves a button under the pointer.
     const casesHtml = d.open.length ? d.open.map(c => {
@@ -728,7 +759,7 @@ async function loadDecisions() {
       if (submittedDecisions.delete(rec.issue)) refresh = true;
     }
     if (refresh && !STATIC) {
-      await Promise.all([loadChristmas(), loadTiles(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState()]);
+      await Promise.all([loadChristmas(), loadTiles(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadShift(), loadDemoState()]);
       findLot();
     }
     clearTimeout(pollTimer);
@@ -859,8 +890,19 @@ async function loadPartnerSample() {
   try { showPartnerSample(await get("/demo/partner-sample")); }
   catch (_) { $("previewPartnerSample").hidden = true; $("ownDespatch").hidden = true; }
 }
-async function loadAll() { wireSources(); await Promise.all([loadChristmas(), loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
+async function loadAll() { wireSources(); await Promise.all([loadChristmas(), loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadShift(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
 $("findLot").onclick = findLot;
+$("planShift").onclick = () => run("planShift", loadShift, why => $("shift").innerHTML = `<p class="err">${esc(why)}</p>`);
+$("saveShift").onclick = () => run("saveShift", async () => {
+  const r = await get(`/shift?crew=${+$("crew").value || 6}&hours=${+$("shiftHours").value || 8}`, {method: "POST"});
+  await loadShift(); await loadDemoState();
+  $("shift").insertAdjacentHTML("afterbegin", `<p role="status">${esc(r.message)}</p>`);
+}, why => $("shift").insertAdjacentHTML("afterbegin", `<p class="err">Not saved: ${esc(why)}</p>`));
+$("removeShift").onclick = () => run("removeShift", async () => {
+  const r = await get("/shift", {method: "DELETE"});
+  await loadShift(); await loadDemoState();
+  $("shift").insertAdjacentHTML("afterbegin", `<p role="status">${r.removed} saved work orders removed.</p>`);
+}, why => $("shift").insertAdjacentHTML("afterbegin", `<p class="err">${esc(why)}</p>`));
 $("wiTry").onclick = whatIf;
 $("wiPart").onchange = () => { const o = document.querySelector("#wiPart option:checked"); if (o) $("wiUnits").value = o.dataset.units; };
 // Run a button action: block double clicks, and say what went wrong instead of hanging.

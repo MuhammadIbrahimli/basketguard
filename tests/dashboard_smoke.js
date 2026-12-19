@@ -84,7 +84,7 @@ global.window = global;
 eval(script);
 setTimeout(() => {
   const errors = Object.values(els).filter(e => /class="err"|class="card err"/.test(e.innerHTML));
-  const need = ["tiles", "cases", "shortages", "suppliers", "humidity", "revenue", "zones", "expiring", "lot", "item"];
+  const need = ["tiles", "cases", "shortages", "suppliers", "humidity", "revenue", "zones", "shift", "expiring", "lot", "item"];
   const empty = need.filter(k => !els[k] || els[k].innerHTML.length < 40);
   for (const k of need) console.log(k.padEnd(10), (els[k] ? els[k].innerHTML.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "").slice(0, 160));
   console.log("header    ", el("asofText").textContent);

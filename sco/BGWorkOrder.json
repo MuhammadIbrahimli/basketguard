@@ -1,0 +1,64 @@
+{
+  "objectName": "BGWorkOrder",
+  "description": "One task of the shift plan that Sam saved for the crew",
+  "attributes": [
+    {
+      "name": "kind",
+      "dataType": "String",
+      "required": 1,
+      "maxLength": 20,
+      "description": "shortage or zone or expiry"
+    },
+    {
+      "name": "task",
+      "dataType": "String",
+      "required": 1,
+      "maxLength": 256,
+      "description": "What the crew does"
+    },
+    {
+      "name": "crewHours",
+      "dataType": "Numeric",
+      "required": 0,
+      "description": "Crew hours the task takes"
+    },
+    {
+      "name": "startAt",
+      "dataType": "DateTime",
+      "required": 0,
+      "description": "Planned start in UTC"
+    },
+    {
+      "name": "endAt",
+      "dataType": "DateTime",
+      "required": 0,
+      "description": "Planned end in UTC"
+    },
+    {
+      "name": "deadlineAt",
+      "dataType": "DateTime",
+      "required": 0,
+      "description": "Latest useful end in UTC"
+    },
+    {
+      "name": "protectsUsd",
+      "dataType": "Numeric",
+      "required": 0,
+      "description": "Dollars the task protects as an estimate"
+    },
+    {
+      "name": "state",
+      "dataType": "String",
+      "required": 1,
+      "maxLength": 20,
+      "description": "planned or done"
+    },
+    {
+      "name": "planDay",
+      "dataType": "String",
+      "required": 1,
+      "maxLength": 10,
+      "description": "The shift day"
+    }
+  ]
+}

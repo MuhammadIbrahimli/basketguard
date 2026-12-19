@@ -23,6 +23,9 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/humidity/poll" Method="POST" Call="HumidityPoll"/>
   <Route Url="/zones/accuracy" Method="GET" Call="ZoneAccuracy"/>
   <Route Url="/zones" Method="GET" Call="ZonePlan"/>
+  <Route Url="/shift" Method="GET" Call="ShiftPlan"/>
+  <Route Url="/shift" Method="POST" Call="ShiftSave"/>
+  <Route Url="/shift" Method="DELETE" Call="ShiftRemove"/>
   <Route Url="/shortages/whatif" Method="GET" Call="ShortageWhatIf"/>
   <Route Url="/kpi/:name" Method="GET" Call="KpiValue"/>
   <Route Url="/revenue" Method="GET" Call="Revenue"/>
@@ -125,6 +128,59 @@ ClassMethod LiveZoneAccuracy() As %Status [ Private ]
 {
     write ##class(BasketGuard.Zones).AccuracyJSON()
     quit $$$OK
+}
+
+/// GET /shift?crew=6&hours=8 - the recommended decisions fitted into today's crew and clock.
+/// Response: {"asOf": "2026-12-14 08:00:00", "crew": 6, "hoursPerPerson": 8, "crewHours": 48, "shiftStart": "Mon 8 AM", "shiftEnd": "Mon 4 PM", "timesAre": "warehouse time (America/New_York)", "workNeededHours": 74.2, "headline": "Your crew of 6 for 8 hours (48 crew-hours) fits 44 of 75 tasks...", "today": [{"kind": "shortage", "task": "Call Cocoa Ridge Chocolatiers about the late truck (requested arrival today)", "hours": 0.5, "start": "Mon 8 AM", "end": "Mon 8:05 AM", "deadline": "Mon 9 AM", "protects": 1994.58, "why": "23 store orders are already late", "waitCost": 1994.58, "late": false}], "nextShift": [], "protectedToday": 136893.83, "waitCost": 0, "lateTasks": 0, "assumptions": "Crew, shift length and work rates are assumptions you can change...", "saved": []}
+ClassMethod ShiftPlan() As %Status
+{
+    quit ..LeaseRoute("LiveShiftPlan", "read")
+}
+
+ClassMethod LiveShiftPlan() As %Status [ Private ]
+{
+    if '..ShiftArgs(.crew, .hours) quit $$$OK
+    write ##class(BasketGuard.Shift).PlanJSON(crew, hours)
+    quit $$$OK
+}
+
+/// POST /shift?crew=6&hours=8 - save today's part of the plan as SCO work orders (custom object BGWorkOrder).
+ClassMethod ShiftSave() As %Status
+{
+    quit ..LeaseRoute("LiveShiftSave", "write")
+}
+
+ClassMethod LiveShiftSave() As %Status [ Private ]
+{
+    if '..ShiftArgs(.crew, .hours) quit $$$OK
+    set r = ##class(BasketGuard.Shift).Save(crew, hours)
+    set %response.Status = $select(r.httpStatus = 200: "200 OK", 1: "500 Internal Server Error")
+    do r.%Remove("httpStatus")
+    write r.%ToJSON()
+    quit $$$OK
+}
+
+/// DELETE /shift - remove today's saved work orders.
+ClassMethod ShiftRemove() As %Status
+{
+    quit ..LeaseRoute("LiveShiftRemove", "write")
+}
+
+ClassMethod LiveShiftRemove() As %Status [ Private ]
+{
+    set n = ##class(BasketGuard.Shift).Remove()
+    do:n ##class(BasketGuard.Demo).Touch("shift", "")
+    write {"removed": (n)}.%ToJSON()
+    quit $$$OK
+}
+
+ClassMethod ShiftArgs(Output crew, Output hours) As %Boolean [ Private ]
+{
+    set crew = $get(%request.Data("crew", 1), 6), hours = $get(%request.Data("hours", 1), 8)
+    if '$match(crew, "\d{1,2}") || (crew < 1) { do ..BadRequest("crew is a whole number of people from 1 to 50.") quit 0 }
+    if '$match(hours, "\d{1,2}(\.\d+)?") || (hours < 1) || (hours > 12) { do ..BadRequest("hours is the shift length per person, from 1 to 12.") quit 0 }
+    set:crew>50 crew = 50
+    quit 1
 }
 
 /// GET /zones[?outdoorPeak=95] — zone-by-zone humidity plan from BasketGuard's own dataset
@@ -273,7 +329,7 @@ ClassMethod LiveRevenue() As %Status [ Private ]
 /// GET /sco/{entity} — SCO's own Data API answer, read-only and without a login on the live
 /// demo, so anyone can check BasketGuard's claims against SCO itself. entity is one of SCO's
 /// Data API paths: issues, bgproblems, bgzones, bgzoneslots, bgzonereadings, bgweatherreadings,
-/// bghumiditylimits, purchaseorders, purchaseorderlines, supplyshipments, salesshipments. The
+/// bghumiditylimits, bgworkorders, purchaseorders, purchaseorderlines, supplyshipments, salesshipments. The
 /// answer is exactly what /api/SC/scdata/v1/{entity} returns (SCO lists at most 100 records).
 ClassMethod ScoRead(entity As %String) As %Status
 {
@@ -290,10 +346,10 @@ ClassMethod LiveScoRead(arg As %String) As %Status [ Private ]
 {
     set entity = $piece(arg, "|"), uid = $piece(arg, "|", 2, *)
     set names = {"issues": "Issue", "bgproblems": "BGProblem", "bgzones": "BGZone", "bgzoneslots": "BGZoneSlot", "bgzonereadings": "BGZoneReading",
-                 "bgweatherreadings": "BGWeatherReading", "bghumiditylimits": "BGHumidityLimit", "purchaseorders": "PurchaseOrder",
+                 "bgweatherreadings": "BGWeatherReading", "bghumiditylimits": "BGHumidityLimit", "bgworkorders": "BGWorkOrder", "purchaseorders": "PurchaseOrder",
                  "purchaseorderlines": "PurchaseOrderLine", "supplyshipments": "SupplyShipment", "salesshipments": "SalesShipment"}
     set one = names.%Get(entity)
-    if one = "" quit ..BadRequest("Unknown SCO entity. Use one of: issues, bgproblems, bgzones, bgzoneslots, bgzonereadings, bgweatherreadings, bghumiditylimits, purchaseorders, purchaseorderlines, supplyshipments, salesshipments.")
+    if one = "" quit ..BadRequest("Unknown SCO entity. Use one of: issues, bgproblems, bgzones, bgzoneslots, bgzonereadings, bgweatherreadings, bghumiditylimits, bgworkorders, purchaseorders, purchaseorderlines, supplyshipments, salesshipments.")
     set method = $select(uid '= "": "Get"_one_"ById", 1: "Get"_one_"s")
     // SCO's implementation writes trace lines to the current device and its answer to %response.
     set io = $io, null = "/dev/null"
