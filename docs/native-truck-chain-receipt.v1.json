@@ -1,0 +1,193 @@
+{
+  "source": {
+    "workflowRun": 50640763396,
+    "workflowJob": 156260236875,
+    "artifactId": 17372052872,
+    "headCommit": "3db522c524f26976d5ebbfd1f943bd77c8c3c8d9",
+    "testedCheckout": "d60c39890741564a1811d418c9995b10080a93b9",
+    "zipSha256": "a3bc21b5679a9bafff0f75fadac075f444a674ac4c1e22e3d6db3745e7e64f1b",
+    "fullJSONSha256": "7a86d6a06cd2b8f8767e2d1d70a924181f535271a7129145340315bd6a3fdef4",
+    "edition": "Redacted copy of actual CI output; removed local OS operator name, local audit key, receipt input digest, and digest-derived accepted-lot technical identifier; all measurements and synthetic case IDs preserved"
+  },
+  "evidence": {
+    "asOf": "2026-12-14 08:00:00",
+    "bothEarlierUndosRefused": true,
+    "crossCheck": "These IDs are independently joined in this test artifact, not persisted as a new product workflow record",
+    "issue": "3BB7BDBE-FC86-11F1-A69A-1A73DBA17F31",
+    "issueBeforeEstimateRevision": "2FD715F1-FC86-11F1-A69A-1A73DBA17F31",
+    "jobRun": "50640763396",
+    "manifest": [
+      {
+        "lineNumber": "10",
+        "productId": "PART015",
+        "purchaseOrderId": "2f68421d-1b40-48d9-ad24-8b4606521a6e",
+        "purchaseOrderLineId": "2f68421d-1b40-48d9-ad24-8b4606521a6e-10",
+        "purchaseOrderLineNumber": "10",
+        "quantityShipped": "60",
+        "uid": "d9882c88-e199-4d8b-a7c6-42243814230c-10",
+        "unitOfMeasure": "Each"
+      },
+      {
+        "lineNumber": "20",
+        "productId": "PART002",
+        "purchaseOrderId": "2f68421d-1b40-48d9-ad24-8b4606521a6e",
+        "purchaseOrderLineId": "2f68421d-1b40-48d9-ad24-8b4606521a6e-20",
+        "purchaseOrderLineNumber": "20",
+        "quantityShipped": "370",
+        "uid": "d9882c88-e199-4d8b-a7c6-42243814230c-20",
+        "unitOfMeasure": "Each"
+      },
+      {
+        "lineNumber": "30",
+        "productId": "PART001",
+        "purchaseOrderId": "2f68421d-1b40-48d9-ad24-8b4606521a6e",
+        "purchaseOrderLineId": "2f68421d-1b40-48d9-ad24-8b4606521a6e-30",
+        "purchaseOrderLineNumber": "30",
+        "quantityShipped": "440",
+        "uid": "d9882c88-e199-4d8b-a7c6-42243814230c-30",
+        "unitOfMeasure": "Each"
+      }
+    ],
+    "notice": {
+      "amendedETA": "2026-12-09 09:00:00",
+      "correlation": "3AAAB2A5-FC86-11F1-A69A-1A73DBA17F31",
+      "hash": "b93cfa3175dac5dce3096787a753cd7371647be65cec407d113a02d3aab5d0c9",
+      "id": "BG-CHAIN-COCOA-ETA",
+      "nativeSession": "15",
+      "oldETA": "2026-12-08 09:00:00",
+      "trace": [
+        {
+          "bodyClass": "BasketGuard.PartnerProduction.Request",
+          "bodyId": "16",
+          "correlation": "3AAAB2A5-FC86-11F1-A69A-1A73DBA17F31",
+          "source": "BG Local Partner Despatch Intake",
+          "target": "BG Local Partner Despatch Receiver"
+        },
+        {
+          "bodyClass": "BasketGuard.PartnerProduction.Reply",
+          "bodyId": "17",
+          "correlation": "3AAAB2A5-FC86-11F1-A69A-1A73DBA17F31",
+          "outcome": "applied",
+          "session": 15,
+          "source": "BG Local Partner Despatch Receiver",
+          "target": "BG Local Partner Despatch Intake"
+        }
+      ]
+    },
+    "receipt": {
+      "actualUTC": "2026-12-14T08:00:00Z",
+      "issueUid": "3BB7BDBE-FC86-11F1-A69A-1A73DBA17F31",
+      "lines": [
+        {
+          "accepted": 0,
+          "expiryUTC": "",
+          "lineUid": "d9882c88-e199-4d8b-a7c6-42243814230c-10",
+          "lot": "",
+          "observed": 60,
+          "partId": "PART015",
+          "poLineUid": "2f68421d-1b40-48d9-ad24-8b4606521a6e-10",
+          "rejected": 60,
+          "rejectionReason": "Synthetic fixture: condition failed.",
+          "shipped": 60,
+          "short": 0,
+          "shortReason": ""
+        },
+        {
+          "accepted": 0,
+          "expiryUTC": "",
+          "lineUid": "d9882c88-e199-4d8b-a7c6-42243814230c-20",
+          "lot": "",
+          "observed": 0,
+          "partId": "PART002",
+          "poLineUid": "2f68421d-1b40-48d9-ad24-8b4606521a6e-20",
+          "rejected": 0,
+          "rejectionReason": "",
+          "shipped": 370,
+          "short": 370,
+          "shortReason": "Synthetic fixture: this line was not observed."
+        },
+        {
+          "accepted": 420,
+          "expiryUTC": "2027-01-18T00:00:00Z",
+          "lineUid": "d9882c88-e199-4d8b-a7c6-42243814230c-30",
+          "lot": "LAB-CANDY-DEC14-001",
+          "observed": 430,
+          "partId": "PART001",
+          "poLineUid": "2f68421d-1b40-48d9-ad24-8b4606521a6e-30",
+          "rejected": 10,
+          "rejectionReason": "Synthetic fixture: 10 damaged units.",
+          "shipped": 440,
+          "short": 10,
+          "shortReason": "Synthetic fixture: 10 units not observed."
+        }
+      ],
+      "nativeAcceptedLots": [
+        {
+          "expirationDate": "2027-01-18T00:00:00Z",
+          "lotNumber": "LAB-CANDY-DEC14-001",
+          "productId": "PART001",
+          "quantity": 420,
+          "quantityUom": "Each",
+          "siteLocationId": "LOC-WARE-001",
+          "storageDate": "2026-12-14T08:00:00Z"
+        }
+      ],
+      "plan": {
+        "PART001": {
+          "eligibleStockAfter": 490,
+          "eligibleStockBefore": 70,
+          "removedInTransit": 440,
+          "thisTruckFutureInbound": 0
+        },
+        "PART002": {
+          "eligibleStockAfter": 2410,
+          "eligibleStockBefore": 2410,
+          "removedInTransit": 370,
+          "thisTruckFutureInbound": 0
+        },
+        "PART015": {
+          "eligibleStockAfter": 8559,
+          "eligibleStockBefore": 8559,
+          "removedInTransit": 60,
+          "thisTruckFutureInbound": 0
+        }
+      },
+      "receiptId": "LAB-DEC14-CANDY",
+      "recordedAtUTC": "2026-12-20T15:02:11Z",
+      "replacementCreated": false,
+      "schemaVersion": 1,
+      "shipmentUid": "d9882c88-e199-4d8b-a7c6-42243814230c",
+      "status": "not sent / local reconciliation",
+      "unchangedPOBalances": {
+        "2f68421d-1b40-48d9-ad24-8b4606521a6e-10": {
+          "dispatched": 60,
+          "ordered": 60,
+          "poUid": "2f68421d-1b40-48d9-ad24-8b4606521a6e",
+          "remainingUndispatched": 0
+        },
+        "2f68421d-1b40-48d9-ad24-8b4606521a6e-20": {
+          "dispatched": 370,
+          "ordered": 370,
+          "poUid": "2f68421d-1b40-48d9-ad24-8b4606521a6e",
+          "remainingUndispatched": 0
+        },
+        "2f68421d-1b40-48d9-ad24-8b4606521a6e-30": {
+          "dispatched": 440,
+          "ordered": 440,
+          "poUid": "2f68421d-1b40-48d9-ad24-8b4606521a6e",
+          "remainingUndispatched": 0
+        }
+      }
+    },
+    "scope": "Disposable native SCO synthetic sample; no actual supplier contact, message delivery, dock activity or replenishment",
+    "testedCommit": "d60c39890741564a1811d418c9995b10080a93b9",
+    "truck": "d9882c88-e199-4d8b-a7c6-42243814230c",
+    "unchangedNativeTableCounts": {
+      "PurchaseOrder": "1510",
+      "PurchaseOrderLine": "2974",
+      "SupplyShipment": "1777",
+      "SupplyShipmentLine": "2786"
+    },
+    "workflowOption": "1"
+  }
+}
