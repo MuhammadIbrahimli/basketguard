@@ -37,7 +37,7 @@ function fixture(handle, isStatic = false) {
   const findNode = id => id === "briefCrew" ? elements.get(id) : node(id);
   node("briefLive").hidden = true;
   const context = {
-    AbortController, Event, location: {pathname: "/api/basketguard/"}, window: {BG_STATIC: isStatic || null},
+    AbortController, Event, CustomEvent: Event, location: {pathname: "/api/basketguard/"}, window: {BG_STATIC: isStatic || null},
     document: {getElementById: findNode, createElement, querySelectorAll: () => [], dispatchEvent: () => {}}, alert: text => alerts.push(text), showDemoWait: notice => waits.push(notice),
     fetch: async (url, opts) => { requests.push([url, opts]); return handle(url, opts); },
     setTimeout: (fn, ms) => { const id = nextTimer++; timers.set(id, {fn, ms}); return id; },

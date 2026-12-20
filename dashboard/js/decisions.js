@@ -362,6 +362,10 @@ async function loadDecisionPair() {
         showBriefUnavailable("The SCO decision and plan do not match yet.");
       } else {
         renderShiftBrief(d, m);
+        const first = d.open[0];
+        document.dispatchEvent(new CustomEvent("basketguard:decision-ready", {
+          detail: { issue: first?.kind === "shortage" ? first.uid : "", asOf: d.asOf }
+        }));
       }
     }
   } catch (_) {
