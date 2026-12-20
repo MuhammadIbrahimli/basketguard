@@ -9,7 +9,13 @@ Parameter RECEIVER = "BG Local Partner Despatch Receiver";
 
 Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %RegisteredObject) As %Status
 {
-    if '..CurrentHosts() quit $$$ERROR($$$GeneralError,"Unexpected Production hosts")
+    if '..Ready() || '..CurrentHosts() quit $$$ERROR($$$GeneralError,"Local Production intake is not ready")
+    if '$isobject(pInput) quit $$$ERROR($$$GeneralError,"Unexpected local intake message")
+    if pInput.%ClassName(1)'="BasketGuard.PartnerProduction.Request" quit $$$ERROR($$$GeneralError,"Unexpected local intake message")
+    set claim=$get(^||BGPartnerProductionClaim)
+    if (pInput.Correlation="")||($listget(claim,1)'=pInput.Correlation)||($listget(claim,2)'=$job)||($listget(claim,3)'=$username) {
+        quit $$$ERROR($$$GeneralError,"No current one-use local authorization")
+    }
     quit ..SendRequestSync(..#RECEIVER,pInput,.pOutput,25)
 }
 
