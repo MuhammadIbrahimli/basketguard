@@ -5,18 +5,20 @@
 BasketGuard is Sam's warehouse shift sheet inside InterSystems Supply Chain Orchestrator (SCO).
 
 - **What changed:** The Cocoa Ridge truck due December 8 still hasn't arrived in the Monday, December 14 snapshot. It carries 440 Candy Canes.
-- **Do now:** [Open the live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/), then **Review first decision** to chase that truck. This records a request, not a confirmed arrival.
+- **Do now:** [Open the live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/), then **Review first decision**. Follow up with the supplier yourself: SCO records a requested arrival, but sends nothing and does not confirm delivery.
 - **Orders affected:** 23 store orders worth **$1,994.58** are waiting for 50 more Candy Canes. These are contest-sample order values, not measured savings.
 
 SCO shows the options and records the chosen action. **Undo** puts the changed fields back.
 
 [![One decision in five steps: open the live demo with no login, SCO raised the issue through an issue KPI and prices the options, decide in SCO, one field written to SC_Data, Undo](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/one-decision.png)](https://basketguard.developer.iris-cloud.app/api/basketguard/)
 
-**Try it in 60 seconds** on the [live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/) (no login; each visitor gets their own copy of the warehouse):
+**Try it in 60 seconds** on the [live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/) (no login; up to three visitors can make changes at a time):
 
 1. On the **Candy Canes (12 ct) short** card, keep **Chase Cocoa Ridge Chocolatiers' late truck**, write why, and press **Decide and close the issue**.
 2. Under **Done today**, open **Changed fields** to see what SCO recorded, then press **Undo**.
 3. Press **Check everything** to run every self-check, then **Reset demo**.
+
+If all three warehouse copies are busy, visit the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/). **Preview a sample supplier despatch** shows a separate shipment, not a reply to your chase request. Preview writes nothing and the demo sends nothing to a supplier.
 
 [Demo video](https://youtu.be/S-8VVTNGVic) · [Project page](https://muhammadibrahimli.github.io/basketguard/home/) · [Read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) · [API docs](https://basketguard.developer.iris-cloud.app/api/basketguard/docs) · [Run it locally](#run-it-locally)
 

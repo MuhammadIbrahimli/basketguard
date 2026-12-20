@@ -20,12 +20,25 @@ const briefCode = script.slice(script.indexOf("function shiftBriefText("), scrip
 const shiftBrief = new Function("num", briefCode + "\nreturn shiftBriefText;")(n => String(n));
 const asOf = "2026-12-14 08:00:00";
 const current = {asOf, open:[{kind:"shortage", title:"Candy Canes short", atStake:1994.58, analysis:{options:[
-  {name:"Chase Cocoa Ridge Chocolatiers' late truck", recommended:1, description:"A truck with 440 units was due Tue, Dec 8; it is now likely Tue, Dec 15. Ask for delivery first."}
+  {name:"Chase Cocoa Ridge Chocolatiers' late truck", recommended:1, description:"A truck with 440 units was due Tue, Dec 8; it is now likely Tue, Dec 15. In SCO this records the requested arrival."}
 ]}}]};
 const plan = {asOf, shortages:[{name:"Candy Canes", ordersAtRisk:23, valueAtRisk:1994.58}]};
 const brief = shiftBrief(current, plan);
 assert.match(brief.change, /440 units.*Dec 8.*Dec 15/);
-assert.equal(brief.action, current.open[0].analysis.options[0].name);
+assert.ok(brief.action.startsWith(current.open[0].analysis.options[0].name));
+assert.match(brief.action, /Follow up with the supplier yourself.*requested arrival, not a message or confirmation/);
+const buy = shiftBrief({asOf, open:[{...current.open[0], analysis:{options:[{name:"Buy 50 units", recommended:1, description:"Buy units from another supplier."}]}}]}, plan);
+assert.equal(buy.action, "Buy 50 units");
+assert.equal(shiftBrief({asOf, open:[{...current.open[0], kind:"zone"}]}, plan).action, current.open[0].analysis.options[0].name);
+assert.match(html, /id="partnerReplayLink" hidden><a href="#partnerReplay"/);
+assert.match(html, /id="partnerReplay" tabindex="-1"/);
+const replayCode = script.slice(script.indexOf("function syncPartnerReplayLink("), script.indexOf("async function loadInbound("));
+const demoLinkHidden = new Function("STATIC", "demoBusy", "partnerReplayReady", "inboundHidden", replayCode + '\nconst e = {partnerReplayLink:{hidden:true},inboundDemo:{hidden:inboundHidden}}; const $ = id => e[id]; syncPartnerReplayLink(); return e.partnerReplayLink.hidden;');
+assert.equal(demoLinkHidden(false, false, true, false), false);
+assert.equal(demoLinkHidden(true, false, true, false), true);
+assert.equal(demoLinkHidden(false, true, true, false), true);
+assert.equal(demoLinkHidden(false, false, false, false), true);
+assert.equal(demoLinkHidden(false, false, true, true), true);
 assert.match(brief.orders, /23 orders wait.*\$1,994\.58.*not confirmed/);
 assert.equal(brief.review, true);
 assert.doesNotMatch(shiftBrief(current, {...plan, asOf:"2026-12-15"}).orders, /1994|1,994|23 orders/);

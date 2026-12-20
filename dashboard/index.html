@@ -72,6 +72,7 @@
       <p id="undoStatus" role="status" aria-live="polite"></p>
     </section>
 
+    <p class="src" id="partnerReplayLink" hidden><a href="#partnerReplay">Preview a sample supplier despatch</a> · A separate shipment, not a reply to the chase request above.</p>
     <section class="judgepath" id="scoMap">
       <details><summary><b>What runs in SCO</b></summary>
         <ul>
@@ -122,8 +123,8 @@
         <p id="inboundResult" role="status"></p>
         <div id="inboundDetails"></div>
         <hr>
-        <h3>Preview a new supplier despatch</h3>
-        <p>Replay the warehouse at Dec 14, 08:00. A sample UBL notice explains that 60 Candy Canes have left the supplier. Preview first: it does not edit the warehouse or change its current date. The missed-date count includes already overdue orders.</p>
+        <h3 id="partnerReplay" tabindex="-1">Preview a new supplier despatch</h3>
+        <p>Replay the warehouse at Dec 14, 08:00 with a sample UBL notice for 60 Candy Canes on a different shipment. This is not a supplier reply to the chase request above. Preview writes nothing; Record saves the sample to SCO. Nothing is sent to a supplier. The missed-date count includes already overdue orders.</p>
         <button id="previewPartnerSample" type="button">Preview despatch</button>
         <button id="applyPartnerSample" type="button" hidden>Record despatch in SCO</button>
         <button id="undoPartnerSample" type="button" class="ghost" hidden>Undo despatch</button>
