@@ -36,7 +36,10 @@ jobs:
           grep -q SAM-COMPARE-OK:1 /tmp/bg-sam-compile
           grep -q SAM-SHORTAGE-OK:1 /tmp/bg-sam-compile
       - name: Run isolated SAM shortage experiment
-        run: python3 tests/spikes/native-sam/probe.py
+        run: |
+          box=$(docker compose ps -q sco)
+          docker exec "$box" sh -c 'echo BEFORE; grep -E "^(anon|file|shmem|kernel) " /sys/fs/cgroup/memory.stat; cat /sys/fs/cgroup/memory.events'
+          python3 tests/spikes/native-sam/probe.py
       - name: Run ordinary native decision and Undo after SAM
         run: |
           docker compose exec -T sco /usr/irissys/bin/irispython /opt/basketguard/tests/test_api.py http://localhost:52773
@@ -47,6 +50,7 @@ jobs:
           if [ -n "$box" ]; then
             docker stats --no-stream "$box" || true
             docker exec "$box" sh -c 'if test -r /sys/fs/cgroup/memory.peak; then printf "cgroup peak bytes: "; cat /sys/fs/cgroup/memory.peak; fi' || true
+            docker exec "$box" sh -c 'echo FINAL; grep -E "^(anon|file|shmem|kernel) " /sys/fs/cgroup/memory.stat; cat /sys/fs/cgroup/memory.events' || true
             docker inspect -f 'OOMKilled={{.State.OOMKilled}}' "$box"
           fi
           docker compose logs --tail=120 sco

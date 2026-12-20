@@ -62,9 +62,10 @@ def config():
     }
 
 
-def receipt(shipment, part):
+def receipt(shipment, part, as_of):
     assert re.fullmatch("[A-Za-z0-9_-]+", shipment) and re.fullmatch("[A-Za-z0-9_-]+", part)
-    line = f'write !,"SAM_SOURCE:",{CLASS}SourceReceipt("{shipment}","{part}"),!'
+    assert re.fullmatch(r"[0-9:\- T]+", as_of), as_of
+    line = f'write !,"SAM_SOURCE:",{CLASS}SourceReceipt("{shipment}","{part}","{as_of}"),!'
     cp = subprocess.run(["docker", "compose", "exec", "-T", "sco", "iris", "session", "IRIS", "-U", "SC"],
                         input=line + "\nhalt\n", text=True, capture_output=True, timeout=30, check=True)
     relevant = [row.split("SAM_SOURCE:", 1)[1] for row in cp.stdout.splitlines()
@@ -95,7 +96,7 @@ def main():
     buy = (dt.date.fromisoformat(as_of[:10]) + dt.timedelta(days=1)).isoformat() + " 08:00:00"
     c = {"asOf": as_of, "part": short["part"], "shipment": truck["shipment"],
          "supplier": buyer["supplierId"], "units": "50", "buyArrival": buy}
-    b = receipt(truck["shipment"], short["part"])
+    b = receipt(truck["shipment"], short["part"], as_of)
     uri = SAM + "/templates/" + urllib.parse.quote(NAME, safe="")
     print("Registered test template:", call(SAM + "/templates", "POST", config()))
     # Verify the registered template can be read back before triggering the run.
@@ -127,11 +128,12 @@ def main():
     print(json.dumps({"case": short["part"], "impact": impact, "snapshotIds": {key: row["snapshotId"] for key, row in rows.items()},
                       "durationToCompleteSec": round(elapsed, 2), "nativeRecommendationUID": status["recommendation"]}))
     assert all(set(values) == {ORDERS, COST} for values in impact.values()), impact
+    assert impact[LABELS[0]][ORDERS] == b["ready"], (impact, b)
     assert impact[LABELS[0]][COST] == impact[LABELS[1]][COST] == 0 < impact[LABELS[2]][COST]
     assert impact[LABELS[1]][ORDERS] > impact[LABELS[0]][ORDERS], impact
     assert rows[LABELS[1]]["snapshotId"] == status["recommendation"], status
     # Snapshot mutation must not affect even the planning fields in the source warehouse.
-    a = receipt(truck["shipment"], short["part"])
+    a = receipt(truck["shipment"], short["part"], as_of)
     assert a == b and a["estimate"] and a["orderLines"] > 0, (b, a)
     print("PASS Native SAM compared three independent snapshots; source shipment, stock and purchase/dispatch totals unchanged")
     # Only this temporary template is removed; database/snapshot disposal happens in CI.

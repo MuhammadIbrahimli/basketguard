@@ -54,6 +54,7 @@ ClassMethod Cost(part As %String, ctx As %DynamicObject, snapshot As SC.Core.Ana
 
 ClassMethod Ready(asOf As %String, part As %String, ctx As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %String [ Language = python ]
 {
+    import re
     import sys
     import iris
     path = "/opt/basketguard/python"
@@ -63,6 +64,12 @@ ClassMethod Ready(asOf As %String, part As %String, ctx As %DynamicObject, snaps
     from basketguard_logic import dt
 
     def q(sql, *params):
+        if not snapshot:
+            return [tuple(row) for row in iris.sql.exec(sql, *params)]
+        # Native SAM rewrites ANSI SQL but its parser rejects IRIS %EXACT.
+        # The contest's seeded identifiers and order-status enums are canonical;
+        # the test compares untouched snapshot readiness with the exact live ledger.
+        sql = re.sub(r"%EXACT\(([A-Za-z][A-Za-z0-9_.]*)\)", r"\1", sql)
         rows = snapshot.Query(sql, list(params))
         if rows._SQLCODE < 0:
             raise RuntimeError(rows._Message)
@@ -78,7 +85,7 @@ ClassMethod Ready(asOf As %String, part As %String, ctx As %DynamicObject, snaps
 }
 
 /// Native operational fields are read back before and after comparison.
-ClassMethod SourceReceipt(uid As %String, part As %String) As %String
+ClassMethod SourceReceipt(uid As %String, part As %String, asOf As %String) As %String
 {
     set o = {}
     set r=##class(%SQL.Statement).%ExecDirect(,"SELECT estimatedTimeOfArrival,requestedTimeOfArrival,committedTimeOfArrival,actualTimeOfArrival FROM SC_Data.SupplyShipment WHERE uid = ?",uid)
@@ -93,6 +100,7 @@ ClassMethod SourceReceipt(uid As %String, part As %String) As %String
     set r=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM SC_Data.SalesShipment")
     if (r.%SQLCODE<0)||'r.%Next() quit ""
     set o.salesShipments=+r.%GetData(1)
+    set o.ready=+..Ready(asOf,part,{},"")
     quit o.%ToJSON()
 }
 }
