@@ -1,0 +1,240 @@
+"""Run one local SCO chain on a clean container. Every notice, reply and count is synthetic."""
+from copy import deepcopy
+from datetime import datetime
+from decimal import Decimal
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import sys
+from tempfile import TemporaryDirectory
+from xml.etree import ElementTree as ET
+
+from test_local_receiving import A, T, inspect, invoke, payload, read, waitfor
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests"))
+from test_partner_production import FIXTURE, HOSTS, TEST_CLASS, iris, reply, run_cli
+
+AS_OF = "2026-12-14 08:00:00"
+REVISED = "2026-12-09 09:00:00"
+ETA = "estimatedTimeOfArrival"
+HEADER = ("uid", "supplierId", "carrierId", "originLocationId", "destinationLocationId", "status",
+          "actualShipDate", ETA, "actualTimeOfArrival", "requestedTimeOfArrival", "committedTimeOfArrival",
+          "notifyCarrier", "cancelledDateTime", "deliveredDateTime")
+LINES = ("uid", "lineNumber", "purchaseOrderLineId", "purchaseOrderId",
+         "purchaseOrderLineNumber", "productId", "quantityShipped", "unitOfMeasure")
+NOTICE = "BG-CHAIN-COCOA-ETA"
+NS = {"a": "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2",
+      "b": "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"}
+
+
+def query(columns, table, key, order=""):
+    fields = ",".join(columns)
+    command = (
+        f'set s=##class(%SQL.Statement).%ExecDirect(,"SELECT {fields} FROM {table} '
+        f'WHERE {key}=? {order}","{T}") while s.%Next() {{ write !,"BG-NATIVE:" '
+        f'for i=1:1:{len(columns)} {{ write s.%GetData(i),"|" }} write ! }}'
+    )
+    return [dict(zip(columns, row.split("|")[:-1], strict=True)) for row in iris(command, "BG-NATIVE:")]
+
+
+def native():
+    trucks = query(HEADER, "SC_Data.SupplyShipment", "uid")
+    assert len(trucks) == 1, "The selected truck is not uniquely identifiable"
+    truck = trucks[0]
+    for field in ("actualShipDate", ETA, "actualTimeOfArrival", "requestedTimeOfArrival", "committedTimeOfArrival"):
+        if truck[field]:
+            truck[field] = datetime.fromisoformat(truck[field]).strftime("%Y-%m-%d %H:%M:%S")
+    lines = query(LINES, "SC_Data.SupplyShipmentLine", "supplyShipmentId", "ORDER BY lineNumber")
+    for line in lines:
+        qty = Decimal(line["quantityShipped"])
+        assert qty > 0 and qty == qty.to_integral_value(), line
+        line["quantityShipped"] = str(int(qty))
+    return truck, lines
+
+
+def sql_count(table):
+    return iris(f'set s=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM {table}") '
+                'if s.%Next() write !,"BG-COUNT:",s.%GetData(1),!', "BG-COUNT:")[0]
+
+
+def assert_compile(path):
+    assert iris(f'set sc=$system.OBJ.Load("{path}","ck") write !,"BG-COMPILE:",+sc,!', "BG-COMPILE:") == ["1"], path
+
+
+def set_hosts(enable):
+    val = 1 if enable else 0
+    assert iris(f'set s=##class({TEST_CLASS}).ConfigureHosts({val}) write !,"BG-HOST:",+s,!', "BG-HOST:") == ["1"]
+
+
+def write_notice(path, truck, lines):
+    root = ET.parse(FIXTURE).getroot()
+    link = "a:PartyIdentification/b:ID"
+    d = "a:Shipment/a:Delivery/"
+    e = d + "a:EstimatedDeliveryPeriod/"
+    o = d + "a:Despatch/"
+    shipped_date, shipped_time = truck["actualShipDate"].split(" ")
+    values = {
+        "b:ID": NOTICE, "b:IssueDate": truck[ETA][:10],
+        "b:Note": "Synthetic BasketGuard CI fixture; not from or sent to a supplier.",
+        "a:DespatchSupplierParty/a:Party/" + link: truck["supplierId"],
+        "a:DeliveryCustomerParty/a:Party/" + link: "CRUNCHCO-DEMO",
+        "a:Shipment/b:ID": truck["uid"],
+        "a:Shipment/a:ShipmentStage/a:CarrierParty/" + link: truck["carrierId"],
+        d + "a:DeliveryLocation/b:ID": truck["destinationLocationId"],
+        e + "b:StartDate": REVISED[:10], e + "b:StartTime": REVISED[11:],
+        o + "b:ActualDespatchDate": shipped_date, o + "b:ActualDespatchTime": shipped_time,
+        o + "a:DespatchLocation/b:ID": truck["originLocationId"],
+    }
+    for k, v in values.items():
+        assert v, f"Missing required existing notice field {k}"
+        root.find(k, NS).text = v
+    template = root.find("a:DespatchLine", NS)
+    root.remove(template)
+    for line in lines:
+        assert line["unitOfMeasure"] == "Each"
+        node = deepcopy(template)
+        for k, v in {
+            "b:ID": line["lineNumber"],
+            "b:DeliveredQuantity": line["quantityShipped"],
+            "a:OrderLineReference/b:LineID": line["purchaseOrderLineNumber"],
+            "a:OrderLineReference/a:OrderReference/b:ID": line["purchaseOrderId"],
+            "a:Item/a:BuyersItemIdentification/b:ID": line["productId"],
+        }.items():
+            node.find(k, NS).text = v
+        root.append(node)
+    ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
+
+
+def ready_shortage(state):
+    return next((x for x in state["open"] if x["kind"] == "shortage" and
+                 x["analysis"]["status"] == "ready" and x["workflow"]["status"] == "waiting"), None)
+
+
+def chase(card):
+    return next(x for x in card["analysis"]["options"] if
+                x["name"] == "Chase Cocoa Ridge Chocolatiers' late truck")
+
+
+def selected_truck(option):
+    choices = invoke("##class(BasketGuard.Decisions).CasesJSON")["cases"]
+    case = next(x for x in choices if x["kind"] == "shortage")
+    assert case["objectId"] == "PART001", "The shortage is not for Candy Canes"
+    plan = next(x for x in case["options"] if str(x["number"]) == str(option["number"]))
+    assert plan["name"] == option["name"]
+    assert (plan["action"]["shipment"], plan["action"]["supplierId"], plan["action"]["arrives"]) == (T, "SUP-0003", "2026-12-14"), plan
+    return plan
+
+
+def record(body):
+    return invoke("##class(BasketGuard.Receiving).ReceiveJSON", json.dumps(body, separators=(",", ":")))
+
+
+def main():
+    assert os.environ.get("GITHUB_ACTIONS") == "true", "Run only in the disposable workflow"
+    assert_compile("/opt/basketguard/tests/fixtures/partner/ProductionFacts.cls")
+    assert_compile("/opt/basketguard/examples/native-receiving/ReceivingFault.cls")
+    before_hosts = reply(f"set r=##class({TEST_CLASS}).Hosts()")
+    assert all(x["name"] not in HOSTS for x in before_hosts), "Run only on a fresh disposable installation"
+    assert iris('write !,"BG-SCOPE:",+$get(^BasketGuard("demo")),"|",+$get(^BasketGuard("cloudStart")),!', "BG-SCOPE:") == ["0|0"]
+    iris('set ^BasketGuard("partnerIntakeEnabled")=1,^BasketGuard("partnerIntakeBuyer")="CRUNCHCO-DEMO",'
+         '^BasketGuard("receivingEnabled")=1,^BasketGuard("supplierResponsesEnabled")=1')
+    assert iris('write !,"BG-ASOF:",##class(BasketGuard.Util).AsOf(),!', "BG-ASOF:") == [AS_OF]
+    initial = inspect()
+    truck, manifest = native()
+    assert truck["status"] == "Shipped" and truck[ETA] == "2026-12-08 09:00:00"
+    assert not any(truck[k] for k in ("actualTimeOfArrival", "deliveredDateTime", "cancelledDateTime"))
+    assert set((l["productId"],int(l["quantityShipped"])) for l in manifest) == {
+        ("PART015",60), ("PART002",370), ("PART001",440)}
+    assert initial["auditCount"] == 0 and not initial["lot"]
+    counts = {table: sql_count("SC_Data." + table) for table in ("SupplyShipment", "SupplyShipmentLine", "PurchaseOrder", "PurchaseOrderLine")}
+    original = waitfor(ready_shortage)
+    before_issue = original["uid"]
+    before_option = selected_truck(chase(original))
+    # Bind the supported chase to this exact truck before submitting any notice.
+    set_hosts(True)
+    try:
+        assert run_cli("production-enable")["state"] == "enabled"
+        with TemporaryDirectory() as tmp:
+            doc = Path(tmp) / "synthetic-cocoa.xml"
+            write_notice(doc, truck, manifest)
+            doc_sha = sha256(doc.read_bytes()).hexdigest()
+            preview = run_cli("preview", doc)
+            assert preview["mode"] == "update" and preview["proposed"]["uid"] == T
+            assert native() == (truck, manifest)
+            applied = run_cli("apply", doc, preview["confirmation"], production=True)
+            assert applied["state"] == "applied" and applied["key"] == preview["key"], applied
+        updated, same_lines = native()
+        assert updated == {**truck, ETA:REVISED} and same_lines == manifest
+        saved = run_cli("show", applied["key"])
+        assert saved["documentSha256"] == doc_sha and saved["after"]["uid"] == T
+        assert "not sent" in applied["acknowledgment"] and "not a physical receipt" in applied["acknowledgment"]
+        session = str(applied["session"])
+        assert re.fullmatch("[0-9]+", session)
+        trace = reply(f"set r=##class({TEST_CLASS}).Trace({session})")
+        assert len(trace) == 2 and all(event["correlation"] == applied["correlation"] for event in trace)
+        assert [event["bodyClass"] for event in trace] == [
+            "BasketGuard.PartnerProduction.Request","BasketGuard.PartnerProduction.Reply"]
+        print("PASS schema-valid synthetic Production route, ETA only, exact manifest unchanged", flush=True)
+
+        current = waitfor(ready_shortage)
+        option = chase(current)
+        # Refresh: changed native data may legitimately replace the stale Issue.
+        # A renewed Issue is acceptable only for the exact same SKU, option and truck.
+        renewed_option = selected_truck(option)
+        assert str(renewed_option["number"]) == str(before_option["number"])
+        uid = current["uid"]
+        road = A + "/decisions/" + uid
+        read(road, "POST", {"option": str(option["number"]), "why": "Synthetic CI chase after exact local ETA amendment"}, 202)
+        decision = waitfor(lambda state: next((x for x in state["done"] if x["issue"] == uid), None))
+        assert decision["path"] == "workflow" and decision["truckResponse"]["shipment"] == T
+        chased, _ = native()
+        assert chased[ETA] == REVISED and chased["requestedTimeOfArrival"] == AS_OF and not chased["actualTimeOfArrival"]
+        body = payload(uid)
+        assert record(body)["state"] == "blocked", "No local supplier confirmation yet"
+        response = invoke("##class(BasketGuard.Decisions).RecordSupplierResponse",uid,"confirmed","2026-12-14T08:00:00Z",
+                          "Synthetic CI operator-observed reply only",object_result=True)
+        assert response.get("outcome") == "confirmed" and response.get("shipment") == T and not response.get("sample")
+        before = inspect()
+        assert before["truck"]["actualTimeOfArrival"] is None and before["auditCount"] == 0
+        assert record({**body, "lines": body["lines"][1:]})["state"] == "blocked" and inspect() == before
+        received = record(body)
+        assert received["state"] == "recorded", received
+        receipt = received["receipt"]
+        after = inspect()
+        assert after["truck"] == {**before["truck"], "actualTimeOfArrival":body["actualUTC"]}
+        assert after["manifest"] == before["manifest"] == initial["manifest"]
+        assert after["auditCount"] == 1 and len(after["lot"]) == 1 and after["lot"][0]["quantity"] == 420
+        assert after["stock"] == {**before["stock"], "PART001":490}
+        assert all(after["inbound"][sku] == [x for x in before["inbound"][sku] if x[1] != T] for sku in after["inbound"])
+        assert receipt["issueUid"] == uid and receipt["shipmentUid"] == T
+        assert receipt["plan"]["PART001"] == {"eligibleStockBefore":70,"eligibleStockAfter":490,"removedInTransit":440,"thisTruckFutureInbound":0}
+        assert not receipt["replacementCreated"] and all(x["remainingUndispatched"] == 0 for x in receipt["unchangedPOBalances"].values())
+        assert record(body) == {"state":"replayed","receipt":receipt}
+        assert run_cli("undo",applied["key"],error=True)["state"] == "refused"
+        assert read(road + "/undo", "POST", {"why":"Synthetic chain arrived; old chase cannot undo stock"}, 409).get("error")
+        assert inspect() == after and run_cli("show",applied["key"]) == saved
+        assert all(sql_count("SC_Data." + table) == count for table, count in counts.items())
+        print("PASS native Workflow, local confirmation and receipt on one truck; zero double count, no new PO/shipment; both prior Undo paths refused",flush=True)
+        output = {
+            "scope":"Disposable native SCO synthetic sample; no actual supplier contact, message delivery, dock activity or replenishment",
+            "jobRun":os.environ.get("GITHUB_RUN_ID"), "testedCommit":os.environ.get("GITHUB_SHA"), "asOf":AS_OF,
+            "truck":T, "manifest":manifest, "issueBeforeEstimateRevision":before_issue, "issue":uid, "workflowOption":option["number"],
+            "notice":{"id":NOTICE,"hash":doc_sha,"nativeSession":session,"correlation":applied["correlation"],
+                      "oldETA":truck[ETA],"amendedETA":REVISED,"auditKey":applied["key"],"trace":trace},
+            "receipt":receipt,"unchangedNativeTableCounts":counts,"bothEarlierUndosRefused":True,
+            "crossCheck":"These IDs are independently joined in this test artifact, not persisted as a new product workflow record",
+        }
+        Path(os.environ["CHAIN_PROOF_OUTPUT"]).write_text(json.dumps(output,indent=2,sort_keys=True)+"\n",encoding="utf-8")
+    finally:
+        assert run_cli("production-disable")["state"] == "disabled"
+        set_hosts(False)
+        assert reply(f"set r=##class({TEST_CLASS}).Hosts()") == before_hosts
+        iris('kill ^BasketGuard("partnerIntakeEnabled"),^BasketGuard("partnerIntakeBuyer"),'
+             '^BasketGuard("receivingEnabled"),^BasketGuard("supplierResponsesEnabled")')
+
+
+if __name__ == "__main__":
+    main()
