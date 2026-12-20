@@ -22,7 +22,7 @@ ClassMethod Early(asOf As %String, part As %String, uid As %String, ctx As %Dyna
     } catch ex {
         set failed=$system.Status.GetErrorText(ex.AsStatus())
     }
-    if $data(failed) quit $$ERROR($$GeneralError,"Early SAM "_stage_": "_failed)
+    if $data(failed) quit $$$ERROR($$$GeneralError,"Early SAM "_stage_": "_failed)
     quit $$$OK
 }
 
