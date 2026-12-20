@@ -107,7 +107,44 @@ async function loadPartnerSample() {
   catch (_) { partnerReplayReady = false; $("previewPartnerSample").hidden = true; $("ownDespatch").hidden = true; }
   syncPartnerReplayLink();
 }
-async function loadAll() { wireSources(); await Promise.all([loadChristmas(), loadTiles(), loadDecisionPair().then(loadShift), loadHumidity(), loadRevenue(), loadZones(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
+let loadAllGeneration = 0;
+let secondaryTail = Promise.resolve();
+
+async function loadAll({initial = false} = {}) {
+  const generation = ++loadAllGeneration;
+  wireSources();
+  // The entry point has already checked its lease before reading the warehouse.
+  // On a refresh, check it alongside the first decision, not behind optional reads.
+  await Promise.all([loadDecisionPair(), initial ? Promise.resolve() : loadDemoState()]);
+  if (generation !== loadAllGeneration || demoBusy) return;
+
+  // Only the latest refresh may start additional batches. Share the queue across
+  // refreshes so an overlapping mutation does not stack two sets of optional reads.
+  const stillCurrent = () => generation === loadAllGeneration && !demoBusy;
+  const readItems = async () => {
+    try {
+      await loadItems();
+      if (stillCurrent()) await findLot();
+    } catch (e) {
+      if (stillCurrent()) $("lot").innerHTML = `<p class="err">${esc(e.message)}</p>`;
+    }
+  };
+  const batches = [
+    [loadShift, loadChristmas],
+    ...(initial ? [[readItems, loadHumidity]] : [[loadHumidity, loadRevenue]]),
+    [loadTiles], // Tiles already fan out to five parallel SCO KPI GETs.
+    ...(initial ? [[loadRevenue, loadZones]] : [[loadZones]]),
+    [loadInbound, loadPartnerSample],
+  ];
+  const drain = secondaryTail.then(async () => {
+    for (const batch of batches) {
+      if (!stillCurrent()) break;
+      await Promise.allSettled(batch.map(load => Promise.resolve().then(load)));
+    }
+  });
+  secondaryTail = drain.catch(() => {});
+  await drain;
+}
 $("findLot").onclick = findLot;
 $("planShift").onclick = () => run("planShift", loadShift, why => $("shift").innerHTML = `<p class="err">${esc(why)}</p>`);
 $("saveShift").onclick = () => run("saveShift", async () => {
@@ -208,7 +245,7 @@ $("freshDemo").onclick = () => resetWarehouse("freshDemo");
     if (demoBusy) return;
     const a = await get("/asof"); $("asof").value = a.asOf.slice(0, 10);
     if (location.hash === "#check") $("selftest").click();
-    await Promise.all([loadItems().then(findLot).catch(e => $("lot").innerHTML = `<p class="err">${esc(e.message)}</p>`), loadAll()]);
+    await loadAll({initial: true});
   } catch (e) {
     if (!demoBusy) {
       showBriefUnavailable("Could not load the current warehouse plan.");
