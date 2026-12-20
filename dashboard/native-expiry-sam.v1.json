@@ -1,0 +1,41 @@
+{
+  "evidence": {
+    "commit": "d65fe4dfe76bcd3934d9ce78f086909311c2a93b",
+    "nativeRunId": "E7E3B9E8-FC74-11F1-AE7B-02D88827E809",
+    "run": "50627861033",
+    "waitSeconds": 18.09
+  },
+  "model": {
+    "asOf": "2026-12-14 08:00:00",
+    "caseKey": "419db6af0a0d1950",
+    "issueUid": "D18A6C92-FC74-11F1-AE7B-02D88827E809",
+    "kind": "expiry",
+    "location": "LOC-WARE-001",
+    "sourceDigest": "8bbfc1361bbc648302094d9792b61b466bf48e5c9df87827b451921c4346cd27",
+    "windowDays": 21
+  },
+  "nativeRecommendation": "pull-route",
+  "nativeWorkflowAndUndo": true,
+  "outcomes": [
+    {
+      "expiredPulled": 14,
+      "key": "pull-route",
+      "nearExpiryRouted": 50,
+      "snapshot": "F03B84F5-FC74-11F1-AE7B-02D88827E809"
+    },
+    {
+      "expiredPulled": 14,
+      "key": "pull-expired",
+      "nearExpiryRouted": 0,
+      "snapshot": "F163F980-FC74-11F1-AE7B-02D88827E809"
+    },
+    {
+      "expiredPulled": 0,
+      "key": "leave",
+      "nearExpiryRouted": 0,
+      "snapshot": "F1E210AC-FC74-11F1-AE7B-02D88827E809"
+    }
+  ],
+  "scope": "contest dry run; no completed sale or shipment",
+  "sourceUnchanged": true
+}

@@ -30,6 +30,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/shift/:uid/confirm-call" Method="POST" Call="ShiftConfirmCall"/>
   <Route Url="/shortages/whatif" Method="GET" Call="ShortageWhatIf"/>
   <Route Url="/native-sam-case" Method="GET" Call="NativeSamCase"/>
+  <Route Url="/native-sam-expiry" Method="GET" Call="NativeExpirySamCase"/>
   <Route Url="/kpi/:name" Method="GET" Call="KpiValue"/>
   <Route Url="/revenue" Method="GET" Call="Revenue"/>
   <Route Url="/items" Method="GET" Call="Items"/>
@@ -285,6 +286,27 @@ ClassMethod LiveNativeSamCase() As %Status [ Private ]
 ClassMethod NativeSamUnavailable() As %Status [ Private ]
 {
     write {"status":"unavailable"}.%ToJSON()
+    quit $$$OK
+}
+
+/// GET /native-sam-expiry — check a retained SCO scenario against the current expiry Issue and sampled lot inputs. Read only; no new SAM run or decision.
+ClassMethod NativeExpirySamCase() As %Status
+{
+    do %response.SetHeader("Cache-Control", "no-store")
+    quit ..LeaseRoute("LiveNativeExpirySamCase", "read")
+}
+
+ClassMethod LiveNativeExpirySamCase() As %Status [ Private ]
+{
+    lock +^BasketGuard("decisions"):0
+    else  quit ..NativeSamUnavailable()
+    try {
+        set result = ##class(BasketGuard.NativeExpirySam).StatusJSON()
+    } catch ex {
+        set result = {"status":"unavailable"}.%ToJSON()
+    }
+    lock -^BasketGuard("decisions")
+    write result
     quit $$$OK
 }
 

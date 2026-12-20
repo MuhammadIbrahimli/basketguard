@@ -28,7 +28,8 @@
         <dl>
           <div><dt>What changed</dt><dd id="briefChange"></dd></div>
           <div><dt>Do now</dt><dd><span id="briefAction"></span>
-            <a class="brief-button" id="briefReview" href="#firstDecision" hidden>Review first decision</a></dd></div>
+            <a class="brief-button" id="briefReview" href="#firstDecision" hidden>Review first decision</a>
+            <a id="openCurrentSam" href="#currentSam" hidden>Check the SCO comparison for this truck</a></dd></div>
           <div><dt>Store orders affected</dt><dd id="briefOrders"></dd></div>
         </dl>
       </div>
@@ -44,6 +45,16 @@
           <p data-scope></p>
           <table><thead><tr><th scope="col">Scenario</th><th scope="col">Orders ready to pack</th><th scope="col">Estimated purchase cost</th></tr></thead><tbody></tbody></table>
           <p class="src">Packing forecast, not shipments or supplier confirmation. No purchase was committed or sent. <a data-evidence>Open the test run</a></p>
+        </div>
+      </details>
+    </section>
+    <section class="judgepath" id="expirySam" hidden>
+      <details><summary><b>Compare options for spoiling stock</b> · verify against an actual SCO run</summary>
+        <p><button type="button" class="ghost">Check expiry decision</button></p>
+        <p role="status">Check whether a saved native SCO run matches the expiry Issue and current lots.</p>
+        <div data-expiry-result hidden>
+          <table><thead><tr><th scope="col">Warehouse choice</th><th scope="col">Expired lots removed from picking</th><th scope="col">Near-expiry lots marked for local sale</th></tr></thead><tbody></tbody></table>
+          <p class="src">Modeled lot-status changes in the contest sample’s existing 21-day window. Not sales, dispatches, or revenue. <a data-expiry-evidence>Native snapshot and Workflow/Undo test</a></p>
         </div>
       </details>
     </section>
@@ -194,6 +205,7 @@
 /*BG_FILE:js/decisions.js*/
 /*BG_FILE:js/demo.js*/
 /*BG_FILE:js/native-sam.js*/
+/*BG_FILE:js/native-expiry-sam.js*/
 </script>
 <style>/*BG_FONTS*/</style>
 </body>

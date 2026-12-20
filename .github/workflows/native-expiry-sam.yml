@@ -1,0 +1,70 @@
+name: Native expiry Issue match (disposable)
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/native-expiry-sam.yml"
+      - "examples/native-sam/Expiry*.cls"
+      - "examples/native-sam/replay_expiry.py"
+      - "src/BasketGuard/NativeExpirySam.cls"
+      - "dashboard/native-expiry-sam.v1.json"
+      - "dashboard/js/native-expiry-sam.js"
+      - "tests/native_expiry_sam_widget.js"
+      - "dashboard/index.html"
+permissions:
+  contents: read
+jobs:
+  expiry-snapshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 21
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start clean SCO capped at 2 GiB
+        run: |
+          cat > /tmp/replay-expiry-cap.yml <<'YAML'
+          services:
+            sco:
+              mem_limit: 2g
+              memswap_limit: 2g
+          YAML
+          docker compose -f docker-compose.yml -f /tmp/replay-expiry-cap.yml up -d --wait --wait-timeout 190
+          test "$(docker inspect -f '{{.HostConfig.Memory}}' "$(docker compose ps -q sco)")" = 2147483648
+      - name: Compile isolated native templates
+        run: |
+          docker compose exec -T sco iris session IRIS -U SC <<'OS' | tee /tmp/expiry-compile
+          set x=$system.OBJ.Load("/opt/basketguard/examples/native-sam/Expiry.cls","ck") write !,"SAM-EXPIRY:",$system.Status.IsOK(x),! do:$system.Status.IsError(x) $system.Status.DisplayError(x)
+          set x=$system.OBJ.Load("/opt/basketguard/examples/native-sam/ExpiryCompare.cls","ck") write !,"SAM-COMPARE:",$system.Status.IsOK(x),! do:$system.Status.IsError(x) $system.Status.DisplayError(x)
+          halt
+          OS
+          grep -q SAM-EXPIRY:1 /tmp/expiry-compile
+          grep -q SAM-COMPARE:1 /tmp/expiry-compile
+      - name: Verify actual expiry Issue and all alternatives, then workflow and Undo
+        run: |
+          export BASKETGUARD_EXPIRY_PROOF="$RUNNER_TEMP/native-expiry-case.json"
+          docker compose exec -T sco sh -c 'cat /sys/fs/cgroup/memory.events; grep -E "^(anon|file|shmem|kernel) " /sys/fs/cgroup/memory.stat'
+          python3 examples/native-sam/replay_expiry.py
+      - name: Check packaging declarations and first-paint boundaries
+        run: |
+          node tests/native_expiry_sam_widget.js
+          docker compose exec -T sco test -s /opt/basketguard/dashboard/native-expiry-sam.v1.json
+          docker compose exec -T sco test -s /opt/basketguard/dashboard/js/native-expiry-sam.js
+          python3 scripts/build_static_demo.py --page-only
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory docs >/tmp/bg-static-browser.log 2>&1 &
+          curl --retry 4 --retry-connrefused -fsS http://127.0.0.1:8765/ >/dev/null
+          google-chrome --headless --no-sandbox --disable-gpu --virtual-time-budget=1800 --dump-dom http://127.0.0.1:8765/ >/tmp/bg-expiry-static-dom.html
+          grep -q 'id="expirySam" hidden' /tmp/bg-expiry-static-dom.html
+      - name: Record final cgroup evidence
+        if: always()
+        run: |
+          if [ -n "$(docker compose ps -q sco)" ]; then
+            docker compose exec -T sco sh -c 'cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events; grep -E "^(anon|file|shmem|kernel) " /sys/fs/cgroup/memory.stat'
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-expiry-native-snapshots
+          path: ${{ runner.temp }}/native-expiry-case.json
+          if-no-files-found: error
+      - name: Dispose private runtime
+        if: always()
+        run: |
+          docker compose logs --tail=120 sco
+          docker compose down -v
