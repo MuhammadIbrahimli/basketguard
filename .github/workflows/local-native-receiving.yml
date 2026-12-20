@@ -1,0 +1,41 @@
+name: Local native receiving (disposable)
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/local-native-receiving.yml"
+      - "src/BasketGuard/Receiving.cls"
+      - "src/BasketGuard/Data/ReceivingReceipt.cls"
+      - "python/basketguard_receiving.py"
+      - "examples/native-receiving/**"
+permissions:
+  contents: read
+jobs:
+  local-native-receiving:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start unchanged clean image with a 2 GiB cap
+        run: |
+          cat > /tmp/bg-local-receiving.yml <<'YAML'
+          services:
+            sco:
+              mem_limit: 2g
+              memswap_limit: 2g
+          YAML
+          docker compose -f docker-compose.yml -f /tmp/bg-local-receiving.yml up -d --wait --wait-timeout 190
+          test "$(docker inspect -f '{{.HostConfig.Memory}}' "$(docker compose ps -q sco)")" = 2147483648
+      - name: Load only the disposable fault injector
+        run: |
+          docker compose exec -T sco iris session IRIS -U SC <<'OS' | tee /tmp/receiving-compile
+          set sc=$system.OBJ.Load("/opt/basketguard/examples/native-receiving/ReceivingFault.cls","ck") write !,"RECEIVING-FAULT-OK:",$system.Status.IsOK(sc),! do:$system.Status.IsError(sc) $system.Status.DisplayError(sc)
+          halt
+          OS
+          grep -q RECEIVING-FAULT-OK:1 /tmp/receiving-compile
+      - name: Test local native receipt on the exact three-line truck
+        run: python3 examples/native-receiving/test_local_receiving.py
+      - name: Dispose private warehouse
+        if: always()
+        run: |
+          docker compose logs --tail=120 sco
+          docker compose down -v
