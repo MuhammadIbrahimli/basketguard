@@ -89,9 +89,9 @@ function pairFixture(blocked = false) {
     "/monday": new Promise((resolve, reject) => { onMonday = {resolve, reject}; })
   };
   const drawn = [], unavailable = [];
-  const run = new Function("latestOnly", "get", "loadDecisions", "loadMonday", "demoBusy", "renderShiftBrief", "showBriefUnavailable",
+  const run = new Function("latestOnly", "get", "loadDecisions", "loadMonday", "demoBusy", "renderShiftBrief", "showBriefUnavailable", "invalidateBriefCrew",
     pairCode + "\nreturn loadDecisionPair;")(() => () => true, p => requests[p], p => p.catch(() => {}), p => p.catch(() => {}),
-    blocked, (d, m) => drawn.push([d, m]), message => unavailable.push(message));
+    blocked, (d, m) => drawn.push([d, m]), message => unavailable.push(message), () => {});
   return {onDecisions, onMonday, drawn, unavailable, run};
 }
 (async () => {
