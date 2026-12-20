@@ -1,0 +1,40 @@
+# Proof only: runs on this draft's disposable test installation.
+name: Local DespatchAdvice Production proof
+
+on:
+  pull_request:
+    paths:
+      - 'tests/prove_native_partner_production.py'
+      - '.github/workflows/native-partner-production-proof.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run usual pinned disposable SCO install
+        run: docker compose up -d --wait
+      - name: Validate with official local OASIS schema
+        run: |
+          python3 -m pip install lxml
+          curl --fail --retry 3 --max-time 60 -sSL https://docs.oasis-open.org/ubl/os-UBL-2.1/UBL-2.1.zip -o /tmp/bg-proof-ubl.zip
+          unzip -q /tmp/bg-proof-ubl.zip 'xsd/*' -d /tmp/bg-proof-ubl
+      - name: Verify native trace and exactly one guarded mutation with no external delivery
+        env:
+          BASKETGUARD_UBL_SCHEMA: /tmp/bg-proof-ubl/xsd/maindoc/UBL-DespatchAdvice-2.1.xsd
+          PRODUCTION_PROOF_OUTPUT: ${{ runner.temp }}/basketguard-production-proof.json
+        run: python3 tests/prove_native_partner_production.py
+      - name: Upload metadata-only trace evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: basketguard-production-proof
+          path: ${{ runner.temp }}/basketguard-production-proof.json
+          retention-days: 7
