@@ -441,10 +441,11 @@ ClassMethod DecideLocked(uid As %String, optionNumber As %String, why As %String
     while it.%GetNext(, .o) { set:o.costImpact>nothing nothing = o.costImpact }
     if workflow {
         if a.%Id() '= analysisId quit {"httpStatus": 409, "error": "A newer SCO analysis replaced this task."}
+        if '##class(BasketGuard.Workflow).HasLinkedTask(uid, a) quit {"httpStatus": 409, "error": "That Inbox task never linked to the SCO issue and cannot change stock."}
         quit ..RecordDecision(uid, c, a, opt, nothing, why, user, "workflow")
     }
     if issue.status = "workflow" {
-        if a.workflowId = "" quit {"httpStatus": 409, "error": "The planner task is still being linked to this SCO issue."}
+        if '##class(BasketGuard.Workflow).HasLinkedTask(uid, a) quit {"httpStatus": 409, "error": "The planner task is still being linked to this SCO issue."}
         if $data(^BasketGuard("workflowSubmit", uid)) quit {"httpStatus": 409, "error": "SCO is already handling this choice."}
         set why = $extract($zstrip(why, "<>W"), 1, 400)
         set ^BasketGuard("workflowSubmit", uid) = $listbuild(a.%Id(), optionNumber, user, why, ##class(BasketGuard.Demo).Now())
@@ -459,7 +460,6 @@ ClassMethod FinalizeWorkflow(uid As %String, aid As %Integer, choice As %String,
 {
     // The REST implementation dispatches the task response before finishing its issue update.
     // Never run the effect before that submission can be identified, and never call submit twice.
-    if $get(^BasketGuard("workflowUnavailable", aid)) quit ..WorkflowFailure(uid, $$$ERROR($$$GeneralError, "That Inbox task never linked to the SCO issue and cannot change stock."))
     set submitted = $get(^BasketGuard("workflowSubmit", uid)), why = reason, sc = $$$OK, issueState = ""
     if submitted '= "" {
         if ($listget(submitted, 1) '= aid) || ($listget(submitted, 2) '= choice) {
