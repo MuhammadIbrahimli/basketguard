@@ -225,11 +225,41 @@
       </div>
       <p class="brief-source" id="briefStatus">Checking the current warehouse plan…</p>
     </div>
-    <p class="brief-note">Order value is not money saved. <span>Demo: up to three visitors can make changes at once. Reading does not reserve a copy.
+    <p class="brief-note">Order value is not money saved. <a href="#shiftSec">Open the shift queue</a> · <span>Demo: up to three visitors can make changes at once. Reading does not reserve a copy.
 <a href="https://muhammadibrahimli.github.io/basketguard/">Read-only replay</a> ·
 <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/native-decision-proof.md">SCO decision and Undo test evidence</a>.</span>
 </p>
   </section>
+    <section class="judgepath" id="currentSam" hidden>
+      <details><summary><b>Compare options for this shortage</b> · verify against an actual SCO run</summary>
+        <p><button type="button" class="ghost">Check this decision</button></p>
+        <p role="status">Check whether a saved native SCO run matches this decision’s current inputs.</p>
+        <div data-results hidden>
+          <p data-scope></p>
+          <table><thead><tr><th scope="col">Scenario</th><th scope="col">Orders ready to pack</th><th scope="col">Estimated purchase cost</th></tr></thead><tbody></tbody></table>
+          <p class="src">Packing forecast, not shipments or supplier confirmation. No purchase was committed or sent. <a data-evidence>Open the test run</a></p>
+        </div>
+      </details>
+    </section>
+    <!-- NATIVE_SAM_EXAMPLE_BEGIN -->
+    <section class="judgepath" id="scoSamExample">
+      <details><summary><b>Archived native SCO run</b> · different Candy Canes truck</summary>
+        <p>Dec 14, 2026 · Candy Canes. SCO made one warehouse snapshot per option. BasketGuard calculated readiness from each one, then SCO ranked the options.</p>
+        <p>Counts are modeled packing readiness by the end of Dec 14, across open orders needing this part in the 14-day plan. They are not actual dispatches or just the orders in the first card.</p>
+        <table>
+          <thead><tr><th scope="col">Scenario</th><th scope="col">Orders ready</th><th scope="col">Estimated purchase cost</th></tr></thead>
+          <tbody>
+          <tr><th scope="row">Wait for scheduled receipts</th><td>36</td><td>$0</td></tr>
+          <tr><th scope="row">Existing truck arrives early</th><td>105</td><td>$0</td></tr>
+          <tr><th scope="row">Buy the missing units (next day)</th><td>36</td><td>$125</td></tr>
+          </tbody>
+        </table>
+        <p><b>SCO ranked first:</b> Existing truck arrives early. This assumes the supplier brings the truck in that day. It is not a confirmation.</p>
+        <p class="src">Saved from a clean test. No purchase was committed or sent, and the source warehouse did not change. <a href="https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50601235996">Test run</a> · <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/native-sam-receipt.v1.json">Machine-readable results</a> · <a href="https://github.com/MuhammadIbrahimli/basketguard/tree/main/examples/native-sam">Reproduce the comparison</a></p>
+      </details>
+    </section>
+    <!-- NATIVE_SAM_EXAMPLE_END -->
+
   <section class="hello">
     <div>
       <p class="date" id="today">Monday plan</p>
@@ -284,9 +314,9 @@
       </details>
     </section>
 
-    <section class="shiftsec" id="shiftSec"><h2 class="sec">Your crew today: the recommended work, fitted into the shift</h2>
+    <section class="shiftsec" id="shiftSec"><h2 class="sec">Shift queue: what your crew should do next</h2>
       <div class="ctl"><label>People <input type="number" id="crew" min="1" max="50" value="6"></label><span>×</span><label>Hours each <input type="number" id="shiftHours" min="1" max="12" step="0.5" value="8"></label><button id="planShift" class="ghost">Re-plan</button><button id="saveShift">Save as SCO work orders</button><button id="removeShift" class="ghost">Remove saved work orders</button></div>
-      <div id="shift" class="muted">Loading…</div>
+      <div id="shift" class="muted" aria-live="polite">Checking the crew plan… <a data-src="/shift?crew=6&amp;hours=8">Read the crew plan as JSON</a>.</div>
       <p class="src">Source: <a data-src="/shift?crew=6&amp;hours=8">GET /shift</a> · the recommended options above, crew and clock; Save writes SC_Data.BGWorkOrder (an SCO custom object) through SCO's Data Model API</p>
     </section>
 
@@ -372,25 +402,52 @@ const sourceName = s => SOURCE[s] || s;
 const STATIC = window.BG_STATIC || null;
 let demoBusy = false;
 const staticFile = path => "data/" + path.replace(/^\//, "").replace(/[^A-Za-z0-9]+/g, "_") + ".json";
+// Bound reads through body parsing. Do not apply this deadline to writes: a cancelled
+// POST/PUT/DELETE may still have taken effect on the server. Nothing is retried here.
+const GET_DEADLINE_MS = 15000;
 async function get(path, opts) {
-  if (STATIC) {
-    if (opts && opts.method && opts.method !== "GET") { alert("This is a read-only snapshot. To decide, check and reset, open the live demo at https://basketguard.developer.iris-cloud.app/ or install BasketGuard."); throw new Error("read-only demo"); }
-    const r = await fetch(staticFile(path));
-    if (!r.ok) throw new Error(path + ": not in the snapshot");
-    return r.json();
+  const read = (opts?.method || "GET").toUpperCase() === "GET";
+  if (STATIC && !read) {
+    alert("This is a read-only snapshot. To decide, check and reset, open the live demo at https://basketguard.developer.iris-cloud.app/ or install BasketGuard.");
+    throw new Error("read-only demo");
   }
-  // cache: "no-store": the plan changes as SCO works (issue analysis, decisions), so never show a saved copy
-  const r = await fetch(API + path, Object.assign({credentials:"same-origin", cache:"no-store"}, opts || {}));
-  if (r.status === 423) {
-    const notice = await r.json();
-    showDemoWait(notice);
-    throw new Error(notice.error || "The live demo is reserved.");
+  const options = STATIC ? {...opts} : {credentials: "same-origin", cache: "no-store", ...opts};
+  const callerSignal = options.signal, controller = read ? new AbortController() : null;
+  const forwardAbort = () => controller.abort(callerSignal.reason);
+  let timer, expired = false;
+  if (controller) {
+    if (callerSignal?.aborted) forwardAbort();
+    else callerSignal?.addEventListener("abort", forwardAbort, {once: true});
+    options.signal = controller.signal;
+    timer = setTimeout(() => { expired = true; controller.abort(); }, GET_DEADLINE_MS);
   }
-  if (!r.ok && r.status !== 404) {
-    const why = await r.json().then(b => b.error || b.summary).catch(() => "");
-    throw new Error(why || path + ": HTTP " + r.status);
+  const timeoutError = () => new Error("This read timed out. Reload to try again.");
+  try {
+    const r = await fetch(STATIC ? staticFile(path) : API + path, options);
+    if (STATIC) {
+      if (!r.ok) throw new Error(path + ": not in the snapshot");
+      return await r.json();
+    }
+    if (r.status === 423) {
+      const notice = await r.json();
+      showDemoWait(notice);
+      throw new Error(notice.error || "The live demo is reserved.");
+    }
+    if (!r.ok && r.status !== 404) {
+      const why = await r.json().then(b => b.error || b.summary).catch(() => "");
+      if (read && r.status === 503 && !why) throw new Error("This live read is temporarily unavailable (HTTP 503). Reload to try again.");
+      throw new Error(why || path + ": HTTP " + r.status);
+    }
+    return await r.json();
+  } catch (error) {
+    if (expired) throw timeoutError();
+    throw error;
+  } finally {
+    if (controller) {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener("abort", forwardAbort);
+    }
   }
-  return r.json();
 }
 async function kpi(name, expand) {
   const d = await get("/kpi/" + name + (expand ? "?expandDimension=" + expand : ""));
@@ -589,7 +646,7 @@ async function findLot() {
   try {
     const d = await get("/lots/next/" + encodeURIComponent(id) + (!STATIC && $("asof").value ? "?asOf=" + encodeURIComponent($("asof").value) : ""));
     let h = d.found
-      ? `<div class="lotpick">Pick lot <b class="id" style="word-break:break-all">${esc(d.nextLot.lot)}</b>: ${num(d.nextLot.quantity)} ${esc(d.nextLot.uom)}, expires ${fmtDay(d.nextLot.expirationDate)} (${Math.floor(d.nextLot.daysToExpiry)} days left)${d.nextLot.lastShipDate ? `; it can ship to stores until ${fmtDay(d.nextLot.lastShipDate)}` : ""}.${d.pickZones && d.pickZones.length ? ` The item is stored in ${d.pickZones.map(z => `${esc(z.name)} (${z.sharePct}%)`).join(", ")}.` : ""}</div>`
+      ? `<div class="lotpick">Pick lot <b class="id" style="word-break:break-all">${esc(d.nextLot.lot)}</b>: ${num(d.nextLot.quantity)} ${esc(d.nextLot.uom)}, expires ${fmtDay(d.nextLot.expirationDate)} (${Math.floor(d.nextLot.daysToExpiry)} days left)${d.nextLot.lastShipDate ? `; it can ship to stores until ${fmtDay(d.nextLot.lastShipDate)}` : ""}.${d.pickZones && d.pickZones.length ? ` Item-level stock by zone: ${d.pickZones.map(z => `${esc(z.name)} (${esc(z.sharePct)}%)`).join(", ")}.` : ""} SCO does not identify this lot’s exact bin; verify the lot label before picking.</div>`
       : `<div class="lotpick err">${esc(d.message)}</div>`;
     h += `<p class="muted">${d.summary.shippableLots} shippable lots (${num(d.summary.shippableUnits)} units). Skipped ${d.summary.expiredLots} expired and ${d.summary.tooSoonLots} expiring within ${d.shipWindowDays} days.</p>`;
     if (d.skipped.length) h += `<table><tr><th>Skipped lot</th><th class="n">Units</th><th>Expires</th><th>Why</th></tr>` + d.skipped.slice(0, 6).map(s => `<tr><td class="id" style="word-break:break-all;font-size:12px">${esc(s.lot)}</td><td class="n">${num(s.quantity)}</td><td>${fmtDay(s.expirationDate)}</td><td>${esc(s.reason)}</td></tr>`).join("") + "</table>";
@@ -700,6 +757,42 @@ function plannedDispatchProof(changes, undone) {
     <ul>${[...orders].map(([order, shipments]) =>
       `<li>Store order <b>${esc(order)}</b> · SCO shipment ${[...shipments].map(esc).join(", ")}</li>`).join("")}</ul></details>`;
 }
+function truckResponseRecord(r, issue) {
+  if (!r?.state) return "";
+  const action = (outcome, label) => '<button type="button" class="ghost truckResponseBtn" data-issue="' +
+    esc(issue) + '" data-outcome="' + outcome + '" data-proof="' + esc(r.sampleProof ?? "") + '">' + label + '</button>';
+  const fields = '<p>Truck ' + esc(r.shipment) + ' · Requested: ' + esc(r.requested ?? "not recorded") +
+    ' · Current estimate in this receipt: ' + esc(r.estimatedAfter ?? "not recorded") +
+    ' · SCO commitment: ' + esc(r.committed ?? "not recorded") + ' · Actual receipt: ' +
+    esc(r.actual ?? "not received") + '.</p>';
+  if (r.state === "awaiting") {
+    if (r.undone) return "";
+    return '<div><p><b>Waiting for a supplier or carrier reply on this truck.</b> BasketGuard has not made contact.</p>' +
+      fields + (!STATIC && r.sampleAvailable ? '<p>Try a fixed fictional reply in this demo warehouse only. ' +
+        action("confirmed", "Replay supplier agrees") + " " + action("refused", "Replay supplier declines") + "</p>" : "") + "</div>";
+  }
+  const label = r.sample ? "Fictional reply, test data" : "Operator-reported reply (not a carrier integration)";
+  const summary = r.outcome === "confirmed" ? "Agreed to the reported ETA" : "Declined; estimated arrival did not change";
+  return '<div><p><b>' + esc(label) + ' · ' + esc(summary) + (r.undone ? " · undone" : "") + '</b></p>' +
+    fields + '<p>Previous estimate: ' + esc(r.estimatedBefore ?? "unknown") +
+    '. Effect on orders using the item in this Issue (not all cargo on the truck): ' + esc(r.modeledOrdersEarlier) + ' modeled ready earlier, ' +
+    esc(r.modeledOrdersLater) + ' later. No message sent, stock received, or store shipment made. ' +
+    (r.undone ? "These figures describe the original response." : "Undo reverses this response and the original request together.") + "</p></div>";
+}
+async function saveSampleTruckResponse(b) {
+  const msg = $("undoStatus");
+  const outcome = b.dataset.outcome;
+  if (!window.confirm("Replay this fictional reply for the same truck? No supplier will be contacted.")) return;
+  b.disabled = true;
+  try {
+    const r = await get("/decisions/" + encodeURIComponent(b.dataset.issue) + "/sample-truck-response/" +
+      encodeURIComponent(outcome), {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({proof: b.dataset.proof})});
+    if (r?.state !== "recorded") throw new Error(r?.error || "The response was not recorded.");
+    await loadAll(); findLot();
+    msg.className = "muted"; msg.textContent = "Fictional reply saved on the same truck and SCO Issue.";
+  } catch (e) { msg.className = "err"; msg.textContent = e.message; b.disabled = false; }
+}
 function decisionRecord(x) {
   const title = x.path === "workflow" ? "Completed in SCO by " : x.path === "fallback" ? "Direct SCO fallback by " : "Decided by ";
   const when = x.decidedAt ? x.decidedAt.slice(11, 16) + " UTC" : "";
@@ -744,7 +837,7 @@ function decisionRecord(x) {
     (ck.detail ? ` <b>${esc(ck.detail)}</b>` : "") + (ck.followUpIssue ? ` SCO raised follow-up issue <span class="id">${esc(ck.followUpIssue)}</span> above.` : "") +
     (ck.state === "waiting" && !STATIC ? ` <button type="button" class="ghost checkBtn" data-asof="${esc(String(ck.dueAsOf).slice(0, 10))}">Move the plan date to ${esc(fmtDay(ck.dueAsOf))} and check</button>` : "") + "</p>";
   return `<li>${tag("good", (KINDS[x.kind] || ["", x.kind])[1])} <b>${esc(x.optionName)}</b>: ${esc(x.summary || "")}
-    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.${x.lateCallback ? " SCO accepted this choice but its workflow callback was late, so BasketGuard carried out the accepted choice itself." : ""}</span>${checkLine}${plannedDispatchProof(changes, !!x.undoneAt)}${detail}${exposureNote}${docLinks}${undo}</li>`;
+    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.${x.lateCallback ? " SCO accepted this choice but its workflow callback was late, so BasketGuard carried out the accepted choice itself." : ""}</span>${checkLine}${truckResponseRecord(x.truckResponse, x.issue)}${plannedDispatchProof(changes, !!x.undoneAt)}${detail}${exposureNote}${docLinks}${undo}</li>`;
 }
 async function undoDecision(b) {
   const msg = $("undoStatus");
@@ -789,24 +882,71 @@ function restoreDecisionDrafts(container, drafts) {
   }
 }
 const submittedDecisions = new Set();
+function shiftTaskEvidence(task, isStatic) {
+  const ref = task.native || {};
+  const status = ({waiting:"SCO Workflow waiting for a decision", pending:"SCO Workflow preparing or applying a decision",
+    error:"SCO Workflow could not apply the decision", fallback:"No active Workflow Inbox task; direct SCO fallback"})[ref.workflow];
+  const issue = ref.issue ? `SCO issue <code>${esc(ref.issue)}</code>` : "";
+  const review = ref.issue && !isStatic ? ` · <a href="#issue-${encodeURIComponent(ref.issue)}">Review this issue</a>` : "";
+  const work = task.workOrderState === "done" && task.workOrder
+    ? `SCO work order <code>${esc(task.workOrder)}</code> · reported done by the operator`
+    : task.workOrder ? `Saved in SCO as <code>${esc(task.workOrder)}</code> · planned, not executed` : "Proposed work · not saved or executed";
+  return `<small class="muted" style="overflow-wrap:anywhere">${work}${issue ? "<br>" + issue + (status ? " · " + status : "") + review : "<br>No open SCO issue linked yet"}</small>`;
+}
+function shiftConfirmPanel(d, isStatic) {
+  if (isStatic || !d.confirmation?.enabled) return "";
+  const info = d.confirmation;
+  const rec = info.eligible.find(r => d.today.some(t => t.workOrder === r.uid));
+  const prior = info.history.map(r => `<li>${esc(r.task)} · ${esc(r.uid)} — recorded done by ${esc(r.confirmedBy)} at ${esc(r.confirmedAtUtc)}. ${esc(r.note)}</li>`).join("");
+  const form = rec ? `<form id="callConfirmForm" data-uid="${esc(rec.uid)}" data-proof="${esc(rec.proof)}"><h3>Record a call already made</h3><p>${esc(rec.task)} · ${esc(rec.uid)}</p><p>This records your report on the SCO work order only. It does not call the supplier, change an ETA, receive goods, close a case or move stock.</p><label><input type="checkbox" id="callPerformed" required> I made this supplier call</label><br><label>Call note <input type="text" id="callNote" maxlength="200" required></label><button type="submit" id="callSubmit">Record call as done</button><p id="callStatus" role="status"></p></form>` : "";
+  return form + (prior ? `<h3>Call history · reported by the operator</h3><ul>${prior}</ul>` : "");
+}
+function bindShiftConfirm() {
+  const form = $("callConfirmForm");
+  if (!form?.dataset.uid) return;
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const button = $("callSubmit"), status = $("callStatus");
+    const note = $("callNote").value.trim();
+    if (!$("callPerformed").checked || !note || button.disabled) return;
+    button.disabled = true;
+    status.textContent = "Recording the call completed by you…";
+    try {
+      await get("/shift/" + encodeURIComponent(form.dataset.uid) + "/confirm-call", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({performed:true, proof:form.dataset.proof, note})});
+      await loadShift();
+    } catch (err) {
+      status.textContent = err.message + " Reload the schedule to confirm its current state.";
+    }
+  };
+}
 async function loadShift() {
   const fresh = latestOnly("shift");
+  $("saveShift").disabled = true;
+  $("removeShift").disabled = true;
+  $("shift").innerHTML = 'Checking the crew plan…';
   try {
     const crew = STATIC ? 6 : (+$("crew").value || 6), hrs = STATIC ? 8 : (+$("shiftHours").value || 8);
     if (STATIC) ["crew", "shiftHours", "planShift", "saveShift", "removeShift"].forEach(id => $(id).disabled = true);
     const d = await get(`/shift?crew=${crew}&hours=${hrs}`);
     if (!fresh()) return;
-    const row = t => `<tr><td class="when">${esc(t.start)}–${esc(t.end.replace(/^\w+ /, ""))}</td><td>${esc(t.task)}${t.lot ? `<br><span class="muted id" style="font-size:12px;word-break:break-all">lot ${esc(t.lot)}</span>` : ""}<br><span class="muted">${esc(t.why)}</span></td><td class="n">${t.hours < 0.1 ? "under 0.1" : t.hours} h</td><td class="when">${esc(t.deadline)}${t.late ? " " + tag("bad", "late") : ""}</td><td class="n">${t.protects ? usd(t.protects) : "–"}</td></tr>`;
+    const row = t => `<tr><td class="when">${esc(t.start)}–${esc(t.end.replace(/^\w+ /, ""))}</td><td>${esc(t.task)}${t.lot ? `<br><span class="muted id" style="font-size:12px;word-break:break-all">lot ${esc(t.lot)}</span>` : ""}<br><span class="muted">${esc(t.why)}</span><br>${shiftTaskEvidence(t, STATIC)}</td><td class="n">${t.hours < 0.1 ? "under 0.1" : t.hours} h</td><td class="when">${esc(t.deadline)}${t.late ? " " + tag("bad", "late") : ""}</td><td class="n">${t.protects ? usd(t.protects) : "–"}</td></tr>`;
     const head = `<table><tr><th>When</th><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th class="n">Estimated value</th></tr>`;
     const kinds = (d.byKind || []).length ? `<table><tr><th>Work today</th><th class="n">Tasks</th><th class="n">Crew-hours</th><th class="n" title="Crew-hours divided by the shift length">People for the shift</th><th>Must finish by</th><th class="n">Estimated value</th></tr>` +
       d.byKind.map(g => `<tr><td>${esc(g.work)}</td><td class="n">${g.tasks}</td><td class="n">${g.hours} h</td><td class="n">${g.people}</td><td class="when">${esc(g.finishBy)}</td><td class="n">${g.protects ? usd(g.protects) : "–"}</td></tr>`).join("") + "</table>" : "";
     const later = d.nextShift.length ? `<details><summary>Does not fit today: ${d.nextShift.length} tasks, ${d.nextShiftHours} crew-hours${d.waitCost >= 1 ? `, waiting costs about ${usd(d.waitCost)}` : ", none loses money by waiting a day"}</summary><table><tr><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th>If it waits</th></tr>` +
-      d.nextShift.map(t => `<tr><td>${esc(t.task)}</td><td class="n">${t.hours} h</td><td class="when">${esc(t.deadline)}</td><td>${t.waitCost >= 1 ? usd(t.waitCost) + " lost: " : ""}${esc(t.waitWhy)}</td></tr>`).join("") + "</table></details>" : "";
-    const saved = d.saved && d.saved.length ? `<p>${tag("good", d.saved.length + " work orders saved in SCO")} <a href="${STATIC ? staticFile("/shift?crew=6&hours=8") : API + "/sco/bgworkorders"}" target="_blank" rel="noopener">see them as SCO records</a></p>` : "";
+      d.nextShift.map(t => `<tr><td>${esc(t.task)}<br>${shiftTaskEvidence(t, STATIC)}</td><td class="n">${t.hours} h</td><td class="when">${esc(t.deadline)}</td><td>${t.waitCost >= 1 ? usd(t.waitCost) + " lost: " : ""}${esc(t.waitWhy)}</td></tr>`).join("") + "</table></details>" : "";
+    const saved = d.saved && d.saved.length ? `<p>${tag("good", d.saved.length + " work orders saved in SCO")} <a href="${STATIC ? staticFile("/shift?crew=6&hours=8") : API + "/sco/bgworkorders"}" target="_blank" rel="noopener">see them as SCO records</a>. Saving records work to do. It does not approve a decision, call a supplier, move stock or mark anything complete.</p>` : "";
+    const next = d.today.find(t => t.workOrderState !== "done");
+    const leadTask = next ? `<div><h3>Start here · ${esc(next.deadline)} deadline</h3><p><b>${esc(next.task)}</b><br>${shiftTaskEvidence(next, STATIC)}</p></div>` : "";
     $("shift").className = "";
-    $("shift").innerHTML = `<p class="lead">${esc(d.headline)}</p><p class="muted">${usd(d.protectedToday)} in estimated stock and order value addressed by today’s plan, ${d.shiftStart} to ${d.shiftEnd}, ${esc(d.timesAre)}. ${d.lateTasks ? d.lateTasks + " task" + (d.lateTasks === 1 ? "" : "s") + " finish after their deadline; add people or hours. " : "Every task fits before its deadline. "}Tasks run in order of deadline, then estimated value per crew-hour.</p>${saved}` +
-      (d.today.length ? kinds + `<details><summary>Timed list of the ${d.today.length} tasks today</summary>${head}${d.today.map(row).join("")}</table></details>` : `<p>No open problem needs crew time today.</p>`) +
-      later + `<p class="muted" style="font-size:12.5px">${esc(d.assumptions)}</p>`;
+    $("shift").innerHTML = `<p class="lead">${esc(d.headline)}</p><p class="muted">${usd(d.protectedToday)} in estimated stock and order value addressed by today’s plan, ${d.shiftStart} to ${d.shiftEnd}, ${esc(d.timesAre)}. ${d.lateTasks ? d.lateTasks + " task" + (d.lateTasks === 1 ? "" : "s") + " finish after their deadline; add people or hours. " : "All scheduled tasks fit before their deadlines. "}Tasks run in order of deadline, then estimated value per crew-hour.</p>${leadTask}${saved}` +
+      (d.today.length ? `<details><summary>Today: ${d.today.length} timed tasks</summary>${head}${d.today.map(row).join("")}</table></details>` + kinds : `<p>No open problem needs crew time today.</p>`) +
+      later + shiftConfirmPanel(d, STATIC) + `<p class="muted" style="font-size:12.5px">${esc(d.assumptions)}</p>`;
+    if (!STATIC && !demoBusy) {
+      $("saveShift").disabled = false;
+      $("removeShift").disabled = false;
+      bindShiftConfirm();
+    }
   } catch (e) { if (fresh()) $("shift").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 // Display existing SCO decisions and the matching Monday totals. No new shift history or planning rules.
@@ -889,19 +1029,22 @@ async function loadDecisions(response) {
     // Redraw only what changed, so a poll never closes a fold or moves a button under the pointer.
     const casesHtml = d.open.length ? d.open.map((c, i) => {
       const firstId = i === 0 ? ' id="firstDecision" tabindex="-1"' : "";
+      const issueAnchor = `<span id="issue-${encodeURIComponent(c.uid)}"></span>`;
       const k = KINDS[c.kind] || ["plain", c.kind], a = c.analysis;
       const head = `${tag(k[0], k[1])} <span title="SCO issue ${esc(c.uid)}">${tag("plain", c.raisedBy ? "Raised by SCO's issue KPI " + c.raisedBy : "SCO issue")}</span><h3>${esc(c.title)}</h3>`;
       const fu = c.followUp ? `<p class="err">Follow-up: an earlier decision on this problem did not hold by the next shift. ${esc(c.followUp)}</p>` : "";
       const preview = a.status !== "ready" && a.preview && a.options && a.options.length;
-      if (a.status !== "ready" && !preview) return `<div class="case"${firstId}>${head}${fu}${workflowNote(c.workflow)}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
+      if (a.status !== "ready" && !preview) return `<div class="case"${firstId}>${issueAnchor}${head}${fu}${workflowNote(c.workflow)}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
       const off = preview ? " disabled" : "";
       const opts = a.options.map(o => `<label class="opt${o.recommended ? " rec" : ""}"><input type="radio" name="opt-${esc(c.uid)}" value="${esc(o.number)}"${o.recommended ? " checked" : ""}${off}>` +
         `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="${esc(costMeaning(c.kind, o)[1])}">${usd(o.costImpact)} ${costMeaning(c.kind, o)[0]}</span><span class="t" title="Work time">${hours(o.timeImpact)}</span><span class="ds">${esc(c.kind === "zone" ? o.description.replace(/Protects (\$[\d,.]+) of stock/, "Moves $1 of modeled stock exposure to dry zones") : o.description)}</span></label>`).join("");
       const handoff = c.kind === "zone"
         ? '<p class="muted">The outside forecast is not an indoor reading. These are modeled exposure estimates from synthetic indoor logger data, not confirmed spoilage. Check the named zone before moving stock.</p>'
         : "";
+      const effect = c.kind === "shortage" && a.options.some(o => o.description?.includes("In SCO this records the requested arrival"))
+        ? `<p class="muted"><b>If you choose the truck chase:</b> SCO changes the truck’s requested arrival date only. The estimate and receipt stay unchanged. Nobody is contacted. Undo restores the prior requested date. <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/native-decision-proof.md">See the tested before / after / Undo values</a>.</p>` : "";
       const wait = preview ? `<p class="muted">${esc(a.message)} These are the options SCO is storing; you can choose one in about a minute.</p>` : "";
-      return `<div class="case"${firstId} data-issue="${esc(c.uid)}">${head}${fu}${workflowNote(c.workflow)}<p class="why">${esc(a.rootCause)}</p>${wait}${handoff}<div class="opts">${opts}</div>
+      return `<div class="case"${firstId} data-issue="${esc(c.uid)}">${issueAnchor}${head}${fu}${workflowNote(c.workflow)}<p class="why">${esc(a.rootCause)}</p>${wait}${handoff}${effect}<div class="opts">${opts}</div>
         <div class="decide"><input type="text" maxlength="400" placeholder="Why this option (saved on the SCO issue)" id="why-${esc(c.uid)}" aria-label="Why">
         <button data-uid="${esc(c.uid)}" class="decideBtn"${preview || ["pending", "error"].includes(c.workflow?.status) ? " disabled" : ""}>${preview ? "SCO is storing the options…" : "Decide and close the issue"}</button></div><p class="muted" id="msg-${esc(c.uid)}"></p></div>`;
     }).join("") : `<p class="lead">${esc(d.headline)}</p>`;
@@ -918,6 +1061,7 @@ async function loadDecisions(response) {
     if (doneHtml !== $("done").dataset.drawn) {
       $("done").innerHTML = doneHtml; $("done").dataset.drawn = doneHtml;
       document.querySelectorAll(".undoBtn").forEach(b => b.onclick = () => undoDecision(b));
+      document.querySelectorAll(".truckResponseBtn").forEach(b => b.onclick = () => saveSampleTruckResponse(b));
       document.querySelectorAll(".checkBtn").forEach(b => b.onclick = async () => {
         b.disabled = true;
         try {
@@ -940,7 +1084,18 @@ async function loadDecisions(response) {
     if (d.lastFailure) submittedDecisions.delete(d.lastFailure.issue);
     const awaiting = d.open.some(c => submittedDecisions.has(c.uid));
     if ((d.pending || awaiting) && !STATIC) pollTimer = setTimeout(loadDecisionPair, 5000);
-  } catch (e) { if (isLatest()) $("cases").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  } catch (e) {
+    if (!isLatest()) return;
+    const cases = $("cases"), done = $("done");
+    cases.innerHTML = `<p class="err" role="status">Could not confirm current SCO decisions. ${esc(e.message)}</p>`;
+    $("stake").innerHTML = "";
+    done.hidden = true;
+    done.innerHTML = "";
+    // The old controls are no longer present. A valid response must redraw, even if
+    // its markup equals the last successful response before the failed read.
+    delete cases.dataset.drawn;
+    delete done.dataset.drawn;
+  }
 }
 async function decide(b) {
   const uid = b.dataset.uid, pick = document.querySelector(`input[name="opt-${CSS.escape(uid)}"]:checked`);
@@ -1073,7 +1228,7 @@ async function loadPartnerSample() {
   catch (_) { partnerReplayReady = false; $("previewPartnerSample").hidden = true; $("ownDespatch").hidden = true; }
   syncPartnerReplayLink();
 }
-async function loadAll() { wireSources(); await Promise.all([loadChristmas(), loadTiles(), loadDecisionPair(), loadHumidity(), loadRevenue(), loadZones(), loadShift(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
+async function loadAll() { wireSources(); await Promise.all([loadChristmas(), loadTiles(), loadDecisionPair().then(loadShift), loadHumidity(), loadRevenue(), loadZones(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
 $("findLot").onclick = findLot;
 $("planShift").onclick = () => run("planShift", loadShift, why => $("shift").innerHTML = `<p class="err">${esc(why)}</p>`);
 $("saveShift").onclick = () => run("saveShift", async () => {
@@ -1182,6 +1337,76 @@ $("freshDemo").onclick = () => resetWarehouse("freshDemo");
     }
   }
 })();
+
+/* A current-case match is opt-in, short-lived, and never a live SAM run. */
+{
+  const section = document.getElementById("currentSam");
+  if (section && !STATIC && typeof section.querySelector === "function") {
+    section.hidden = false;
+    const details = section.querySelector("details");
+    const feedback = section.querySelector("[role=status]");
+    const results = section.querySelector("[data-results]");
+    const judgeLink = section.querySelector("[data-evidence]");
+    const rows = section.querySelector("tbody");
+    const scope = section.querySelector("[data-scope]");
+    const verify = section.querySelector("button");
+    let seq = 0, expiry;
+    const invalid = msg => {
+      ++seq;
+      clearTimeout(expiry);
+      results.hidden = true;
+      rows.replaceChildren();
+      feedback.textContent = msg;
+      verify.disabled = false;
+    };
+    details.addEventListener("toggle", () => {
+      if (!details.open) invalid("Check again after changing the plan.");
+    });
+    document.addEventListener("click", e => {
+      if (e.target.closest("#warehouse button, #applyAsof, #resetDemo, #freshDemo, #pollWeather"))
+        invalid("Warehouse may have changed. Check again before using this comparison.");
+    }, true);
+    verify.addEventListener("click", async () => {
+      invalid("Checking the current warehouse inputs…");
+      verify.disabled = true;
+      const token = seq, ctrl = new AbortController();
+      const timeout = setTimeout(() => ctrl.abort(), 1600);
+      try {
+        const res = await fetch(API + "/native-sam-case", {cache: "no-store", redirect: "error", signal: ctrl.signal});
+        if (!res.ok) throw Error("No case status");
+        const reply = await res.json();
+        if (token !== seq) return;
+        if (reply.status === "stale") return invalid("No native run matches this plan. The saved example below is not current.");
+        const p = reply.result, current = document.querySelector("#firstDecision[data-issue]");
+        if (reply.status !== "matched" || !p || !current || current.dataset.issue !== reply.issueUid)
+          return invalid("No verified comparison for the currently displayed decision. Try again when its card is ready.");
+        if (p.model.caseKey !== reply.caseKey || p.model.inputDigest !== reply.inputDigest ||
+            !/^\d+$/.test(p.evidence.run) || p.outcomes.length !== 3 ||
+            p.outcomes.some((o, i) => o.key !== ["wait", "early", "buy"][i] ||
+                           !Number.isInteger(o.ready) || !/^\d+\.\d{2}$/.test(o.purchaseCostUsd)))
+          return invalid("No verified comparison for this decision.");
+        const names = {wait: "Wait for scheduled receipts", early: "This truck arrives today (unconfirmed)",
+                       buy: "Buy " + p.model.buyUnits + " units for " + p.model.buyArrival.slice(0,10)};
+        for (const o of p.outcomes) {
+          const tr = rows.insertRow();
+          for (const value of [names[o.key] + (o.key === p.recommended ? " · SCO ranked first" : ""), o.ready, "$" + o.purchaseCostUsd])
+            tr.insertCell().textContent = value;
+        }
+        scope.textContent = p.model.partName + " · " + p.model.asOf.slice(0,10) +
+          " · Open orders using this part, ready by today’s end in the 14-day plan.";
+        judgeLink.href = "https://github.com/MuhammadIbrahimli/basketguard/actions/runs/" + p.evidence.run;
+        feedback.textContent = "Current inputs match the saved SCO run as of this check. This is not a fresh calculation.";
+        results.hidden = false;
+        expiry = setTimeout(() => invalid("Check again before using the comparison; the warehouse may have changed."), 20000);
+      } catch (_) {
+        if (token === seq) invalid("Couldn’t verify the current case. The saved example below is not current.");
+      } finally {
+        clearTimeout(timeout);
+        if (token === seq) verify.disabled = false;
+      }
+    });
+  }
+}
 
 </script>
 <style>@font-face{font-family:"Source Serif 4";font-style:normal;font-weight:400;font-display:swap;src:url(data:font/woff2;base64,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) format("woff2")}
