@@ -11,8 +11,10 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
-from test_local_receiving import A, T, inspect, invoke, payload, read, waitfor
+from test_local_receiving import A, T, inspect, invoke, payload, read, waitfor, r as core
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
@@ -165,7 +167,12 @@ def main():
     original = waitfor(ready_shortage)
     before_issue = original["uid"]
     assert timeline(before_issue,state="unmatched")["state"] == "unmatched"
-    read(A+"/truck-timeline",expected=404)
+    for headers,codes in (({"Authorization":core.AUTH},(404,)),({},(401,403,404))):
+        try:
+            with urlopen(Request(core.BASE+A+"/truck-timeline",headers=headers),timeout=20):
+                raise AssertionError("Local history must not have an HTTP route")
+        except HTTPError as exc:
+            assert exc.code in codes, exc.code
     target='set r=##class(BasketGuard.TruckTimeline).Read("'+T+'","'+before_issue+'","")'
     assert reply('new $roles set $roles="%Developer" '+target,allow_permission_refusal=True)["state"] in ("blocked","refused")
     iris('set ^BasketGuard("demo")=1')
@@ -217,6 +224,20 @@ def main():
         assert timeline(uid,shipment="BG-NONEXISTENT",state="unmatched")["state"]=="unmatched"
         assert timeline("BG-NONEXISTENT",state="unmatched")["state"]=="unmatched"
         assert timeline(uid,notice="0"*64)["ubl"]=={"state":"unmatched"}
+        # Deliberately scoped negative fixture: a real stored audit key whose
+        # receipt identifies a different existing native shipment. Never ingest it.
+        other_ship="99571a54-2447-4517-bc51-04cd31d803c3"
+        assert len(iris('set s=##class(%SQL.Statement).%ExecDirect(,"SELECT uid FROM SC_Data.SupplyShipment WHERE %EXACT(uid)=?","'+other_ship+'") if s.%Next() write !,"BG-OTHER:",s.%GetData(1),!',"BG-OTHER:"))==1
+        other_key=sha256(b"timeline-other-shipment-test-only").hexdigest()
+        other={"key":other_key,"state":"applied","proposed":{"uid":other_ship},
+               "after":{"uid":other_ship,"estimatedTimeOfArrival":REVISED},"appliedAt":saved["appliedAt"]}
+        escaped=json.dumps(other,separators=(",",":")).replace('"','""')
+        audit_slot='^BasketGuard("partnerIntake","'+other_key+'")'
+        iris('set '+audit_slot+'="'+escaped+'"')
+        try:
+            assert run_cli("show",other_key)==other and timeline(uid,notice=other_key)["ubl"]=={"state":"unmatched"}
+        finally:
+            iris('kill '+audit_slot)
         duplicates=iris('set d=##class(BasketGuard.Data.Decision).%New(),d.issueUid="'+uid+'" '
                         'set s=d.%Save() write !,"BG-DUP:",+s,"|",d.%Id(),!',"BG-DUP:")
         assert len(duplicates)==1 and re.fullmatch(r"1\|[0-9]+",duplicates[0])
