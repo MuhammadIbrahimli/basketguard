@@ -67,8 +67,9 @@ def main():
     assert before["truck"]["uid"]==TRUCK and not before["truck"]["actualTimeOfArrival"]
     print("EXACT NATIVE TRUCK",json.dumps(before["truck"],sort_keys=True))
     print("EXACT NATIVE MANIFEST",json.dumps(before["manifest"],sort_keys=True))
-    assert len(before["manifest"])==1 and before["manifest"][0]["part"]==PART and before["manifest"][0]["shipped"]==440, "Never infer a disposition for a second native line"
-    line=before["manifest"][0]["line"]
+    expected=[(TRUCK+"-10","PART015",60),(TRUCK+"-20","PART002",370),(TRUCK+"-30",PART,440)]
+    assert [(x["line"],x["part"],x["shipped"]) for x in before["manifest"]]==expected, "Manifest differs or native line lacks an explicit fixture"
+    line=TRUCK+"-30"
     assert not before["lots"]
     case=wait_state(lambda state:next((x for x in state["open"] if x["kind"]=="shortage" and
             x["analysis"]["status"]=="ready" and x["workflow"]["status"]=="waiting"), None))
@@ -88,11 +89,14 @@ def main():
     source=inspect()
     assert source["truck"]["requestedTimeOfArrival"]=="2026-12-14T08:00:00Z"
     payload={"shipment":TRUCK,"receiptId":"BG-LAB-DEC14-CANDY","actual":"2026-12-14T08:00:00Z","scope":"synthetic receiving fixture",
-             "lines":[{"line":line,"accepted":420,"rejected":10,"short":10,"lot":"LAB-CANDY-DEC14-001","expiry":"2027-01-18T00:00:00Z"}]}
+             "lines":[
+                 {"line":TRUCK+"-10","accepted":0,"rejected":60,"short":0,"lot":"","expiry":""},
+                 {"line":TRUCK+"-20","accepted":0,"rejected":0,"short":370,"lot":"","expiry":""},
+                 {"line":line,"accepted":420,"rejected":10,"short":10,"lot":"LAB-CANDY-DEC14-001","expiry":"2027-01-18T00:00:00Z"}]}
     def unchanged():
         now=inspect()
         assert now["truck"]==source["truck"] and now["manifest"]==source["manifest"] and not now["lots"],now
-    assert record(issue,{**payload,"lines":[]})["state"]=="blocked"
+    assert record(issue,{**payload,"lines":[payload["lines"][-1]]})["state"]=="blocked"
     unchanged()
     print("PASS untold line refused before native write")
     bad=record(issue,payload,1)
@@ -102,7 +106,8 @@ def main():
     accepted=record(issue,payload)
     assert accepted["state"]=="committed-fixture",accepted
     receipt=accepted["receipt"]
-    assert receipt["noOutboundSubmission"] is True and receipt["lines"][0]["short"]==10 and receipt["lines"][0]["observedAtDock"]==430
+    candy=next(x for x in receipt["lines"] if x["part"]==PART)
+    assert receipt["noOutboundSubmission"] is True and candy["short"]==10 and candy["observedAtDock"]==430
     after=inspect()
     assert after["truck"]["actualTimeOfArrival"]==payload["actual"] and after["truck"]=={**source["truck"],"actualTimeOfArrival":payload["actual"]}
     assert after["manifest"]==source["manifest"] and len(after["lots"])==1 and after["lots"][0]["quantity"]==420

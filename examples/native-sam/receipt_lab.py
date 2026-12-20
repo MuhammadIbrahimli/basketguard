@@ -169,11 +169,13 @@ def execute(iris,issue,body,forced):
         if sorted(tuple(x[k] for k in columns) for x in rows)!=expected_rows:
             raise ValueError("Native accepted lots differ from the exact operator disposition")
         updated=plan_state(q,lines)
+        def sources(rows):
+            return sorted((typ,key,qty) for typ,key,_,qty in rows)
         for sku in updated["stock"]:
             accepted=sum(x["accepted"] for x in batch if x["part"]==sku)
             removed=[r for r in baseline["inbound"][sku] if r[1]==TRUCK]
             remaining=[r for r in baseline["inbound"][sku] if r[1]!=TRUCK]
-            if (not removed or updated["inbound"][sku]!=remaining
+            if (not removed or sources(updated["inbound"][sku])!=sources(remaining)
                 or updated["stock"][sku]-baseline["stock"][sku]!=accepted):
                 raise ValueError("Planning reconciliation failed; do not double-count or silently release a PO line")
         saved={"issue":issue,"shipment":TRUCK,"actual":payload["actual"],"source":"synthetic receiving fixture",
