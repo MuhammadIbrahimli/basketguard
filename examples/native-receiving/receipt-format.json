@@ -1,0 +1,22 @@
+{
+  "receiptId": "replace-with-operator-receipt-id",
+  "issueUid": "replace-with-closed-issue-id",
+  "shipmentUid": "replace-with-exact-truck-id",
+  "actualUTC": "replace-with-observed-UTC-timestamp-Z",
+  "lines": [
+    {
+      "lineUid": "replace-with-native-line-id",
+      "partId": "replace-with-native-part-id",
+      "poLineUid": "replace-with-native-PO-line-id",
+      "shipped": 0,
+      "observed": 0,
+      "accepted": 0,
+      "rejected": 0,
+      "short": 0,
+      "lot": "",
+      "expiryUTC": "",
+      "rejectionReason": "",
+      "shortReason": ""
+    }
+  ]
+}
