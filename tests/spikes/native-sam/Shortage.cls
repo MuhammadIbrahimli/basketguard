@@ -62,11 +62,40 @@ ClassMethod Cost(part As %String, ctx As %DynamicObject, snapshot As SC.Core.Ana
 ClassMethod Ready(asOf As %String, part As %String, ctx As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %String
 {
     try {
-        set ans=..ReadyCalc(asOf,part,snapshot)
+        set queries = [].%FromJSON(..QueryList(asOf)), payload = []
+        for i=0:1:queries.%Size()-1 {
+            set q=queries.%Get(i), rows=[].%FromJSON(..SnapshotRows(snapshot,q.%Get(1),"[]"))
+            do payload.%Push({"query": (q.%Get(0)), "rows": (rows)})
+        }
+        set ans=..ReadyCalc(asOf,part,payload.%ToJSON())
     } catch ex {
         throw ##class(%Exception.General).%New("SAM ready: "_$system.Status.GetErrorText(ex.AsStatus()))
     }
     quit ans
+}
+
+/// Build the actual read-only planning queries. The ledger issues this finite
+/// fixed query list even when each receives no rows.
+ClassMethod QueryList(asOf As %String) As %String [ Language = python ]
+{
+    import json
+    import re
+    import sys
+    path = "/opt/basketguard/python"
+    if path not in sys.path:
+        sys.path.insert(0, path)
+    from basketguard_action_chain_plan import snapshot as plan
+    original = []
+
+    def record(sql, *params):
+        if params or not sql.upper().startswith("SELECT "):
+            raise AssertionError("Snapshot ledger query list has changed")
+        native = re.sub(r"%EXACT\(([A-Za-z][A-Za-z0-9_.]*)\)", r"\1", sql)
+        original.append([sql, native])
+        return []
+
+    plan(record, asOf, 21)
+    return json.dumps(original)
 }
 
 ClassMethod SnapshotRows(snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot, sql As %String, args As %String) As %String
@@ -86,10 +115,9 @@ ClassMethod SnapshotRows(snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapsho
     quit out.%ToJSON()
 }
 
-ClassMethod ReadyCalc(asOf As %String, part As %String, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %String [ Language = python ]
+ClassMethod ReadyCalc(asOf As %String, part As %String, payload As %String) As %String [ Language = python ]
 {
     import json
-    import re
     import sys
     import iris
     path = "/opt/basketguard/python"
@@ -98,20 +126,23 @@ ClassMethod ReadyCalc(asOf As %String, part As %String, snapshot As SC.Core.Anal
     from basketguard_action_chain_plan import snapshot as plan
     from basketguard_logic import dt
 
+    frames = iter(json.loads(payload)) if payload else None
+
     def q(sql, *params):
-        if not snapshot:
+        if frames is None:
             return [tuple(row) for row in iris.sql.exec(sql, *params)]
-        # SAM's snapshot rewriter rejects IRIS %EXACT. The parity assertion
-        # checks the exact live ledger against the unchanged canonical snapshot.
-        sql = re.sub(r"%EXACT\(([A-Za-z][A-Za-z0-9_.]*)\)", r"\1", sql)
-        raw = iris.cls("BasketGuardSpike.SAM.Shortage").SnapshotRows(snapshot, sql, json.dumps(list(params)))
-        records = json.loads(raw)
+        frame = next(frames)
+        if frame["query"] != sql or params:
+            raise AssertionError("Snapshot ledger query sequence changed")
+        records = frame["rows"]
         if sql.endswith("FROM SC_Data.BOM"):
             for row in records:
                 row[3] = int(row[3] or 0)
         return [tuple(row) for row in records]
 
     ledger, dates = plan(q, asOf, 21)
+    if frames is not None and next(frames, None) is not None:
+        raise AssertionError("Unused snapshot query")
     use = {p for p, ingredients in ledger["bom"].items() if any(i == part for i, _ in ingredients)}
     today = dt(asOf).date()
     return str(sum(1 for order in ledger["orders"].values()
