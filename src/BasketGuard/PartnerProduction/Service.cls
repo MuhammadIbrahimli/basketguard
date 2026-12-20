@@ -97,12 +97,26 @@ ClassMethod CurrentHosts() As %Boolean [ Private ]
 /// Route only the exact confirmed document, and never fall back to direct apply.
 ClassMethod Apply(payload As %String, confirmation As %String) As %DynamicObject
 {
+    quit ..Dispatch(payload,confirmation,"")
+}
+
+/// A scheduled inbox supplies only its already-durable, one-use correlation.
+ClassMethod ApplyQueued(payload As %String, confirmation As %String, correlation As %String) As %DynamicObject
+{
+    set claim=$get(^||BGPartnerInboxClaim)
+    if '$match(correlation,"[A-Fa-f0-9{}-]{36,38}") || ($listget(claim,1)'=correlation) || ($listget(claim,2)'=$job) || ($listget(claim,3)'=$username) quit {"state":"refused","error":"No current local inbox claim."}
+    kill ^||BGPartnerInboxClaim
+    quit ..Dispatch(payload,confirmation,correlation)
+}
+
+ClassMethod Dispatch(payload As %String, confirmation As %String, correlation As %String) As %DynamicObject [ Private ]
+{
     if '..Ready() || ($tlevel'=0) || $data(^||BGPartnerProductionClaim) quit {"state":"refused","error":"The local Production intake is not enabled."}
     if ($length(payload)>16004) || (confirmation'?64AN) quit {"state":"refused","error":"A document and exact preview confirmation are required."}
     lock +^BasketGuard("partnerProductionConfig"):15
     else  quit {"state":"refused","error":"The local Production intake is in use. Retry after it finishes."}
     try {
-        set r=..ApplyLocked(payload,confirmation)
+        set r=..ApplyLocked(payload,confirmation,correlation)
     } catch ex {
         // Dispatch may have committed; the original receipt is authoritative.
         set r={"state":"check-native-receipt","error":"Check the original receipt before retrying."}
@@ -112,13 +126,13 @@ ClassMethod Apply(payload As %String, confirmation As %String) As %DynamicObject
     quit r
 }
 
-ClassMethod ApplyLocked(payload As %String, confirmation As %String) As %DynamicObject [ Private ]
+ClassMethod ApplyLocked(payload As %String, confirmation As %String, correlation As %String) As %DynamicObject [ Private ]
 {
     if '..Ready() || $data(^||BGPartnerProductionClaim) quit {"state":"refused","error":"No current local authorization to apply."}
     set preview=##class(BasketGuard.PartnerIntake).Run("preview",payload)
     if preview.state'="preview" quit preview
     if preview.confirmation'=confirmation quit {"state":"refused","error":"Preview again before applying this document."}
-    set token=$system.Util.CreateGUID()
+    set token=$select(correlation="":$system.Util.CreateGUID(),1:correlation)
     set sc=##class(Ens.Director).CreateBusinessService(..#INTAKE,.service)
     if $$$ISERR(sc) || '$isobject($get(service)) || (service.%ClassName(1)'="BasketGuard.PartnerProduction.Service") {
         quit {"state":"not-dispatched","error":"The local SCO Production intake is unavailable."}
