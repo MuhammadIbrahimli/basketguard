@@ -47,13 +47,47 @@ ClassMethod Valid(part As %String, ctx As %DynamicObject, snapshot As SC.Core.An
 
 ClassMethod Cost(part As %String, ctx As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %String
 {
-    set r=snapshot.Query("SELECT COALESCE(SUM(value),0) AS cost FROM SC_Data.PurchaseOrderLine WHERE purchaseOrderId LIKE 'BG-PO-SAM-%' AND productId=?",[(part)])
-    if (r.%SQLCODE<0)||'r.%Next() throw ##class(%Exception.General).%New("SAM cannot read snapshot purchase costs")
-    quit +r.%GetData(1)
+    try {
+        set p=["BG-PO-SAM-%",(part)]
+        set r=snapshot.Query("SELECT value FROM SC_Data.PurchaseOrderLine WHERE purchaseOrderId LIKE ? AND productId=?",p)
+        if r.%SQLCODE<0 throw ##class(%Exception.General).%New(r.%Message)
+        set ans=0
+        while r.%Next() { set ans=ans+(+r.%GetData(1)) }
+        quit ans
+    } catch ex {
+        throw ##class(%Exception.General).%New("SAM cost: "_$system.Status.GetErrorText(ex.AsStatus()))
+    }
 }
 
-ClassMethod Ready(asOf As %String, part As %String, ctx As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %String [ Language = python ]
+ClassMethod Ready(asOf As %String, part As %String, ctx As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %String
 {
+    try {
+        quit ..ReadyCalc(asOf,part,snapshot)
+    } catch ex {
+        throw ##class(%Exception.General).%New("SAM ready: "_$system.Status.GetErrorText(ex.AsStatus()))
+    }
+}
+
+ClassMethod SnapshotRows(snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot, sql As %String, args As %String) As %String
+{
+    try {
+        set p=[].%FromJSON(args), r=snapshot.Query(sql,p)
+        if r.%SQLCODE<0 throw ##class(%Exception.General).%New(r.%Message)
+        set out=[], width=r.%ResultColumnCount
+        while r.%Next() {
+            set row=[]
+            for col=1:1:width { do row.%Push(r.%GetData(col),"string") }
+            do out.%Push(row)
+        }
+        quit out.%ToJSON()
+    } catch ex {
+        throw ##class(%Exception.General).%New($extract(sql,1,150)_": "_$system.Status.GetErrorText(ex.AsStatus()))
+    }
+}
+
+ClassMethod ReadyCalc(asOf As %String, part As %String, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %String [ Language = python ]
+{
+    import json
     import re
     import sys
     import iris
@@ -66,26 +100,15 @@ ClassMethod Ready(asOf As %String, part As %String, ctx As %DynamicObject, snaps
     def q(sql, *params):
         if not snapshot:
             return [tuple(row) for row in iris.sql.exec(sql, *params)]
-        # Native SAM rewrites ANSI SQL but its parser rejects IRIS %EXACT.
-        # The contest's seeded identifiers and order-status enums are canonical;
-        # the test compares untouched snapshot readiness with the exact live ledger.
+        # SAM's snapshot rewriter rejects IRIS %EXACT. The parity assertion
+        # checks the exact live ledger against the unchanged canonical snapshot.
         sql = re.sub(r"%EXACT\(([A-Za-z][A-Za-z0-9_.]*)\)", r"\1", sql)
-        try:
-            rows = snapshot.Query(sql, list(params))
-            if rows._SQLCODE < 0:
-                raise RuntimeError(rows._Message)
-            # Extract native statement cells rather than converting a serialized
-            # IRIS result-list to Python through SQLResultSet.__iter__.
-            vendor = []
-            width = int(rows._ResultColumnCount)
-            while rows._Next():
-                row = [rows._GetData(i) for i in range(1, width + 1)]
-                if sql.endswith("FROM SC_Data.BOM"):
-                    row[3] = int(row[3] or 0)
-                vendor.append(tuple(row))
-            return vendor
-        except Exception as exc:
-            raise RuntimeError(f"{sql[:160]}: {exc}") from exc
+        raw = iris.cls("BasketGuardSpike.SAM.Shortage").SnapshotRows(snapshot, sql, json.dumps(list(params)))
+        records = json.loads(raw)
+        if sql.endswith("FROM SC_Data.BOM"):
+            for row in records:
+                row[3] = int(row[3] or 0)
+        return [tuple(row) for row in records]
 
     ledger, dates = plan(q, asOf, 21)
     use = {p for p, ingredients in ledger["bom"].items() if any(i == part for i, _ in ingredients)}
@@ -112,7 +135,7 @@ ClassMethod SourceReceipt(uid As %String, part As %String, asOf As %String) As %
     set r=##class(%SQL.Statement).%ExecDirect(,"SELECT COUNT(*) FROM SC_Data.SalesShipment")
     if (r.%SQLCODE<0)||'r.%Next() quit ""
     set o.salesShipments=+r.%GetData(1)
-    set o.ready=+..Ready(asOf,part,{},"")
+    set o.ready=+..ReadyCalc(asOf,part,"")
     quit o.%ToJSON()
 }
 }
