@@ -137,7 +137,7 @@ ClassMethod Replay(correlation As %String) As %DynamicObject
 
 def iris(command, prefixes=(), config_debug=False):
     p = subprocess.run(["docker", "compose", "exec", "-T", "sco", "iris", "session", "IRIS", "-U", "SC"],
-                       cwd=ROOT, text=True, input=command + '\nwrite !,"DONE-PROOF",!\nhalt\n',
+                       cwd=ROOT, text=True, encoding="utf-8", errors="replace", input=command + '\nwrite !,"DONE-PROOF",!\nhalt\n',
                        capture_output=True, timeout=90, check=True)
     if "DONE-PROOF" not in p.stdout or re.search(r"(?m)^<", p.stdout):
         marker = re.findall(r"(?m)^<[A-Z][A-Z ]+>", p.stdout)
@@ -191,12 +191,12 @@ def main():
         # files were selected; require the corresponding compiled class too.
         for name in CLASSES:
             class_name = "BasketGuard.Proof.Despatch." + name
-            result = iris(f'set s=$system.OBJ.Load("{import_path}/{name}.cls","ck-d") write !,"COMPILE:",s,! '
+            result = iris(f'set s=$system.OBJ.Load("{import_path}/{name}.cls","ck-d") write !,"COMPILE:",+s,! '
                           'if $system.Status.IsError(s) do $system.Status.DisplayError(s)\n'
                           f'write !,"COMPILED:",##class(%Dictionary.CompiledClass).%ExistsId("{class_name}"),!',
                           ("COMPILE:", "COMPILED:", "ERROR", "Compiling", "ERROR #"), config_debug=True)
             assert "COMPILE:1" in result and "COMPILED:1" in result, (name, result)
-        result = iris('set s=##class(BasketGuard.Proof.Despatch.Service).Install() write !,"CONFIG:",s,! '
+        result = iris('set s=##class(BasketGuard.Proof.Despatch.Service).Install() write !,"CONFIG:",+s,! '
                       'if $system.Status.IsError(s) do $system.Status.DisplayError(s)',
                       ("CONFIG:", "ERROR", "ERROR #"), config_debug=True)
         assert "CONFIG:1" in result, result
