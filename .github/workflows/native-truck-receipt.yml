@@ -1,0 +1,33 @@
+name: Native truck receiving feasibility (disposable)
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/native-truck-receipt.yml"
+      - "examples/native-sam/receipt_probe.py"
+      - "examples/native-sam/ReceiptLab.cls"
+      - "examples/native-sam/receipt_lab.py"
+permissions:
+  contents: read
+jobs:
+  truck-receipt-lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the pinned clean SCO image
+        run: |
+          cat > /tmp/bg-receiving-cap.yml <<'YAML'
+          services:
+            sco:
+              mem_limit: 2g
+              memswap_limit: 2g
+          YAML
+          docker compose -f docker-compose.yml -f /tmp/bg-receiving-cap.yml up -d --wait --wait-timeout 190
+          test "$(docker inspect -f '{{.HostConfig.Memory}}' "$(docker compose ps -q sco)")" = 2147483648
+      - name: Read installed native schema and exact source lines
+        run: python3 examples/native-sam/receipt_probe.py
+      - name: Dispose the isolated database
+        if: always()
+        run: |
+          docker compose logs --tail=80 sco
+          docker compose down -v
