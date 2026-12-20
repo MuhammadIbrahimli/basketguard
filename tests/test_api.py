@@ -452,6 +452,20 @@ def find_ready(uid):
 
 code, before = call(A + "/zones")
 code, fixed_before = call(A + "/zones?outdoorPeak=95")
+
+# Read native lot IDs/locations separately from the app's modeled zone shares.
+move_products = sorted({m["productId"] for m in before["moves"]})
+def move_readback():
+    facts = {}
+    for product in move_products:
+        status, data = call(A + "/lots/next/" + urllib.parse.quote(product, safe=""))
+        assert status == 200, (product, status)
+        lots = {row["inventoryId"]: (row["location"], row["quantity"])
+                for row in data["shippable"] + data["skipped"]}
+        facts[product] = (lots, data["pickZones"])
+    return facts
+
+move_before = move_readback()
 check("the zone issue is waiting in native SCO Workflow", zone["workflow"]["status"] == "waiting", zone["workflow"])
 if os.environ.get("BASKETGUARD_TEST_REQUIRED_WORKFLOW") == "1":
     from test_required_workflow import required_workflow_suite
@@ -459,7 +473,14 @@ if os.environ.get("BASKETGUARD_TEST_REQUIRED_WORKFLOW") == "1":
 code, r = pick(zone, "1", "Mezzanine C has room")
 check("Sam's pick completes native SCO Workflow and records stock changes", code == 202 and r.get("path") == "workflow" and len(r.get("changes", [])) > 0, (code, str(r)[:350]))
 code, after = call(A + "/zones")
-check("the zone plan sees the moved stock", after["valueAtRisk"] < before["valueAtRisk"] and not after["moves"],
+move_after = move_readback()
+check("the zone receipt says the allocation is modeled and physical movement is not confirmed",
+      "modeled dry-zone allocation" in r.get("summary", "") and "Physical movement not confirmed" in r.get("summary", ""), r.get("summary"))
+check("the approved zone allocation changes, but native lot IDs, site locations and quantities do not",
+      bool(move_before) and any(lots for lots, _ in move_before.values())
+      and all(move_before[p][0] == move_after[p][0] for p in move_products)
+      and any(move_before[p][1] != move_after[p][1] for p in move_products))
+check("the zone plan sees the updated allocation", after["valueAtRisk"] < before["valueAtRisk"] and not after["moves"],
       (before["valueAtRisk"], after["valueAtRisk"]))
 code, r = call(A + "/decisions/" + zone["uid"], "POST", {"option": "1"})
 check("the same issue cannot be decided twice", code == 409, (code, r))
@@ -504,6 +525,8 @@ code, restored = undo(zone)
 check("undo restores zone allocations and opens a linked new issue", code == 200 and restored.get("undone") and restored.get("reopenedIssue") != zone["uid"], restored)
 code, z = call(A + "/zones?outdoorPeak=95")
 check("undo restores the exact dry-zone plan", z["moves"] == fixed_before["moves"] and z["zones"] == fixed_before["zones"])
+check("undo restores the modeled zone shares without changing native lot locations or quantities",
+      move_readback() == move_before)
 if restored.get("reopenedIssue"):
     rz = find_ready(restored["reopenedIssue"])
     check("the replacement issue gets fresh SCO options", rz.get("workflow", {}).get("status") == "waiting", rz.get("analysis"))
