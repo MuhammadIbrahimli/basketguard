@@ -791,8 +791,8 @@ ClassMethod RecordTruckResponseLocked(uid, outcome, etaUTC, reference, sample) A
     set receipt.recordedBy = $select(sample: "demo visitor", 1: $username), receipt.reference = reference
     set done.truckResponse = receipt, d.done = done.%ToJSON()
     set d.journal = ##class(%Stream.GlobalCharacter).%New()
-    $$ThrowOnError(d.journal.Write(journal.%ToJSON()))
-    $$ThrowOnError(d.%Save())
+    $$$ThrowOnError(d.journal.Write(journal.%ToJSON()))
+    $$$ThrowOnError(d.%Save())
     do ##class(BasketGuard.Demo).Touch("truck response", receipt.recordedBy)
     set out = ..TruckResponseView(d, done), out.httpStatus = 200
     quit out

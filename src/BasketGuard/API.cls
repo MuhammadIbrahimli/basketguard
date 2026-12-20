@@ -570,7 +570,7 @@ ClassMethod LiveSampleTruckResponse(key As %String) As %Status [ Private ]
     set %response.Status = r.httpStatus
     do r.%Remove("httpStatus")
     write r.%ToJSON()
-    quit $$OK
+    quit $$$OK
 }
 
 /// GET /demo/inbound-notice — read the receipt and forecast comparison for the bundled sample.
