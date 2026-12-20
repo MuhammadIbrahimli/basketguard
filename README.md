@@ -10,6 +10,10 @@ BasketGuard is Sam's warehouse shift sheet inside InterSystems Supply Chain Orch
 
 SCO shows the options and records the chosen action. **Undo** puts the changed fields back.
 
+## Judge Verification
+
+[Live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/) · [Native decision and Undo, with build match](docs/native-decision-proof.md#verified-checkpoint-december-20-2026-1603-utc) · [Live build record](https://basketguard.developer.iris-cloud.app/api/basketguard/build-info) · [Passing CI](https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50646246986) · [Separate local same-truck test](docs/native-truck-chain-proof.md). No demo seat required to check the proof. The live check is read-only; the native write and Undo ran on a fresh test install. [Separate saved SCO scenario comparison](dashboard/native-sam-current.v1.json): sampled warehouse inputs, capture time (UTC), snapshot IDs and input digest. The demo shows it only when the case matches; it is not a fresh live run. The [older comparison](docs/native-sam-receipt.v1.json) used a different truck.
+
 [![One decision in five steps: open the live demo with no login, SCO raised the issue through an issue KPI and prices the options, decide in SCO, one field written to SC_Data, Undo](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/one-decision.png)](https://basketguard.developer.iris-cloud.app/api/basketguard/)
 
 **Try the first decision** on the [live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/) (no login; up to three visitors can make changes at a time):
@@ -18,9 +22,9 @@ SCO shows the options and records the chosen action. **Undo** puts the changed f
 2. Under **Done today**, open **Changed fields** to see the requested arrival. Optionally, replay a **fictional** supplier reply on that same truck. Press **Undo** to reverse the recorded changes.
 3. Press **Check everything** to run every self-check, then **Reset demo**.
 
-If all three warehouse copies are busy, visit the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/). No write seat needed: [see the read-only SCO decision and Undo proof](docs/native-decision-proof.md). It shows the native field values on a pinned clean installation, not a live write. The [live build record](https://basketguard.developer.iris-cloud.app/api/basketguard/build-info) reports the packaged app and seed fingerprints. Compare both with a passing main run using the [verification steps and dated 1.6.0 checkpoint](docs/native-decision-proof.md#check-a-later-release-without-reading-code); this does not verify a live write.
+If all three warehouse copies are busy, visit the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) or use [Judge Verification](#judge-verification).
 
-**Compare options for this shortage.** In the demo, click **Check this decision** to see whether a recorded native SCO run matches the current issue and warehouse inputs. It covers one measured Candy Canes case. If the issue or its inputs change, those results are not shown as current. The button checks a saved run; it does not start one, contact a supplier, or commit an order. The numbers model packing readiness and purchase cost, not actual dispatches. [Reproduce this case](examples/native-sam/) or read the [decision-keyed results](dashboard/native-sam-current.v1.json). The [earlier archived run](docs/native-sam-receipt.v1.json) covers a different truck.
+**Compare options for this shortage.** In the demo, open **Check the SCO comparison for this truck**, then press **Check this decision** to see whether a recorded native SCO run matches the current issue and warehouse inputs. It covers one measured Candy Canes case. If the issue or its inputs change, those results are not shown as current. The button checks a saved run; it does not start one, contact a supplier, or commit an order. The numbers model packing readiness and purchase cost, not actual dispatches. [Reproduce this case](examples/native-sam/) or read the [decision-keyed results](dashboard/native-sam-current.v1.json). The [earlier archived run](docs/native-sam-receipt.v1.json) covers a different truck.
 
 The [shift queue](docs/live-demo.md#crew-and-supplier-follow-up) links each task to its SCO context. Recording a call confirms only that the operator reports making it; it does not send a message or change an ETA.
 
