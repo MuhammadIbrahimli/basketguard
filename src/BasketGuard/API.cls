@@ -109,7 +109,7 @@ ClassMethod BuildInfo() As %Status
         }
     } catch ex { }
     write result.%ToJSON()
-    quit $$OK
+    quit $$$OK
 }
 
 /// GET /health — liveness check: app name and the as-of date the plan uses.
