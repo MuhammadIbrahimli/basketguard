@@ -157,9 +157,10 @@ function shiftBriefText(decisions, monday) {
   const shortage = first?.kind === "shortage" && monday?.asOf === decisions.asOf ? monday.shortages?.[0] : null;
   const matched = shortage && first.title.startsWith(shortage.name) && Number(first.atStake) === Number(shortage.valueAtRisk);
   const statement = choice?.description?.startsWith("A truck with ") ? choice.description.split(/\.\s/, 1)[0] + "." : "";
+  const requestsArrival = first?.kind === "shortage" && choice?.description?.includes("In SCO this records the requested arrival");
   return {
     change: statement || first?.followUp || "No previous-shift comparison is saved. The full plan below shows what is open now.",
-    action: statement ? `${choice.name}. Follow up with the supplier yourself. SCO records a requested arrival, not a message or confirmation.` : choice?.name || (first ? first.analysis?.recommendation || "Review the first open issue." :
+    action: requestsArrival ? `${choice.name}. Follow up with the supplier yourself. SCO records a requested arrival, not a message or confirmation.` : choice?.name || (first ? first.analysis?.recommendation || "Review the first open issue." :
       decisions.pending ? "SCO is updating the plan." : "No decision is waiting."),
     orders: matched
       ? `${num(shortage.ordersAtRisk)} ${shortage.ordersAtRisk === 1 ? "order waits" : "orders wait"} for ${shortage.name} · ${Number(shortage.valueAtRisk).toLocaleString("en-US", {style:"currency",currency:"USD"})}. Could be unblocked if the part arrives; delivery is not confirmed.`

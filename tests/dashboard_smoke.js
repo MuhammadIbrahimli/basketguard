@@ -20,7 +20,7 @@ const briefCode = script.slice(script.indexOf("function shiftBriefText("), scrip
 const shiftBrief = new Function("num", briefCode + "\nreturn shiftBriefText;")(n => String(n));
 const asOf = "2026-12-14 08:00:00";
 const current = {asOf, open:[{kind:"shortage", title:"Candy Canes short", atStake:1994.58, analysis:{options:[
-  {name:"Chase Cocoa Ridge Chocolatiers' late truck", recommended:1, description:"A truck with 440 units was due Tue, Dec 8; it is now likely Tue, Dec 15. Ask for delivery first."}
+  {name:"Chase Cocoa Ridge Chocolatiers' late truck", recommended:1, description:"A truck with 440 units was due Tue, Dec 8; it is now likely Tue, Dec 15. In SCO this records the requested arrival."}
 ]}}]};
 const plan = {asOf, shortages:[{name:"Candy Canes", ordersAtRisk:23, valueAtRisk:1994.58}]};
 const brief = shiftBrief(current, plan);
@@ -29,6 +29,7 @@ assert.ok(brief.action.startsWith(current.open[0].analysis.options[0].name));
 assert.match(brief.action, /Follow up with the supplier yourself.*requested arrival, not a message or confirmation/);
 const buy = shiftBrief({asOf, open:[{...current.open[0], analysis:{options:[{name:"Buy 50 units", recommended:1, description:"Buy units from another supplier."}]}}]}, plan);
 assert.equal(buy.action, "Buy 50 units");
+assert.equal(shiftBrief({asOf, open:[{...current.open[0], kind:"zone"}]}, plan).action, current.open[0].analysis.options[0].name);
 assert.match(html, /id="partnerReplayLink" hidden><a href="#partnerReplay"/);
 assert.match(html, /id="partnerReplay" tabindex="-1"/);
 const replayCode = script.slice(script.indexOf("function syncPartnerReplayLink("), script.indexOf("async function loadInbound("));
