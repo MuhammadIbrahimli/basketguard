@@ -32,3 +32,22 @@ The supported profile has one shipment, one buyer, one supplier, an active carri
    ```
 
 A repeated supplier/document ID is rejected, including after Undo. Undo restores the exact ETA for a revision or removes the newly inserted shipment and linked lines. It refuses to overwrite subsequent changes or remove a received shipment. It keeps the operator audit trail. The public/demo **Reset** deliberately does not discard local operational receipts. To disable the local intake, run `kill ^BasketGuard("partnerIntakeEnabled")` in your authenticated IRIS terminal.
+
+## Optional: process confirmed files inside local SCO Production
+
+The normal commands above are unchanged. This mode is **off by default** and does not run in the public demo. To opt in from the same trusted local Compose terminal, first enable the existing local intake and buyer, then run:
+
+```sh
+python3 scripts/partner_intake.py production-enable
+python3 scripts/partner_intake.py apply tests/fixtures/partner/revise-eta.xml --schema "$UBL_SCHEMA" --confirm <confirmation-from-preview> --production
+```
+
+Preview the same file with the normal command first. The fixture is for the Dec 15 replay, not the truck used in the separate supplier-call example. The same official local XSD runs with network access disabled; the receiver rechecks the preview and uses the existing authenticated intake, native write, document receipt and Undo. There is no automatic direct fallback. If a result says to check the receipt, use `show` before deciding whether to retry.
+
+The response gives a local Visual Trace session and correlation. In the local IRIS Management Portal, select **Interoperability → View → Messages** in namespace `SC` and open that session. The two Production message bodies store only a generated correlation and local result, not the original XML, confirmation, credentials or operator. The existing private intake receipt remains the authoritative audit and retains its usual operator and field history. Document bytes and confirmation live briefly in a same-job process-private value backed by IRISTEMP (not guaranteed RAM-only and not journaled). It is consumed before applying and cleared on return; terminating the job clears it. Treat IRISTEMP as sensitive local storage. The acknowledgment is **not sent to a partner**, not a supplier reply and not a physical delivery confirmation.
+
+```sh
+python3 scripts/partner_intake.py production-disable
+```
+
+This disables the path and removes only the two component definitions it added. A foreign name or changed definition is not overwritten. Do not edit those Production items while enabling or applying. If cleanup could not be verified, leave the intake disabled and resolve the local Production configuration before retrying. There is no HTTP endpoint, watcher or outbound partner connection.
