@@ -172,7 +172,7 @@ async function findLot() {
     let h = d.found
       ? `<div class="lotpick">Pick lot <b class="id" style="word-break:break-all">${esc(d.nextLot.lot)}</b>: ${num(d.nextLot.quantity)} ${esc(d.nextLot.uom)}, expires ${fmtDay(d.nextLot.expirationDate)} (${Math.floor(d.nextLot.daysToExpiry)} days left)${d.nextLot.lastShipDate ? `; it can ship to stores until ${fmtDay(d.nextLot.lastShipDate)}` : ""}.${d.pickZones && d.pickZones.length ? ` Item-level stock by zone: ${d.pickZones.map(z => `${esc(z.name)} (${esc(z.sharePct)}%)`).join(", ")}.` : ""} SCO does not identify this lot’s exact bin; verify the lot label before picking.</div>`
       : `<div class="lotpick err">${esc(d.message)}</div>`;
-    h += `<p class="muted">${d.summary.shippableLots} shippable lots (${num(d.summary.shippableUnits)} units). Skipped ${d.summary.expiredLots} expired and ${d.summary.tooSoonLots} expiring within ${d.shipWindowDays} days.</p>`;
+    h += `<p class="muted">${d.summary.shippableLots} shippable lots (${num(d.summary.shippableUnits)} units). Skipped ${d.summary.expiredLots} expired and ${d.summary.tooSoonLots} expiring within ${d.shipWindowDays} days.${d.summary.disposedLots ? " " + num(d.summary.disposedLots) + " already pulled or assigned to local sales." : ""}</p>`;
     if (d.skipped.length) h += `<table><tr><th>Skipped lot</th><th class="n">Units</th><th>Expires</th><th>Why</th></tr>` + d.skipped.slice(0, 6).map(s => `<tr><td class="id" style="word-break:break-all;font-size:12px">${esc(s.lot)}</td><td class="n">${num(s.quantity)}</td><td>${fmtDay(s.expirationDate)}</td><td>${esc(s.reason)}</td></tr>`).join("") + "</table>";
     h += `<p class="muted">API: GET ${esc(API)}/lots/next/${esc(id)}</p>`;
     $("lot").innerHTML = h;
