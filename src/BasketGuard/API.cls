@@ -234,10 +234,7 @@ ClassMethod NativeSamCase() As %Status
 ClassMethod LiveNativeSamCase() As %Status [ Private ]
 {
     lock +^BasketGuard("decisions"):0
-    if '$test {
-        write {"status":"unavailable"}.%ToJSON()
-        quit $$OK
-    }
+    else  quit ..NativeSamUnavailable()
     try {
         set result = ##class(BasketGuard.NativeSam).StatusJSON()
     } catch ex {
@@ -251,7 +248,7 @@ ClassMethod LiveNativeSamCase() As %Status [ Private ]
 ClassMethod NativeSamUnavailable() As %Status [ Private ]
 {
     write {"status":"unavailable"}.%ToJSON()
-    quit $$OK
+    quit $$$OK
 }
 
 /// GET /shortages/whatif?part=PART001&units=50&arrives=2026-12-16 — what-if for a short part: if this many more units arrive on this date, which waiting store orders ship on their date, which still wait, and when the last one ships.
