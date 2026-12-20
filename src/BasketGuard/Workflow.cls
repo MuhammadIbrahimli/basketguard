@@ -92,6 +92,34 @@ ClassMethod Instructions(a As %Persistent) As %String
     quit s
 }
 
+/// Missing or malformed config is not an explicit administrator opt-out.
+ClassMethod Enabled() As %Boolean
+{
+    set flag = $get(^BasketGuard("workflowEnabled"), "1")
+    quit ($length(flag) '= 1) || ($ascii(flag) '= 48)
+}
+
+/// Start required Workflow before dispatch so a missing task cannot downgrade this issue.
+ClassMethod Require(uid As %String)
+{
+    set ^BasketGuard("workflowRequired", uid) = 1
+}
+
+/// A configured workflow, or evidence that one was already attempted for this
+/// issue, is not permission to complete it through the direct closing API.
+ClassMethod WithoutTask(issue As SC.Data.Issue, a) As %DynamicObject
+{
+    if '$isobject(a) quit {"status": "pending", "message": "SCO is preparing the decision."}
+    set uid = issue.uid, aid = a.%Id()
+    set required = ..Enabled() || $data(^BasketGuard("workflowRequired", uid)) || $data(^BasketGuard("workflowLinked", uid)) || $data(^BasketGuard("workflowUnavailable", uid)) || (a.workflowId '= "")
+    if required {
+        if $data(^BasketGuard("workflowUnavailable", uid, aid)) || (a.status = "failed") quit {"status": "error", "message": "The required SCO planner task could not be opened. No warehouse change was made."}
+        quit {"status": "pending", "message": "Waiting for the required SCO planner task. No warehouse change was made."}
+    }
+    if a.status = "completed" quit {"status": "fallback", "message": "Direct SCO path: Workflow is disabled for this issue."}
+    quit {"status": "pending", "message": "SCO is preparing the decision."}
+}
+
 ClassMethod Status(issue As SC.Data.Issue, a) As %DynamicObject
 {
     if issue.status = "workflow" && $isobject(a) && (a.status = "workflow") && (a.workflowId '= "") {
@@ -101,8 +129,7 @@ ClassMethod Status(issue As SC.Data.Issue, a) As %DynamicObject
     }
     if issue.status = "workflow action triggered" quit {"status": "pending", "message": "SCO is carrying out the selected option."}
     if issue.status = "workflow action error" quit {"status": "error", "message": "SCO could not carry out this task. No automatic retry."}
-    if $isobject(a) && (a.status = "completed") quit {"status": "fallback", "message": "Direct SCO fallback: no active Workflow Inbox task."}
-    quit {"status": "pending", "message": "SCO is preparing the decision."}
+    quit ..WithoutTask(issue, a)
 }
 
 /// Submit via SCO after releasing BasketGuard's decision lock: the BPL callback takes that lock.

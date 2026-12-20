@@ -17,8 +17,11 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 <annotation>Work out 2-3 options with their dollar cost and save them as SCO scenarios.</annotation>
 <![CDATA[ $$$ThrowOnError(##class(BasketGuard.Decisions).FillAnalysis(context, request.issueId, request.issueAnalysisId)) ]]>
 </code>
-<if name='Ready for a planner' condition='(context.analysis.scenarios.Count() &gt; 0) &amp;&amp; (+$get(^BasketGuard("workflowEnabled")) = 1)' xpos='200' ypos='350'>
+<if name='Ready for a planner' condition='(context.analysis.scenarios.Count() &gt; 0) &amp;&amp; ##class(BasketGuard.Workflow).Enabled()' xpos='200' ypos='350'>
 <true>
+<code name='Require the planner task' xpos='200' ypos='450'>
+<![CDATA[ do ##class(BasketGuard.Workflow).Require(request.issueId) ]]>
+</code>
 <call name='PlannerInbox' target='BasketGuard Planner' async='1' xpos='300' ypos='550'>
 <request type='EnsLib.Workflow.TaskRequest'>
 <assign property='callrequest.%Subject' value='##class(BasketGuard.Workflow).Subject(request.issueId, request.issueAnalysisId)' action='set'/>
