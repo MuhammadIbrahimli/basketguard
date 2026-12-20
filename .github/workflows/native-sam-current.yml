@@ -47,7 +47,7 @@ jobs:
           BASKETGUARD_SAM_IMAGE_DIGEST=$(docker image inspect -f '{{index .RepoDigests 0}}' "$image")
           python3 examples/native-sam/replay_current.py --date 2026-12-14 --discover
           python3 examples/native-sam/replay_current.py --date 2026-12-14 --part PART001 --output "$RUNNER_TEMP/sam-current-base.json"
-          python3 examples/native-sam/replay_current.py --date 2026-12-15 --output "$RUNNER_TEMP/sam-current-changed.json"
+          python3 examples/native-sam/replay_current.py --date 2026-12-13 --output "$RUNNER_TEMP/sam-current-changed.json"
       - name: Verify the current decision gate and stale behavior
         run: |
           node tests/native_sam_widget.js

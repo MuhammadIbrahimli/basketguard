@@ -36,7 +36,7 @@ def wait_sam(u):
 def run(date, part=None, probe=False):
     r.call(r.APP + "/asof", "PUT", {"asOf": date})
     if probe:
-        for day in ("2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17"):
+        for day in ("2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"):
             r.call(r.APP + "/asof", "PUT", {"asOf": day})
             print("Native case discovery", day, probe_case())
         return
