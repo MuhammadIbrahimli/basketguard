@@ -66,7 +66,7 @@ ClassMethod Plan(crew As %Integer = 6, hours As %Numeric = 8) As %DynamicObject
     quit {}.%FromJSON(..PlanJSON(crew, hours))
 }
 
-/// Save today's part of the plan as BGWorkOrder records (replacing any saved for the same day).
+/// Save today's part of the plan as BGWorkOrder records, replacing only a schedule with no completed work.
 ClassMethod Save(crew As %Integer = 6, hours As %Numeric = 8) As %DynamicObject
 {
     lock +^BasketGuard("decisions"):10
@@ -87,6 +87,13 @@ ClassMethod Save(crew As %Integer = 6, hours As %Numeric = 8) As %DynamicObject
 ClassMethod SaveLocked(crew As %Integer, hours As %Numeric) As %DynamicObject [ Private ]
 {
     set plan = ..Plan(crew, hours), day = $extract(plan.asOf, 1, 10)
+    // UIDs identify positions, not stable tasks across plans. Do not replace a day
+    // once a native row is done. Confirmation and Save hold the same decision lock.
+    // BGWorkOrder is generated during install; defer resolving the table until Save.
+    set completed = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS finished FROM SC_Data.BGWorkOrder WHERE planDay = ? AND state = 'done'", day)
+    if '$isobject(completed) { $$$ThrowOnError($$$ERROR($$$GeneralError, "Could not verify completed work orders.")) }
+    if 'completed.%Next() { $$$ThrowOnError($$$ERROR($$$GeneralError, "Could not verify completed work orders.")) }
+    if completed.finished > 0 quit {"httpStatus": 409, "error": "This saved shift includes completed work. Nothing was replaced. You can still preview a new crew plan."}
     set removed = ..RemoveLocked(day), n = 0, err = ""
     set ^BasketGuard("shiftGeneration") = $get(^BasketGuard("shiftGeneration")) + 1
     set it = plan.today.%GetIterator()
