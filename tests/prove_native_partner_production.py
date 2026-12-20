@@ -69,6 +69,7 @@ ClassMethod Install() As %Status
     if ($namespace'="SC")||##class(BasketGuard.Demo).Enabled() {
         quit $$$ERROR($$$GeneralError,"No public installation")
     }
+    write !,"INSTALL: load SCO config",!
     set config = ##class(Ens.Config.Production).%OpenId("SC.Core.BP.SCDefaultProduction")
     if '$isobject(config) quit $$$ERROR($$$GeneralError,"SCO production missing")
     for i=1:1:config.Items.Count() {
@@ -83,8 +84,11 @@ ClassMethod Install() As %Status
         set item.Enabled=1,item.PoolSize=$select(role="Intake":0,1:1)
         do config.Items.Insert(item)
     }
-    set sc=config.%Save() quit:$$$ISERR(sc) sc
-    set sc=config.SaveToClass() quit:$$$ISERR(sc) sc
+    write !,"INSTALL: save SCO config",!
+    set sc=config.%Save() quit:$$ISERR(sc) sc
+    write !,"INSTALL: save SCO production class",!
+    set sc=config.SaveToClass() quit:$$ISERR(sc) sc
+    write !,"INSTALL: activate SCO production items",!
     quit ##class(Ens.Director).UpdateProduction(10,1)
 }
 
@@ -131,12 +135,14 @@ ClassMethod Replay(correlation As %String) As %DynamicObject
 }
 
 
-def iris(command, prefixes=()):
+def iris(command, prefixes=(), config_debug=False):
     p = subprocess.run(["docker", "compose", "exec", "-T", "sco", "iris", "session", "IRIS", "-U", "SC"],
                        cwd=ROOT, text=True, input=command + '\nwrite !,"DONE-PROOF",!\nhalt\n',
                        capture_output=True, timeout=90, check=True)
     if "DONE-PROOF" not in p.stdout or re.search(r"(?m)^<", p.stdout):
-        raise AssertionError("IRIS proof command did not finish normally")
+        marker = re.findall(r"(?m)^<[A-Z][A-Z ]+>", p.stdout)
+        detail = p.stdout[-2400:] if config_debug else marker
+        raise AssertionError(("IRIS proof command did not finish normally", detail))
     return [s for s in p.stdout.splitlines() if s.startswith(prefixes)]
 
 
@@ -186,7 +192,7 @@ def main():
         assert "COMPILE:1" in result, result
         result = iris('set s=##class(BasketGuard.Proof.Despatch.Service).Install() write !,"CONFIG:",s,! '
                       'if $system.Status.IsError(s) do $system.Status.DisplayError(s)',
-                      ("CONFIG:", "ERROR", "ERROR #"))
+                      ("CONFIG:", "ERROR", "ERROR #"), config_debug=True)
         assert "CONFIG:1" in result, result
         payload = cli.schema_validate(FIXTURE, SCHEMA)
         invalid = folder / "bad.xml"
