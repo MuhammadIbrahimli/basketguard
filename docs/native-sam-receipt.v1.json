@@ -1,0 +1,82 @@
+{
+  "forecast": {
+    "alternateSupplierId": "SUP-0004",
+    "asOf": "2026-12-14 08:00:00",
+    "buyArrival": "2026-12-15 08:00:00",
+    "buyAssumption": "Order 50 missing units for next-day delivery, priced from prior native purchase lines",
+    "buyUnits": 50,
+    "countDefinition": "Open orders in the 14-day sample with this part that the allocation model can fully pack by the end of the sample date",
+    "earlyAssumption": "The existing truck's estimated arrival moves to the sample date only inside this snapshot",
+    "existingShipment": "b4983ee8-64a8-4888-93c9-6b1ad13c527f",
+    "orderWindowDays": 14,
+    "partId": "PART001",
+    "partName": "Candy Canes (12 ct)",
+    "shelfLifeDays": 21
+  },
+  "options": [
+    {
+      "key": "wait",
+      "purchaseCostUsd": "0.00",
+      "readyByDay": 36,
+      "snapshotId": "8A238402-FC4E-11F1-A235-EEC2DC5BAA88"
+    },
+    {
+      "key": "early",
+      "purchaseCostUsd": "0.00",
+      "readyByDay": 105,
+      "snapshotId": "8A98FEE4-FC4E-11F1-A235-EEC2DC5BAA88"
+    },
+    {
+      "key": "buy",
+      "purchaseCostUsd": "125.00",
+      "readyByDay": 36,
+      "snapshotId": "8B6F6E1C-FC4E-11F1-A235-EEC2DC5BAA88"
+    }
+  ],
+  "provenance": {
+    "checkedOutCommit": "a49d6e5e855704124bdfe148ab56ce002992abab",
+    "containerDigest": "containers.intersystems.com/intersystems/supplychainorchestrator-community@sha256:b3f81d4a530251b9ed937125599b5f9c1fbde8f9b965b1a9f2098ec1febf6197",
+    "containerTag": "supplychainorchestrator-community:2026.1-1.7.3",
+    "engine": "Native InterSystems SCO Scenario Analysis",
+    "inputSha256": {
+      "Dockerfile": "8523ba254720e00c3e4cdbe7d8e4c0dedd805d05dd7d83baec0c66fae2d649fc",
+      "data/BOM.csv": "840d398e22e3787031881cc6ba788cf7108c64499f54f41ca6bff1e911a77c16",
+      "data/carriers.csv": "d695064972435872dfd46cdd3e29888eba22b99d1dc3c247952b970f65859d34",
+      "data/customers.csv": "b81852662e326fd924b3231fe566041f185a6e4264d051e755691530128526f3",
+      "data/demandPlan.csv": "a2dba63922291d3984ebfdd737bc74f3830248ce4d3fb9bd367d3c8c4fcd95d3",
+      "data/inventoryThresholds.csv": "43ce0abefbb8a17e045eb98ae79722fa1f2767dc8fde9300d0399d1c90497047",
+      "data/locations.csv": "d11d1ab784af399a3680ebda2fd6a6583256a9888f6579a7f300c7bbad6e6b45",
+      "data/own/humidityLimits.csv": "32e9d0994cb4035c67e40899a179f9bfb5fee32fb37ad63c6014342bbafb3158",
+      "data/own/zoneReadings.csv": "b6bb268fcd2d6a67058d1836bfbe53cdf054a668f8b333f4ba68fb0c39d44f00",
+      "data/own/zoneSlotting.csv": "5c643eb455fe116cef3a72a4953e95934ee199d929cdfbee3c71da780ab55592",
+      "data/own/zones.csv": "49ead7f70fda4c2db6055a9bb8da772394ce91900e5c5626c04283e8abba78a3",
+      "data/productInventory.csv": "18791bc28acfb60d9817953a66834a31b1417be0d794702c0a09ca5274315104",
+      "data/products.csv": "f94d761d56e7a3d0efee4edc5bdb36565413592c5e1f941d370077978b98de52",
+      "data/purchaseOrderLines.csv": "7a3a2ff748127ff2f2e4744740a2c31e927806a5fd913aa55aa6a8753246de08",
+      "data/purchaseOrders.csv": "86835e24850b17af4c3d89dbeb044234d479276cff82198ef716b465b89788a3",
+      "data/salesOrderLines.csv": "3f3366b587f2eb19a53517fe208662f3e0b62023d812f618ec6ce438ece23496",
+      "data/salesOrders.csv": "c69f348703a51cf5eddb7a8397734d513f77bf786a12e9806473c65badaad0f1",
+      "data/salesShipmentLines.csv": "77244e2237fb9b971f25c6221fa4e8ae69796a2efd84e772ec76907fd8731c53",
+      "data/salesShipments.csv": "36029ccddf1173d4a2b91f51c79fbbd0cdad23180e7912ed8c4f27e4f24dc705",
+      "data/suppliers.csv": "dcda6dc4e0ec31760853ec4651e1a1b28d5cb7ed8fd6bd1bbfe87755a12d7db9",
+      "data/supplyShipmentLines.csv": "74df38c647adc75e397775025e56079981e613de021ce441bb2d8fe25ae28967",
+      "data/supplyShipments.csv": "e36b47be75ba9384c4f289753d9b31daa949ffcf823e5a4809be90283b7cdf88",
+      "docker-compose.yml": "84af4fecee5796d658e07bb20ae0a6db1aba9b8b65c52ee84476cf9539cb3e8e",
+      "examples/native-sam/Compare.cls": "35528bce4ceb2fd831d4012bbbc530b329b09cbb07eccffe9822611f37ec550e",
+      "examples/native-sam/Shortage.cls": "d49f8d2e26122eb81e73b6de54c3f7398f584c07c9e88cbf3d3a432ce7811f57",
+      "examples/native-sam/replay.py": "e7963a1b719b948bf391c54da7e3fbb11649fda9a68272fdc7ad9fda2ed259ab",
+      "python/basketguard_action_chain_plan.py": "74c01f7f17562fbfece40b7b26cf8c5f4422c2c667c88dce4f1c159ea08b41fa",
+      "python/basketguard_logic.py": "9bb3657a981788d01281ad058c232bbb7fb821c2f0b577b464dbfa9c7461c436"
+    },
+    "nativeEnd": "2026-12-20T08:22:52.161Z",
+    "nativeRunId": "80C13689-FC4E-11F1-A235-EEC2DC5BAA88",
+    "nativeStart": "2026-12-20T08:22:47.972Z",
+    "observedWaitSeconds": 20.22,
+    "run": "https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50601235996",
+    "templateName": "BasketGuardCIShortageHypothesis"
+  },
+  "recommendation": "early",
+  "sampleOnly": true,
+  "schemaVersion": 1,
+  "sourceUnchanged": true
+}

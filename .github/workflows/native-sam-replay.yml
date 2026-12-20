@@ -1,0 +1,72 @@
+name: Native SCO scenario replay (disposable)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/native-sam-replay.yml"
+      - "examples/native-sam/**"
+      - "docs/native-sam-receipt.v1.json"
+      - "scripts/render_native_sam_sample.js"
+      - "dashboard/index.html"
+permissions:
+  contents: read
+jobs:
+  native-sam-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start clean seeded SCO image with 2 GiB cap
+        run: |
+          cat > /tmp/bg-native-sam-resources.yml <<'YAML'
+          services:
+            sco:
+              mem_limit: 2g
+              memswap_limit: 2g
+          YAML
+          docker compose -f docker-compose.yml -f /tmp/bg-native-sam-resources.yml up -d --wait
+          box=$(docker compose ps -q sco)
+          test "$(docker inspect -f '{{.HostConfig.Memory}}' "$box")" = 2147483648
+      - name: Compile only the disposable SAM template rules
+        run: |
+          docker compose exec -T sco iris session IRIS -U SC <<'OS' | tee /tmp/bg-sam-compile
+          set sc=$system.OBJ.Load("/opt/basketguard/examples/native-sam/Shortage.cls","ck") write !,"SAM-SHORTAGE-OK:",$system.Status.IsOK(sc),! do:$system.Status.IsError(sc) $system.Status.DisplayError(sc)
+          set sc=$system.OBJ.Load("/opt/basketguard/examples/native-sam/Compare.cls","ck") write !,"SAM-COMPARE-OK:",$system.Status.IsOK(sc),! do:$system.Status.IsError(sc) $system.Status.DisplayError(sc)
+          halt
+          OS
+          grep -q SAM-SHORTAGE-OK:1 /tmp/bg-sam-compile
+          grep -q SAM-COMPARE-OK:1 /tmp/bg-sam-compile
+      - name: Compare three independent native snapshots
+        run: |
+          image=$(docker inspect -f '{{.Image}}' "$(docker compose ps -q sco)")
+          export BASKETGUARD_SAM_IMAGE_DIGEST
+          BASKETGUARD_SAM_IMAGE_DIGEST=$(docker image inspect -f '{{index .RepoDigests 0}}' "$image")
+          export BASKETGUARD_SAM_RECEIPT="$RUNNER_TEMP/native-sam-receipt.v1.json"
+          echo "BEFORE"
+          docker compose exec -T sco sh -c 'cat /sys/fs/cgroup/memory.events; grep -E "^(anon|file|shmem|kernel) " /sys/fs/cgroup/memory.stat'
+          python3 examples/native-sam/replay.py
+      - name: Measure memory immediately after replay
+        if: always()
+        run: |
+          if [ -n "$(docker compose ps -q sco)" ]; then
+            docker compose exec -T sco sh -c 'cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events; grep -E "^(anon|file|shmem|kernel) " /sys/fs/cgroup/memory.stat'
+          fi
+      - name: Prove ordinary queued Workflow decision and Undo still work
+        run: docker compose exec -T sco /usr/irissys/bin/irispython /opt/basketguard/tests/test_api.py http://localhost:52773
+      - name: Check the published table against its native receipt
+        run: |
+          if [ -e docs/native-sam-receipt.v1.json ] || grep -q NATIVE_SAM_EXAMPLE_BEGIN dashboard/index.html; then
+            node scripts/render_native_sam_sample.js --check --compare "$RUNNER_TEMP/native-sam-receipt.v1.json"
+          fi
+      - name: Publish the generated machine-readable receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-sam-receipt-v1
+          path: ${{ runner.temp }}/native-sam-receipt.v1.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Dispose of the private test runtime
+        if: always()
+        run: |
+          docker compose logs --tail=100 sco
+          docker compose down -v
