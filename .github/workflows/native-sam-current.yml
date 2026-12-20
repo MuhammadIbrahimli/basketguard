@@ -58,7 +58,7 @@ jobs:
           OS
           grep -q SAM-SHORTAGE-OK:1 /tmp/bg-sam-compile-second
           grep -q SAM-COMPARE-OK:1 /tmp/bg-sam-compile-second
-          python3 examples/native-sam/replay_current.py --date 2026-12-13 --output "$RUNNER_TEMP/sam-current-changed.json"
+          python3 examples/native-sam/replay_current.py --date 2026-12-12 --output "$RUNNER_TEMP/sam-current-changed.json"
       - name: Verify the current decision gate and stale behavior
         run: |
           node tests/native_sam_widget.js
