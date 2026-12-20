@@ -22,12 +22,11 @@ async function loadTiles() {
   } catch (e) { $("tiles").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
-async function loadMonday() {
+async function loadMonday(response) {
   const isLatest = latestOnly("monday");
   try {
-    const d = await get("/monday");
+    const d = await response;
     if (!isLatest()) return;
-    briefMonday = d; renderShiftBrief();
     const h = d.headline;
     $("today").textContent = "Sam's shipping sheet · " + fmtLong(d.asOf);
     const s0 = d.shortages[0];
@@ -222,7 +221,10 @@ async function loadZones() {
     const f = d.forecast;
     if (f.peakOutdoorRH == null) { $("zones").innerHTML = `<p>${esc(d.headline)}</p>`; return; }
     const zc = v => v >= 75 ? "var(--brick)" : v >= 65 ? "var(--ink)" : "var(--pine)";
-    let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Highest outside humidity: ${f.peakOutdoorRH}%${f.at ? ` on ${esc(whTime(f.at))}` : ""}${f.dewPointC != null ? ` at ${f.tempC}°C, dew point ${f.dewPointC}°C` : ""} (${esc(sourceName(f.source))}). Inside, each zone's humidity is the moisture it takes in from outside (plus a little of its own, from door traffic and pallets) over saturation at its own temperature, for every hour ahead; both lines are learned from two weeks of logger readings. A zone peaks when the outside air is both warm and damp, which need not be the hour of the outside humidity peak: the table shows the outside air at each zone's own peak.</span><br>${tag("warn", "Sample data")} <span class="muted">The zone loggers are synthetic, made for this demo; the outside weather is real Open-Meteo data.</span></p>`;
+    const forecastHeadline = STATIC ? d.headline
+      .replace("will sit above its humidity limit", "is forecast to exceed its humidity limit")
+      .replace(/to protect (\$[\d,.]+) of it/, "to move $1 of modeled exposure out of those zones") : d.headline;
+    let h = `<p><b>${esc(forecastHeadline)}</b><br><span class="muted">Highest outside humidity: ${f.peakOutdoorRH}%${f.at ? ` on ${esc(whTime(f.at))}` : ""}${f.dewPointC != null ? ` at ${f.tempC}°C, dew point ${f.dewPointC}°C` : ""} (${esc(sourceName(f.source))}). Inside, each zone's humidity is the moisture it takes in from outside (plus a little of its own, from door traffic and pallets) over saturation at its own temperature, for every hour ahead; both lines are learned from two weeks of logger readings. A zone peaks when the outside air is both warm and damp, which need not be the hour of the outside humidity peak: the table shows the outside air at each zone's own peak.</span><br>${tag("warn", "Sample data")} <span class="muted">Indoor logger data are synthetic. The dollar figures estimate exposure from the displayed forecast, not measured spoilage or savings.</span></p>`;
     h += `<table><tr><th>Zone</th><th style="width:30%">Expected peak inside</th><th class="n">Zone temperature then</th><th class="n" title="Outside air at the zone's own peak hour">Outside then</th><th class="n">Takes in outside moisture</th><th class="n">Training fit (R²)</th><th class="n">Stock above its limit</th></tr>` +
       d.zones.map(z => `<tr><td><b>${esc(z.zoneId)}</b><br><span class="muted">${esc(z.name)}</span></td><td><div class="bar"><span style="width:${z.predictedPeakRH}%;background:${zc(z.predictedPeakRH)}"></span></div><span class="muted">${z.predictedPeakRH}%${z.peakAt ? " · " + esc(whTime(z.peakAt)) : ""}</span></td><td class="n">${z.tempAtPeakC != null ? z.tempAtPeakC + "°C" : "–"}${z.dewPointAtPeakC != null ? `<br><span class="muted">dew point ${z.dewPointAtPeakC}°C</span>` : ""}</td><td class="n">${z.outsideAtPeak ? `${z.outsideAtPeak.rh}% at ${z.outsideAtPeak.tempC}°C<br><span class="muted">dew point ${z.outsideAtPeak.dewPointC}°C</span>` : "–"}</td><td class="n" title="Slope of the fitted line from outside to inside moisture">${z.gain >= 0.97 ? "all of it" : Math.round(z.gain * 100) + "%"}</td><td class="n">${z.r2}</td><td class="n">${z.unitsAtRisk ? `${num(z.unitsAtRisk)} units, ${z.productsAtRisk} item${z.productsAtRisk === 1 ? "" : "s"}` : "none"}</td></tr>`).join("") + "</table>";
     if (d.moves.length) h += `<table style="margin-top:28px"><tr><th>Move</th><th class="n">Units</th><th class="n">Value</th><th>From</th><th>To</th><th>Why</th></tr>` +

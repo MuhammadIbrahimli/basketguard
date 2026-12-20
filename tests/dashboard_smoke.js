@@ -46,6 +46,54 @@ assert.doesNotMatch(shiftBrief(current, {...plan, shortages:[{name:"Other part",
 assert.equal(shiftBrief({open:[]}, plan).review, false);
 assert.match(shiftBrief({open:[]}, plan).change, /No previous-shift comparison/);
 assert.match(html, /href="#firstDecision" hidden>Review first decision/);
+// The HTML-first example is generated from the saved evidence, rather than a second set of numbers.
+const {execFileSync} = require("node:child_process");
+execFileSync("python3", [dir + "../scripts/build_shift_brief.py", "--check"]);
+const initial = fs.readFileSync(dir + "brief-snapshot.html", "utf8");
+assert.match(initial, /Saved contest example · 2026-12-14 08:00.*Not current warehouse state/);
+assert.match(initial, /23 orders wait .*\$1,994.58/);
+assert.doesNotMatch(initial, /Review first decision/);
+assert.match(fs.readFileSync(dir + "brief-links.html", "utf8"), /native-decision-proof\.md/);
+assert.match(fs.readFileSync(dir + "../docs/index.html", "utf8"), /id="briefSnapshot"/);
+const pairCode = script.slice(script.indexOf("async function loadDecisionPair("), script.indexOf("async function loadDecisions("));
+function pairFixture(blocked = false) {
+  let onDecisions, onMonday;
+  const requests = {
+    "/decisions": new Promise(resolve => { onDecisions = resolve; }),
+    "/monday": new Promise((resolve, reject) => { onMonday = {resolve, reject}; })
+  };
+  const drawn = [], unavailable = [];
+  const run = new Function("latestOnly", "get", "loadDecisions", "loadMonday", "demoBusy", "renderShiftBrief", "showBriefUnavailable",
+    pairCode + "\nreturn loadDecisionPair;")(() => () => true, p => requests[p], p => p.catch(() => {}), p => p.catch(() => {}),
+    blocked, (d, m) => drawn.push([d, m]), message => unavailable.push(message));
+  return {onDecisions, onMonday, drawn, unavailable, run};
+}
+(async () => {
+  const p = pairFixture(), work = p.run();
+  p.onDecisions(current);
+  await Promise.resolve();
+  assert.deepEqual(p.drawn, [], "a partial response cannot replace the sample");
+  p.onMonday.resolve(plan);
+  await work;
+  assert.deepEqual(p.drawn, [[current, plan]], "one matching pair replaces the complete brief");
+  const late = pairFixture(), staggered = late.run();
+  late.onDecisions(current);
+  late.onMonday.resolve({...plan, asOf: "2026-12-15"});
+  await staggered;
+  assert.equal(late.drawn.length, 0);
+  assert.match(late.unavailable[0], /do not match/);
+  const failed = pairFixture(), rejected = failed.run();
+  failed.onDecisions(current);
+  failed.onMonday.reject(new Error("temporary"));
+  await rejected;
+  assert.equal(failed.drawn.length, 0);
+  assert.match(failed.unavailable[0], /Could not confirm/);
+  const busy = pairFixture(true), blocked = busy.run();
+  busy.onDecisions(current);
+  busy.onMonday.resolve(plan);
+  await blocked;
+  assert.equal(busy.drawn.length, 0, "blocked warehouses must stay on the sample");
+})().catch(e => { console.error(e); process.exitCode = 1; });
 console.log("SHIFT BRIEF OK");
 // Two overlapping refreshes: only the newer one may draw its panel.
 const seqHelpers = script.slice(script.indexOf("const loadSeq = {};"), script.indexOf("async function loadTiles()"));

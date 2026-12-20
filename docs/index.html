@@ -30,6 +30,24 @@
   .hello > div:first-child { flex:1 1 540px; min-width:0; }
   .date { margin:0 0 6px; font-size:11.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--pine); font-weight:500; }
   h1 { font:600 46px/1.1 var(--serif); letter-spacing:-.015em; margin:0; max-width:22em; }
+  .shift-brief { padding:20px 18px 15px; margin-top:14px; background:var(--sheet); border-left:4px solid var(--pine); }
+  .shift-brief h1 { font-size:clamp(25px,4vw,38px); }
+  .shift-brief dl { margin:12px 0 0; display:grid; gap:8px; }
+  .shift-brief dl > div { display:grid; grid-template-columns:155px minmax(0,1fr); gap:2px 12px; align-items:baseline; }
+  .shift-brief dt { font-weight:600; color:var(--pine); }
+  .shift-brief dd { margin:0; overflow-wrap:anywhere; }
+  .brief-button:not([hidden]) { display:inline-block; background:var(--pine); color:var(--sheet); padding:5px 9px; margin:4px 0 0 6px; border:1px solid var(--pine); text-decoration:none; }
+  .brief-button:hover { text-decoration:underline; }
+  .brief-source { color:var(--muted); font-size:12px; margin:5px 0 0; }
+  #briefSnapshot:not([hidden]) ~ #briefStatus { display:none; }
+  .brief-note { color:var(--muted); font-size:12px; margin:10px 0 0; }
+  #firstDecision { scroll-margin-top:12px; }
+  .hello #lede { font:600 27px/1.2 var(--serif); margin:0; }
+  @media (max-width:600px) {
+    .shift-brief { padding:13px 12px 12px; margin-top:10px; }
+    .shift-brief dl > div { grid-template-columns:minmax(0,1fr); }
+    .brief-button:not([hidden]) { margin-left:0; }
+  }
   .summary { font:400 21px/1.4 var(--serif); margin:12px 0 4px; max-width:34em; text-wrap:pretty; }
   .what { margin:0; color:var(--muted); }
 
@@ -177,16 +195,45 @@
   <a href="data/christmas.json">christmas</a>, <a href="data/zones.json">zones</a>, <a href="data/humidity.json">humidity</a>,
   <a href="data/lots_next_PART003.json">lots/next/PART003</a>, <a href="data/suppliers_ontime.json">suppliers/ontime</a>, <a href="data/selftest.json">selftest</a>,
   and the full API description at <a href="https://basketguard.developer.iris-cloud.app/api/basketguard/openapi.json">openapi.json</a>.
-  A saved copy of every answer is at <a href="https://muhammadibrahimli.github.io/basketguard/">the read-only snapshot</a>.
+  A saved copy of every answer is at <a href="https://muhammadibrahimli.github.io/basketguard/">the read-only snapshot</a>. Compare the tested native SCO values in the <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/native-decision-proof.md">read-only decision and Undo proof</a>.
 </div></noscript>
 <div class="wrap"><header class="mast">
   <div class="brand">BasketGuard <span>CrunchCo Distribution Center</span></div>
   <nav><a id="docsLink" href="#">API docs</a><a href="https://github.com/MuhammadIbrahimli/basketguard">Source and install</a></nav>
 </header>
+  <section class="shift-brief" aria-labelledby="shiftBriefTitle">
+    <h1 id="shiftBriefTitle">Sam’s shift brief</h1>
+    <div aria-live="polite">
+      <!-- Generated from docs/data/decisions.json and monday.json. -->
+<div id="briefSnapshot">
+  <p class="brief-source">Saved contest example · 2026-12-14 08:00 warehouse time. <span id="briefCopyStatus">Not current warehouse state.</span></p>
+  <dl>
+    <div><dt>What changed</dt><dd>A truck with 440 units left Cocoa Ridge Chocolatiers and was due Tue, Dec 8; it is now likely Tue, Dec 15 (its date has passed; Cocoa Ridge Chocolatiers&#x27; usual slip is 0.7 days from today).</dd></div>
+    <div><dt>Do now in this example</dt><dd>Chase Cocoa Ridge Chocolatiers&#x27; late truck. Follow up yourself; no message or confirmation is sent.</dd></div>
+    <div><dt>Store orders affected</dt><dd>23 orders wait for Candy Canes (12 ct) · $1,994.58. Delivery is not confirmed.</dd></div>
+  </dl>
+</div>
+
+      <div id="briefLive" hidden>
+        <p class="brief-source" id="briefSource"></p>
+        <dl>
+          <div><dt>What changed</dt><dd id="briefChange"></dd></div>
+          <div><dt>Do now</dt><dd><span id="briefAction"></span>
+            <a class="brief-button" id="briefReview" href="#firstDecision" hidden>Review first decision</a></dd></div>
+          <div><dt>Store orders affected</dt><dd id="briefOrders"></dd></div>
+        </dl>
+      </div>
+      <p class="brief-source" id="briefStatus">Checking the current warehouse plan…</p>
+    </div>
+    <p class="brief-note">Order value is not money saved. <span>Demo: up to three visitors can make changes at once. Reading does not reserve a copy.
+<a href="https://muhammadibrahimli.github.io/basketguard/">Read-only replay</a> ·
+<a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/native-decision-proof.md">SCO decision and Undo test evidence</a>.</span>
+</p>
+  </section>
   <section class="hello">
     <div>
       <p class="date" id="today">Monday plan</p>
-      <h1 id="lede">Sam's shipping sheet</h1>
+      <h2 id="lede">Sam's shipping sheet</h2>
       <p class="summary" id="ledeMore" hidden></p>
       <p class="summary" id="asofText">Loading…</p>
       <p class="what">What is short, late or about to spoil this week, and what to do first.</p>
@@ -202,7 +249,7 @@
       </details>
       <div id="sharedDemo" class="muted" hidden>
         <p id="sharedDemoText" role="status"></p>
-        <p id="demoWaitLinks" hidden><a id="freeWarehouse" href="" hidden>Open a free copy of the warehouse</a><span id="freeSep" hidden> · </span><a href="https://muhammadibrahimli.github.io/basketguard/">See the read-only snapshot</a> · <a href="">Reload live demo</a></p>
+        <p id="demoWaitLinks" hidden><a id="freeWarehouse" href="" hidden>Open a free copy of the warehouse</a><span id="freeSep" hidden> · </span><a href="https://muhammadibrahimli.github.io/basketguard/">See the read-only snapshot</a> · <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/native-decision-proof.md">See the native SCO decision and Undo proof</a> · <a href="">Reload live demo</a></p>
         <button type="button" class="ghost" id="freshDemo" hidden>Start fresh</button>
       </div>
     </div>
@@ -220,10 +267,21 @@
   <main id="warehouse">
     <section class="first"><h2 class="sec">Do this first: decide in SCO</h2>
       <div class="stake" id="stake"></div><p class="src">Source: <a data-src="/decisions">GET /decisions</a> · SC_Data.Issue and the options SCO's issue analysis wrote for each issue</p>
-      <div class="cases" id="cases"><p><b>23 store orders wait for 50 more Candy Canes (12 ct). Chase Cocoa Ridge Chocolatiers&#x27; truck that was expected Tue, Dec 8: its 440 units cover them once the supplier confirms. 2 more problems below.</b></p><p>Saved answers as of 2026-12-14. Each problem below is an SCO issue with priced options:</p><ul><li><b>Candy Canes (12 ct) short: $1,995 of store orders waiting</b>: recommended <i>Chase Cocoa Ridge Chocolatiers&#x27; late truck</i>. A truck with 440 units left Cocoa Ridge Chocolatiers and was due Tue, Dec 8; it is now likely Tue, Dec 15 (its date has passed; Cocoa Ridge Chocolatiers&#x27; usual slip is 0.7 days from today). It was last reported 55 km from the warehouse. Ask them to get it in on Mon, Dec 14. No purchase ($0). In SCO this records the requested arrival (Mon, Dec 14) on the truck; nothing else changes until the supplier confirms. Undo removes it.</li><li><b>Damp air by Mon 10 AM: 15 items go above their humidity limit, $176,618 at cost (sample zone data)</b>: recommended <i>Move 15,000 units to Mezzanine C</i>. Move the 8 items that fit in the dry zones, worst first: 2,040 Caramel Popcorn Tin Dock A to Mezzanine C; 2,568 Chocolate Covered Pretzels (8 oz) Dock A to Mezzanine C; 2,670 Shortbread Tin Dock A to Mezzanine C; 116 Gingerbread Cookies (10 ct) Dock A to Mezzanine C; and 6 more. Protects $80,247 of stock; $96,371 stays at risk because the dry zones are full.</li><li><b>$388,444 of stock cannot go to stores (64 lots)</b>: recommended <i>Pull expired lots, sell the rest locally</i>. Take 14 expired lots ($56,898) off the pick face as written off, and send 50 lots ($331,546) that expire within 21 days to local outlets now, while they can still sell. If a local sale brings back about 50% of cost (an assumption), that wins back about $165,773 of the $388,444.</li></ul></div>
+      <div class="cases" id="cases"><p><b>23 store orders wait for 50 more Candy Canes (12 ct). Chase Cocoa Ridge Chocolatiers&#x27; truck that was expected Tue, Dec 8: its 440 units cover them once the supplier confirms. 2 more problems below.</b></p><p>Saved answers as of 2026-12-14. Each problem below is an SCO issue with priced options:</p><ul><li><b>Candy Canes (12 ct) short: $1,995 of store orders waiting</b>: recommended <i>Chase Cocoa Ridge Chocolatiers&#x27; late truck</i>. A truck with 440 units left Cocoa Ridge Chocolatiers and was due Tue, Dec 8; it is now likely Tue, Dec 15 (its date has passed; Cocoa Ridge Chocolatiers&#x27; usual slip is 0.7 days from today). It was last reported 55 km from the warehouse. Ask them to get it in on Mon, Dec 14. No purchase ($0). In SCO this records the requested arrival (Mon, Dec 14) on the truck; nothing else changes until the supplier confirms. Undo removes it.</li><li><b>Damp air by Mon 10 AM: 15 items go above their humidity limit, $176,618 at cost (sample zone data)</b>: recommended <i>Move 15,000 units to Mezzanine C</i>. Move the 8 items that fit in the dry zones, worst first: 2,040 Caramel Popcorn Tin Dock A to Mezzanine C; 2,568 Chocolate Covered Pretzels (8 oz) Dock A to Mezzanine C; 2,670 Shortbread Tin Dock A to Mezzanine C; 116 Gingerbread Cookies (10 ct) Dock A to Mezzanine C; and 6 more. Protects $80,247 of stock; $96,371 stays at risk because the dry zones are full.</li> <i>Modeled humidity exposure, not measured spoilage.</i><li><b>$388,444 of stock cannot go to stores (64 lots)</b>: recommended <i>Pull expired lots, sell the rest locally</i>. Take 14 expired lots ($56,898) off the pick face as written off, and send 50 lots ($331,546) that expire within 21 days to local outlets now, while they can still sell. If a local sale brings back about 50% of cost (an assumption), that wins back about $165,773 of the $388,444.</li></ul></div>
       <ul class="also" id="actions"></ul>
       <div class="done" id="done" hidden></div>
       <p id="undoStatus" role="status" aria-live="polite"></p>
+    </section>
+
+    <p class="src" id="partnerReplayLink" hidden><a href="#partnerReplay">Preview a sample supplier despatch</a> · A separate shipment, not a reply to the chase request above.</p>
+    <section class="judgepath" id="scoMap">
+      <details><summary><b>What runs in SCO</b></summary>
+        <ul>
+          <li><b>KPIs and issues.</b> <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Util.cls">GetKpiValue</a> reads SCO Business KPIs. <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Problems.cls">UpdateKpiIssues</a> raises native <code>SC_Data.Issue</code> records from custom <code>BGProblem</code> objects.</li>
+          <li><b>Analysis and approval.</b> <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Decisions.cls">RunIssueAnalysis</a> starts SCO Production’s <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/BP/DecisionAnalysis.cls">DecisionAnalysis BPL</a> to save <code>ActionScenarios</code> and open a task in the Workflow Inbox for BasketGuard Planner. <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Workflow.cls">completeissueworkflow</a> submits the choice; <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Decisions.cls">CloseIssue</a> is the fallback when SCO Workflow is not configured.</li>
+          <li><b>Operational records.</b> The <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/DataApi.cls">SCO Data Model API</a> writes <code>ProductInventory</code>, <code>PurchaseOrder</code>, <code>SupplyShipment</code> and <code>SalesShipment</code> records as applicable. The <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/src/BasketGuard/Decisions.cls">change log and Undo</a> show and reverse recorded changes.</li>
+        </ul>
+      </details>
     </section>
 
     <section class="shiftsec" id="shiftSec"><h2 class="sec">Your crew today: the recommended work, fitted into the shift</h2>
@@ -266,8 +324,8 @@
         <p id="inboundResult" role="status"></p>
         <div id="inboundDetails"></div>
         <hr>
-        <h3>Preview a new supplier despatch</h3>
-        <p>Replay the warehouse at Dec 14, 08:00. A sample UBL notice explains that 60 Candy Canes have left the supplier. Preview first: it does not edit the warehouse or change its current date. The missed-date count includes already overdue orders.</p>
+        <h3 id="partnerReplay" tabindex="-1">Preview a new supplier despatch</h3>
+        <p>Replay the warehouse at Dec 14, 08:00 with a sample UBL notice for 60 Candy Canes on a different shipment. This is not a supplier reply to the chase request above. Preview writes nothing; Record saves the sample to SCO. Nothing is sent to a supplier. The missed-date count includes already overdue orders.</p>
         <button id="previewPartnerSample" type="button">Preview despatch</button>
         <button id="applyPartnerSample" type="button" hidden>Record despatch in SCO</button>
         <button id="undoPartnerSample" type="button" class="ghost" hidden>Undo despatch</button>
@@ -383,10 +441,10 @@ async function loadTiles() {
   } catch (e) { $("tiles").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
-async function loadMonday() {
+async function loadMonday(response) {
   const isLatest = latestOnly("monday");
   try {
-    const d = await get("/monday");
+    const d = await response;
     if (!isLatest()) return;
     const h = d.headline;
     $("today").textContent = "Sam's shipping sheet · " + fmtLong(d.asOf);
@@ -582,7 +640,10 @@ async function loadZones() {
     const f = d.forecast;
     if (f.peakOutdoorRH == null) { $("zones").innerHTML = `<p>${esc(d.headline)}</p>`; return; }
     const zc = v => v >= 75 ? "var(--brick)" : v >= 65 ? "var(--ink)" : "var(--pine)";
-    let h = `<p><b>${esc(d.headline)}</b><br><span class="muted">Highest outside humidity: ${f.peakOutdoorRH}%${f.at ? ` on ${esc(whTime(f.at))}` : ""}${f.dewPointC != null ? ` at ${f.tempC}°C, dew point ${f.dewPointC}°C` : ""} (${esc(sourceName(f.source))}). Inside, each zone's humidity is the moisture it takes in from outside (plus a little of its own, from door traffic and pallets) over saturation at its own temperature, for every hour ahead; both lines are learned from two weeks of logger readings. A zone peaks when the outside air is both warm and damp, which need not be the hour of the outside humidity peak: the table shows the outside air at each zone's own peak.</span><br>${tag("warn", "Sample data")} <span class="muted">The zone loggers are synthetic, made for this demo; the outside weather is real Open-Meteo data.</span></p>`;
+    const forecastHeadline = STATIC ? d.headline
+      .replace("will sit above its humidity limit", "is forecast to exceed its humidity limit")
+      .replace(/to protect (\$[\d,.]+) of it/, "to move $1 of modeled exposure out of those zones") : d.headline;
+    let h = `<p><b>${esc(forecastHeadline)}</b><br><span class="muted">Highest outside humidity: ${f.peakOutdoorRH}%${f.at ? ` on ${esc(whTime(f.at))}` : ""}${f.dewPointC != null ? ` at ${f.tempC}°C, dew point ${f.dewPointC}°C` : ""} (${esc(sourceName(f.source))}). Inside, each zone's humidity is the moisture it takes in from outside (plus a little of its own, from door traffic and pallets) over saturation at its own temperature, for every hour ahead; both lines are learned from two weeks of logger readings. A zone peaks when the outside air is both warm and damp, which need not be the hour of the outside humidity peak: the table shows the outside air at each zone's own peak.</span><br>${tag("warn", "Sample data")} <span class="muted">Indoor logger data are synthetic. The dollar figures estimate exposure from the displayed forecast, not measured spoilage or savings.</span></p>`;
     h += `<table><tr><th>Zone</th><th style="width:30%">Expected peak inside</th><th class="n">Zone temperature then</th><th class="n" title="Outside air at the zone's own peak hour">Outside then</th><th class="n">Takes in outside moisture</th><th class="n">Training fit (R²)</th><th class="n">Stock above its limit</th></tr>` +
       d.zones.map(z => `<tr><td><b>${esc(z.zoneId)}</b><br><span class="muted">${esc(z.name)}</span></td><td><div class="bar"><span style="width:${z.predictedPeakRH}%;background:${zc(z.predictedPeakRH)}"></span></div><span class="muted">${z.predictedPeakRH}%${z.peakAt ? " · " + esc(whTime(z.peakAt)) : ""}</span></td><td class="n">${z.tempAtPeakC != null ? z.tempAtPeakC + "°C" : "–"}${z.dewPointAtPeakC != null ? `<br><span class="muted">dew point ${z.dewPointAtPeakC}°C</span>` : ""}</td><td class="n">${z.outsideAtPeak ? `${z.outsideAtPeak.rh}% at ${z.outsideAtPeak.tempC}°C<br><span class="muted">dew point ${z.outsideAtPeak.dewPointC}°C</span>` : "–"}</td><td class="n" title="Slope of the fitted line from outside to inside moisture">${z.gain >= 0.97 ? "all of it" : Math.round(z.gain * 100) + "%"}</td><td class="n">${z.r2}</td><td class="n">${z.unitsAtRisk ? `${num(z.unitsAtRisk)} units, ${z.productsAtRisk} item${z.productsAtRisk === 1 ? "" : "s"}` : "none"}</td></tr>`).join("") + "</table>";
     if (d.moves.length) h += `<table style="margin-top:28px"><tr><th>Move</th><th class="n">Units</th><th class="n">Value</th><th>From</th><th>To</th><th>Why</th></tr>` +
@@ -601,7 +662,7 @@ let LEDE = "", pollTimer = null;
 const KINDS = {zone: ["bad", "Damp air (next 48 h; sample zone sensors)"], shortage: ["bad", "Short part"], expiry: ["warn", "Spoiling stock"]};
 // What an option's dollar figure is: money spent, stock still at risk, or stock or orders lost. Never summed across kinds.
 function costMeaning(kind, o) {
-  if (kind === "zone") return ["still at risk", "Stock value that stays above its humidity limit after this option"];
+  if (kind === "zone") return ["modeled at risk", "Value of stock forecast to remain above its humidity limit if you choose this option; not measured damage"];
   if (kind === "expiry") return ["lost", "Stock value lost to expiry after this option (local sales assumed to bring back about half of cost)"];
   if (/^Buy /.test(o.name)) return ["spent", "Money spent on the extra units, at what CrunchCo usually pays"];
   return o.costImpact > 0 ? ["of orders lost", "Store orders that stay unpacked after this option"] : ["spent", "No money spent; the work time is beside it"];
@@ -663,6 +724,8 @@ function decisionRecord(x) {
     <p>This choice changed ${scoRecords.size} SCO record(s).${x.undoneAt ? " These are the original changes, now undone." : ""}</p>` +
     [...groups].map(([name, g]) => `<p><b>${esc(name)} (${g.records.size})</b></p><ul>` +
       g.fields.map(v => `<li>${esc(v.table)} · ${esc(v.id)} · ${esc(v.field)}: ${esc(v.old ?? "empty")} → ${esc(v.new ?? "empty")}</li>`).join("") + "</ul>").join("") + "</details>" : "";
+  const exposureNote = x.kind === "zone" && changes.length
+    ? "<p class=\"muted\">Changed fields show what SCO recorded. They do not measure spoilage avoided.</p>" : "";
   const docs = Array.isArray(x.documents) ? x.documents : [];
   const docList = docs.length ? docs.map(d => {
     const label = esc(d.id) + " (" + esc(d.status) + ")";
@@ -681,7 +744,7 @@ function decisionRecord(x) {
     (ck.detail ? ` <b>${esc(ck.detail)}</b>` : "") + (ck.followUpIssue ? ` SCO raised follow-up issue <span class="id">${esc(ck.followUpIssue)}</span> above.` : "") +
     (ck.state === "waiting" && !STATIC ? ` <button type="button" class="ghost checkBtn" data-asof="${esc(String(ck.dueAsOf).slice(0, 10))}">Move the plan date to ${esc(fmtDay(ck.dueAsOf))} and check</button>` : "") + "</p>";
   return `<li>${tag("good", (KINDS[x.kind] || ["", x.kind])[1])} <b>${esc(x.optionName)}</b>: ${esc(x.summary || "")}
-    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.${x.lateCallback ? " SCO accepted this choice but its workflow callback was late, so BasketGuard carried out the accepted choice itself." : ""}</span>${checkLine}${plannedDispatchProof(changes, !!x.undoneAt)}${detail}${docLinks}${undo}</li>`;
+    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.${x.lateCallback ? " SCO accepted this choice but its workflow callback was late, so BasketGuard carried out the accepted choice itself." : ""}</span>${checkLine}${plannedDispatchProof(changes, !!x.undoneAt)}${detail}${exposureNote}${docLinks}${undo}</li>`;
 }
 async function undoDecision(b) {
   const msg = $("undoStatus");
@@ -734,21 +797,84 @@ async function loadShift() {
     const d = await get(`/shift?crew=${crew}&hours=${hrs}`);
     if (!fresh()) return;
     const row = t => `<tr><td class="when">${esc(t.start)}–${esc(t.end.replace(/^\w+ /, ""))}</td><td>${esc(t.task)}${t.lot ? `<br><span class="muted id" style="font-size:12px;word-break:break-all">lot ${esc(t.lot)}</span>` : ""}<br><span class="muted">${esc(t.why)}</span></td><td class="n">${t.hours < 0.1 ? "under 0.1" : t.hours} h</td><td class="when">${esc(t.deadline)}${t.late ? " " + tag("bad", "late") : ""}</td><td class="n">${t.protects ? usd(t.protects) : "–"}</td></tr>`;
-    const head = `<table><tr><th>When</th><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th class="n">Protects</th></tr>`;
-    const kinds = (d.byKind || []).length ? `<table><tr><th>Work today</th><th class="n">Tasks</th><th class="n">Crew-hours</th><th class="n" title="Crew-hours divided by the shift length">People for the shift</th><th>Must finish by</th><th class="n">Protects</th></tr>` +
+    const head = `<table><tr><th>When</th><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th class="n">Estimated value</th></tr>`;
+    const kinds = (d.byKind || []).length ? `<table><tr><th>Work today</th><th class="n">Tasks</th><th class="n">Crew-hours</th><th class="n" title="Crew-hours divided by the shift length">People for the shift</th><th>Must finish by</th><th class="n">Estimated value</th></tr>` +
       d.byKind.map(g => `<tr><td>${esc(g.work)}</td><td class="n">${g.tasks}</td><td class="n">${g.hours} h</td><td class="n">${g.people}</td><td class="when">${esc(g.finishBy)}</td><td class="n">${g.protects ? usd(g.protects) : "–"}</td></tr>`).join("") + "</table>" : "";
     const later = d.nextShift.length ? `<details><summary>Does not fit today: ${d.nextShift.length} tasks, ${d.nextShiftHours} crew-hours${d.waitCost >= 1 ? `, waiting costs about ${usd(d.waitCost)}` : ", none loses money by waiting a day"}</summary><table><tr><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th>If it waits</th></tr>` +
       d.nextShift.map(t => `<tr><td>${esc(t.task)}</td><td class="n">${t.hours} h</td><td class="when">${esc(t.deadline)}</td><td>${t.waitCost >= 1 ? usd(t.waitCost) + " lost: " : ""}${esc(t.waitWhy)}</td></tr>`).join("") + "</table></details>" : "";
     const saved = d.saved && d.saved.length ? `<p>${tag("good", d.saved.length + " work orders saved in SCO")} <a href="${STATIC ? staticFile("/shift?crew=6&hours=8") : API + "/sco/bgworkorders"}" target="_blank" rel="noopener">see them as SCO records</a></p>` : "";
     $("shift").className = "";
-    $("shift").innerHTML = `<p class="lead">${esc(d.headline)}</p><p class="muted">${usd(d.protectedToday)} of stock and orders protected today, ${d.shiftStart} to ${d.shiftEnd}, ${esc(d.timesAre)}. ${d.lateTasks ? d.lateTasks + " task" + (d.lateTasks === 1 ? "" : "s") + " finish after their deadline; add people or hours. " : "Every task fits before its deadline. "}Tasks run in order of deadline, then dollars protected per crew-hour.</p>${saved}` +
+    $("shift").innerHTML = `<p class="lead">${esc(d.headline)}</p><p class="muted">${usd(d.protectedToday)} in estimated stock and order value addressed by today’s plan, ${d.shiftStart} to ${d.shiftEnd}, ${esc(d.timesAre)}. ${d.lateTasks ? d.lateTasks + " task" + (d.lateTasks === 1 ? "" : "s") + " finish after their deadline; add people or hours. " : "Every task fits before its deadline. "}Tasks run in order of deadline, then estimated value per crew-hour.</p>${saved}` +
       (d.today.length ? kinds + `<details><summary>Timed list of the ${d.today.length} tasks today</summary>${head}${d.today.map(row).join("")}</table></details>` : `<p>No open problem needs crew time today.</p>`) +
       later + `<p class="muted" style="font-size:12.5px">${esc(d.assumptions)}</p>`;
   } catch (e) { if (fresh()) $("shift").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
-async function loadDecisions() {
+// Display existing SCO decisions and the matching Monday totals. No new shift history or planning rules.
+function shiftBriefText(decisions, monday) {
+  const first = decisions.open[0];
+  const choice = first?.analysis?.options?.find(o => o.recommended);
+  const shortage = first?.kind === "shortage" && monday?.asOf === decisions.asOf ? monday.shortages?.[0] : null;
+  const matched = shortage && first.title.startsWith(shortage.name) && Number(first.atStake) === Number(shortage.valueAtRisk);
+  const statement = choice?.description?.startsWith("A truck with ") ? choice.description.split(/\.\s/, 1)[0] + "." : "";
+  const requestsArrival = first?.kind === "shortage" && choice?.description?.includes("In SCO this records the requested arrival");
+  return {
+    change: statement || first?.followUp || "No previous-shift comparison is saved. The full plan below shows what is open now.",
+    action: requestsArrival ? `${choice.name}. Follow up with the supplier yourself. SCO records a requested arrival, not a message or confirmation.` : choice?.name || (first ? first.analysis?.recommendation || "Review the first open issue." :
+      decisions.pending ? "SCO is updating the plan." : "No decision is waiting."),
+    orders: matched
+      ? `${num(shortage.ordersAtRisk)} ${shortage.ordersAtRisk === 1 ? "order waits" : "orders wait"} for ${shortage.name} · ${Number(shortage.valueAtRisk).toLocaleString("en-US", {style:"currency",currency:"USD"})}. Could be unblocked if the part arrives; delivery is not confirmed.`
+      : "No store-order count and value are shown for this decision.",
+    review: Boolean(first)
+  };
+}
+function renderShiftBrief(decisions, monday) {
+  const b = shiftBriefText(decisions, monday);
+  $("briefChange").textContent = b.change;
+  $("briefAction").textContent = b.action;
+  $("briefOrders").textContent = b.orders;
+  $("briefReview").hidden = !b.review || !$("firstDecision");
+  $("briefSource").textContent = STATIC ? "Saved read-only replay · " + decisions.asOf : ("Current SCO plan" + ($("briefSnapshot") ? " (contest sample)" : "") + " · " + decisions.asOf + " warehouse time.");
+  const example = $("briefSnapshot");
+  if (example) example.hidden = true;
+  $("briefStatus").hidden = true;
+  $("briefLive").hidden = false;
+}
+
+function showBriefUnavailable(message) {
+  $("briefLive").hidden = true;
+  const example = $("briefSnapshot");
+  if (example) {
+    example.hidden = false;
+    $("briefCopyStatus").textContent = message + " Showing the saved example only.";
+  }
+  $("briefStatus").textContent = message;
+  $("briefStatus").hidden = false;
+}
+
+async function loadDecisionPair() {
+  const isLatest = latestOnly("shift-brief");
+  const decisions = get("/decisions"), monday = get("/monday");
+  const cards = loadDecisions(decisions), plan = loadMonday(monday);
   try {
-    const d = await get("/decisions");
+    const [d, m] = await Promise.all([decisions, monday]);
+    if (isLatest() && !demoBusy) {
+      if (typeof d.asOf !== "string" || d.asOf !== m.asOf || !Array.isArray(d.open) || !Array.isArray(m.shortages)) {
+        showBriefUnavailable("The SCO decision and plan do not match yet.");
+      } else {
+        renderShiftBrief(d, m);
+      }
+    }
+  } catch (_) {
+    if (isLatest() && !demoBusy) showBriefUnavailable("Could not confirm the warehouse brief.");
+  }
+  await Promise.all([cards, plan]);
+}
+
+async function loadDecisions(response) {
+  const isLatest = latestOnly("decisions");
+  try {
+    const d = await response;
+    if (!isLatest()) return;
     LEDE = d.headline;
     // A short heading: the first sentence says what waits; the next sentences say what to do.
     const cut = d.headline.search(/\.\s/);
@@ -760,17 +886,21 @@ async function loadDecisions() {
     $("stake").innerHTML = d.open.length ? `<span style="text-transform:none;letter-spacing:0;font:13px var(--sans)">Dollar figures are estimates from the contest data, not measured savings; "$0" means no money spent, and work time is shown beside it${recHours ? ` (the recommended options take about ${Math.round(recHours)} crew-hours in all; the crew plan below fits them into today's shift)` : ""}. Each option says what it assumes. Order: short parts first, because those store orders are already past their due day and the fix is quick; then damp air, which peaks within 48 hours; then spoiling lots, which expire over days.</span>` : "";
     const cases = $("cases"), drafts = decisionDrafts(cases);
     // Redraw only what changed, so a poll never closes a fold or moves a button under the pointer.
-    const casesHtml = d.open.length ? d.open.map(c => {
+    const casesHtml = d.open.length ? d.open.map((c, i) => {
+      const firstId = i === 0 ? ' id="firstDecision" tabindex="-1"' : "";
       const k = KINDS[c.kind] || ["plain", c.kind], a = c.analysis;
       const head = `${tag(k[0], k[1])} <span title="SCO issue ${esc(c.uid)}">${tag("plain", c.raisedBy ? "Raised by SCO's issue KPI " + c.raisedBy : "SCO issue")}</span><h3>${esc(c.title)}</h3>`;
       const fu = c.followUp ? `<p class="err">Follow-up: an earlier decision on this problem did not hold by the next shift. ${esc(c.followUp)}</p>` : "";
       const preview = a.status !== "ready" && a.preview && a.options && a.options.length;
-      if (a.status !== "ready" && !preview) return `<div class="case">${head}${fu}${workflowNote(c.workflow)}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
+      if (a.status !== "ready" && !preview) return `<div class="case"${firstId}>${head}${fu}${workflowNote(c.workflow)}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
       const off = preview ? " disabled" : "";
       const opts = a.options.map(o => `<label class="opt${o.recommended ? " rec" : ""}"><input type="radio" name="opt-${esc(c.uid)}" value="${esc(o.number)}"${o.recommended ? " checked" : ""}${off}>` +
-        `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="${esc(costMeaning(c.kind, o)[1])}">${usd(o.costImpact)} ${costMeaning(c.kind, o)[0]}</span><span class="t" title="Work time">${hours(o.timeImpact)}</span><span class="ds">${esc(o.description)}</span></label>`).join("");
+        `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="${esc(costMeaning(c.kind, o)[1])}">${usd(o.costImpact)} ${costMeaning(c.kind, o)[0]}</span><span class="t" title="Work time">${hours(o.timeImpact)}</span><span class="ds">${esc(c.kind === "zone" ? o.description.replace(/Protects (\$[\d,.]+) of stock/, "Moves $1 of modeled stock exposure to dry zones") : o.description)}</span></label>`).join("");
+      const handoff = c.kind === "zone"
+        ? '<p class="muted">The outside forecast is not an indoor reading. These are modeled exposure estimates from synthetic indoor logger data, not confirmed spoilage. Check the named zone before moving stock.</p>'
+        : "";
       const wait = preview ? `<p class="muted">${esc(a.message)} These are the options SCO is storing; you can choose one in about a minute.</p>` : "";
-      return `<div class="case" data-issue="${esc(c.uid)}">${head}${fu}${workflowNote(c.workflow)}<p class="why">${esc(a.rootCause)}</p>${wait}<div class="opts">${opts}</div>
+      return `<div class="case"${firstId} data-issue="${esc(c.uid)}">${head}${fu}${workflowNote(c.workflow)}<p class="why">${esc(a.rootCause)}</p>${wait}${handoff}<div class="opts">${opts}</div>
         <div class="decide"><input type="text" maxlength="400" placeholder="Why this option (saved on the SCO issue)" id="why-${esc(c.uid)}" aria-label="Why">
         <button data-uid="${esc(c.uid)}" class="decideBtn"${preview || ["pending", "error"].includes(c.workflow?.status) ? " disabled" : ""}>${preview ? "SCO is storing the options…" : "Decide and close the issue"}</button></div><p class="muted" id="msg-${esc(c.uid)}"></p></div>`;
     }).join("") : `<p class="lead">${esc(d.headline)}</p>`;
@@ -801,15 +931,15 @@ async function loadDecisions() {
       if (submittedDecisions.delete(rec.issue)) refresh = true;
     }
     if (refresh && !STATIC) {
-      await Promise.all([loadChristmas(), loadTiles(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadShift(), loadDemoState()]);
+      await Promise.all([loadChristmas(), loadTiles(), loadHumidity(), loadRevenue(), loadZones(), loadShift(), loadDemoState()]);
       findLot();
     }
     clearTimeout(pollTimer);
     for (const c of d.open) if (c.workflow?.status === "error") submittedDecisions.delete(c.uid);
     if (d.lastFailure) submittedDecisions.delete(d.lastFailure.issue);
     const awaiting = d.open.some(c => submittedDecisions.has(c.uid));
-    if ((d.pending || awaiting) && !STATIC) pollTimer = setTimeout(loadDecisions, 5000);
-  } catch (e) { $("cases").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+    if ((d.pending || awaiting) && !STATIC) pollTimer = setTimeout(loadDecisionPair, 5000);
+  } catch (e) { if (isLatest()) $("cases").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 async function decide(b) {
   const uid = b.dataset.uid, pick = document.querySelector(`input[name="opt-${CSS.escape(uid)}"]:checked`);
@@ -844,6 +974,8 @@ function ageLabel(seconds) {
 }
 function showDemoWait(d) {
   demoBusy = true;
+  showBriefUnavailable("The live demo is temporarily read-only.");
+  syncPartnerReplayLink();
   $("judgePath").hidden = true;
   $("sharedDemo").hidden = false;
   $("demoWaitLinks").hidden = false;
@@ -891,6 +1023,10 @@ async function loadDemoState() {
   } catch (_) { if (!demoBusy) { box.hidden = true; fresh.hidden = true; } }
 }
 // A separate replay; the ordinary December 14 tour does not change unless you click it.
+let partnerReplayReady = false;
+function syncPartnerReplayLink() {
+  $("partnerReplayLink").hidden = STATIC || demoBusy || !partnerReplayReady || $("inboundDemo").hidden;
+}
 async function loadInbound() {
   if (STATIC || demoBusy) return;
   try {
@@ -906,6 +1042,7 @@ async function loadInbound() {
         "<li>" + esc(o.store) + " · " + esc(o.order) + ": " + esc(o.readyBefore || "not covered") + " → " + esc(o.readyAfter || "not covered") +
         " (ship by " + esc(o.shipBy) + ")</li>").join("") + "</ul></details>";
   } catch (_) { $("inboundDemo").hidden = true; }
+  syncPartnerReplayLink();
 }
 let sampleProof = "", ownProof = "", ownSent = "";
 function showPartnerSample(d) {
@@ -931,10 +1068,11 @@ function showPartnerSample(d) {
 async function loadPartnerSample() {
   if (STATIC || demoBusy) return;
   $("ownDespatch").hidden = false;
-  try { showPartnerSample(await get("/demo/partner-sample")); }
-  catch (_) { $("previewPartnerSample").hidden = true; $("ownDespatch").hidden = true; }
+  try { showPartnerSample(await get("/demo/partner-sample")); partnerReplayReady = true; }
+  catch (_) { partnerReplayReady = false; $("previewPartnerSample").hidden = true; $("ownDespatch").hidden = true; }
+  syncPartnerReplayLink();
 }
-async function loadAll() { wireSources(); await Promise.all([loadChristmas(), loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadShift(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
+async function loadAll() { wireSources(); await Promise.all([loadChristmas(), loadTiles(), loadDecisionPair(), loadHumidity(), loadRevenue(), loadZones(), loadShift(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
 $("findLot").onclick = findLot;
 $("planShift").onclick = () => run("planShift", loadShift, why => $("shift").innerHTML = `<p class="err">${esc(why)}</p>`);
 $("saveShift").onclick = () => run("saveShift", async () => {
@@ -1037,7 +1175,10 @@ $("freshDemo").onclick = () => resetWarehouse("freshDemo");
     if (location.hash === "#check") $("selftest").click();
     await Promise.all([loadItems().then(findLot).catch(e => $("lot").innerHTML = `<p class="err">${esc(e.message)}</p>`), loadAll()]);
   } catch (e) {
-    if (!demoBusy) $("asofText").textContent = "BasketGuard is not answering (" + e.message + "). Check that the containers are running, then reload.";
+    if (!demoBusy) {
+      showBriefUnavailable("Could not load the current warehouse plan.");
+      $("asofText").textContent = "BasketGuard is not answering (" + e.message + "). Check that the containers are running, then reload.";
+    }
   }
 })();
 
