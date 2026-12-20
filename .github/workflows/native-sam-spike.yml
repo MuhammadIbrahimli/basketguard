@@ -40,6 +40,7 @@ jobs:
           box=$(docker compose ps -aq sco)
           if [ -n "$box" ]; then
             docker stats --no-stream "$box" || true
+            docker exec "$box" sh -c 'if test -r /sys/fs/cgroup/memory.peak; then printf "cgroup peak bytes: "; cat /sys/fs/cgroup/memory.peak; fi' || true
             docker inspect -f 'OOMKilled={{.State.OOMKilled}}' "$box"
           fi
           docker compose logs --tail=120 sco

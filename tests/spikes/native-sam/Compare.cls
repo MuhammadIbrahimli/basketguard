@@ -1,5 +1,4 @@
-/// CI-only, never installed by BasketGuard. Prefer more complete orders today,
-/// then lower modeled spend. Equal inputs compare equal.
+/// CI only: native SAM compares the actual per-snapshot impacts.
 Class BasketGuardSpike.SAM.Compare Extends Ens.Rule.Definition
 {
 Parameter RuleAssistClass = "Ens.Rule.GeneralBusinessRuleAssist";
@@ -8,10 +7,20 @@ XData RuleDefinition [ XMLNamespace = "http://www.intersystems.com/rule" ]
 {
 <ruleDefinition alias="" context="SC.Core.BP.Message.ComparatorContext">
 <ruleSet name="" effectiveBegin="" effectiveEnd="">
-<rule name="Compare verified impacts">
-<when condition="1=1">
-<return>##class(BasketGuardSpike.SAM.Shortage).Compare(context.optionA,context.optionB)</return>
-</when>
+<rule name="More orders ready in A">
+<when condition="(optionA.OrdersReadyThisShift&gt;optionB.OrdersReadyThisShift)"><return>"A"</return></when>
+</rule>
+<rule name="More orders ready in B">
+<when condition="(optionA.OrdersReadyThisShift&lt;optionB.OrdersReadyThisShift)"><return>"B"</return></when>
+</rule>
+<rule name="Lower modeled purchase in A">
+<when condition="(optionA.ModeledPurchaseCostUSD&lt;optionB.ModeledPurchaseCostUSD)"><return>"A"</return></when>
+</rule>
+<rule name="Lower modeled purchase in B">
+<when condition="(optionA.ModeledPurchaseCostUSD&gt;optionB.ModeledPurchaseCostUSD)"><return>"B"</return></when>
+</rule>
+<rule name="Equal verified impacts">
+<when condition="1"><return>"equal"</return></when>
 </rule>
 </ruleSet>
 </ruleDefinition>

@@ -1,8 +1,6 @@
 /// Disposable CI-only experiment. No public route, no Resolve/call action.
 Class BasketGuardSpike.SAM.Shortage
 {
-Include %occStatus
-
 ClassMethod Wait(asOf As %String, part As %String, ctx As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %Status
 {
     // The unmodified baseline still runs through native SAM validation and impact.
@@ -50,7 +48,7 @@ ClassMethod Valid(part As %String, ctx As %DynamicObject, snapshot As SC.Core.An
 ClassMethod Cost(part As %String, ctx As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %String
 {
     set r=snapshot.Query("SELECT COALESCE(SUM(value),0) AS cost FROM SC_Data.PurchaseOrderLine WHERE purchaseOrderId LIKE 'BG-PO-SAM-%' AND productId=?",[(part)])
-    if (r.%SQLCODE<0)||'r.%Next() throw ##class(%Exception.General).%New("SAM can’t read snapshot purchase costs")
+    if (r.%SQLCODE<0)||'r.%Next() throw ##class(%Exception.General).%New("SAM cannot read snapshot purchase costs")
     quit +r.%GetData(1)
 }
 
@@ -77,15 +75,6 @@ ClassMethod Ready(asOf As %String, part As %String, ctx As %DynamicObject, snaps
                    if any(p in use for p, _ in order["lines"])
                    and dates[order["order"]][0] is not None
                    and dates[order["order"]][0].date() <= today))
-}
-
-ClassMethod Compare(a, b) As %String
-{
-    // Use the native report values, not fixture constants.
-    set ar = +a.OrdersReadyThisShift, br = +b.OrdersReadyThisShift
-    if ar'=br quit $select(ar>br:"A",1:"B")
-    set ac = +a.ModeledPurchaseCostUSD, bc = +b.ModeledPurchaseCostUSD
-    quit $select(ac<bc:"A",ac>bc:"B",1:"equal")
 }
 
 /// Native operational fields are read back before and after comparison.
