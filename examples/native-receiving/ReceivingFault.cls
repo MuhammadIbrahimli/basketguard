@@ -40,6 +40,8 @@ ClassMethod State(truck As %String, receipt As %String) As %String [ Language = 
     return receiving.canon({"truck":receiving.clean_ship(q,truck),"manifest":lines,
        "lot":[receiving.lot_read(q,uid_) for uid_ in uid],"auditCount":n,
        "stock":stock,"inbound": {part:[list(k)+[v] for k,v in sorted(c.items())] for part,c in entries.items()}})
+}
+
 ClassMethod HoldInventory()
 {
     tstart
