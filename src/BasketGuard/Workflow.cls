@@ -34,8 +34,13 @@ ClassMethod LinkTask(context As SC.Core.BP.IssueContext, uid As %String, aid As 
 {
     set subject = ..Subject(uid, aid), id = ""
     for step = 1:1:40 {
-        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 ID FROM EnsLib_Workflow.TaskResponse WHERE %Subject = ? ORDER BY ID DESC", subject)
-        if rs.%Next() set id = rs.ID quit
+        set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM EnsLib_Workflow.TaskResponse WHERE %EXACT(%Subject) = ?", subject)
+        if rs.%Next() {
+            set id = rs.ID
+            // A duplicate dispatch for the same issue/analysis is ambiguous. Do not choose a row.
+            if rs.%Next() set id = ""
+            quit
+        }
         hang .25
     }
     if id = "" {
@@ -63,7 +68,7 @@ ClassMethod HasLinkedTask(uid As %String, a) As %Boolean
     set aid = a.%Id(), id = a.workflowId
     if (aid = "") || (id = "") quit 0
     if $get(^BasketGuard("workflowLinked", uid, aid)) = id quit 1
-    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT TOP 1 ID FROM EnsLib_Workflow.TaskResponse WHERE ID = ? AND %Subject = ?", id, ..Subject(uid, aid))
+    set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM EnsLib_Workflow.TaskResponse WHERE ID = ? AND %EXACT(%Subject) = ?", id, ..Subject(uid, aid))
     if '$isobject(rs) quit 0
     quit rs.%Next()
 }
