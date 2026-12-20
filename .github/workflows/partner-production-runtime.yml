@@ -38,6 +38,7 @@ jobs:
       - name: Upload metadata-only trace evidence
         uses: actions/upload-artifact@v4
         with:
-          name: basketguard-production-proof
-          path: ${{ runner.temp }}/basketguard-production-proof.json
+          name: basketguard-partner-production-runtime
+          path: ${{ runner.temp }}/basketguard-partner-production-runtime.json
           retention-days: 7
+          if-no-files-found: error

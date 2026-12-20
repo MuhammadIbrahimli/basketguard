@@ -5,19 +5,17 @@
     section.hidden = false;
     const details = section.querySelector("details");
     const shortcut = document.getElementById("openCurrentSam");
-    if (shortcut?.addEventListener) {
-      shortcut.hidden = false;
-      shortcut.addEventListener("click", () => { details.open = true; });
-    }
     const feedback = section.querySelector("[role=status]");
     const results = section.querySelector("[data-results]");
     const judgeLink = section.querySelector("[data-evidence]");
     const rows = section.querySelector("tbody");
     const scope = section.querySelector("[data-scope]");
     const verify = section.querySelector("button");
-    let seq = 0, expiry;
+    let seq = 0, expiry, request;
     const invalid = msg => {
       ++seq;
+      request?.abort();
+      request = undefined;
       clearTimeout(expiry);
       results.hidden = true;
       rows.replaceChildren();
@@ -31,16 +29,19 @@
       if (e.target.closest("#warehouse button, #applyAsof, #resetDemo, #freshDemo, #pollWeather"))
         invalid("Warehouse may have changed. Check again before using this comparison.");
     }, true);
-    verify.addEventListener("click", async () => {
+    document.addEventListener("basketguard:decision-refresh", () =>
+      invalid("Warehouse plan is refreshing. Check again before using this comparison."));
+    const check = async () => {
+      if (verify.disabled || demoBusy) return;
       invalid("Checking the current warehouse inputs…");
       verify.disabled = true;
-      const token = seq, ctrl = new AbortController();
+      const token = seq, ctrl = request = new AbortController();
       const timeout = setTimeout(() => ctrl.abort(), 1600);
       try {
         const res = await fetch(API + "/native-sam-case", {cache: "no-store", redirect: "error", signal: ctrl.signal});
         if (!res.ok) throw Error("No case status");
         const reply = await res.json();
-        if (token !== seq) return;
+        if (token !== seq || demoBusy) return;
         if (reply.status === "stale") return invalid("No native run matches this plan. The saved example below is not current.");
         const p = reply.result, current = document.querySelector("#firstDecision[data-issue]");
         if (reply.status !== "matched" || !p || !current || current.dataset.issue !== reply.issueUid)
@@ -67,8 +68,19 @@
         if (token === seq) invalid("Couldn’t verify the current case. The saved example below is not current.");
       } finally {
         clearTimeout(timeout);
-        if (token === seq) verify.disabled = false;
+        if (token === seq) {
+          request = undefined;
+          verify.disabled = false;
+        }
       }
-    });
+    };
+    verify.addEventListener("click", check);
+    if (shortcut?.addEventListener) {
+      shortcut.hidden = false;
+      shortcut.addEventListener("click", () => {
+        details.open = true;
+        return check();
+      });
+    }
   }
 }

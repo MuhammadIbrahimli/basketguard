@@ -117,6 +117,8 @@ def main():
     # activation when the previous host definition is restored.
     setup_hosts(False)
     assert assert_no_hosts() == baseline
+    assert run_cli("apply", FIXTURE, token, production=True, error=True)["state"] == "refused"
+    assert facts() == before
     assert run_cli("production-disable")["state"] == "disabled"
     setup_hosts(True)
     assert run_cli("apply", FIXTURE, token, production=True, error=True)["state"] == "refused"

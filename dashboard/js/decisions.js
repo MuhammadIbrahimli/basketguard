@@ -239,7 +239,8 @@ function bindShiftConfirm() {
   };
 }
 async function loadShift() {
-  const fresh = latestOnly("shift");
+  const fresh = latestOnly("shift"), briefRevision = briefCrewRevision;
+  clearBriefCrew();
   $("saveShift").disabled = true;
   $("removeShift").disabled = true;
   $("shift").innerHTML = 'Checking the crew plan…';
@@ -256,6 +257,10 @@ async function loadShift() {
       d.nextShift.map(t => `<tr><td>${esc(t.task)}<br>${shiftTaskEvidence(t, STATIC)}</td><td class="n">${t.hours} h</td><td class="when">${esc(t.deadline)}</td><td>${t.waitCost >= 1 ? usd(t.waitCost) + " modeled value exposed: " : ""}${esc(t.waitWhy)}</td></tr>`).join("") + "</table></details>" : "";
     const saved = d.saved && d.saved.length ? `<p>${tag("good", d.saved.length + " work orders saved in SCO")} <a href="${STATIC ? staticFile("/shift?crew=6&hours=8") : API + "/sco/bgworkorders"}" target="_blank" rel="noopener">see them as SCO records</a>. Saving records work to do. It does not approve a decision, call a supplier, move stock or mark anything complete.</p>` : "";
     const next = d.today.find(t => t.workOrderState !== "done");
+    if (briefRevision === briefCrewRevision && !demoBusy) {
+      briefCrewPlan = {asOf: d.asOf, task: next};
+      renderBriefCrew();
+    }
     const leadTask = next ? `<div><h3>Start here · ${esc(next.deadline)} deadline</h3><p><b>${esc(next.task)}</b><br>${next.reservedWorkers === 1 ? `${esc(next.reservedRole)}: one person, ${esc(next.start)}–${esc(next.end)} (warehouse time).<br>` : ""}${shiftTaskEvidence(next, STATIC)}</p></div>` : "";
     $("shift").className = "";
     $("shift").innerHTML = `<p class="lead">${esc(d.headline)}</p><p class="muted">${usd(d.protectedToday)} in estimated stock and order value addressed by today’s plan, ${d.shiftStart} to ${d.shiftEnd}, ${esc(d.timesAre)}. ${d.lateTasks ? d.lateTasks + " task" + (d.lateTasks === 1 ? "" : "s") + " finish after their deadline; add people or hours. " : "All scheduled tasks fit before their deadlines. "}Tasks run in order of deadline, then estimated value per crew-hour.</p>${leadTask}${saved}` +
@@ -268,6 +273,35 @@ async function loadShift() {
     }
   } catch (e) { if (fresh()) $("shift").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
+// Enrichment is optional: the crew GET is still secondary and may not be available.
+let briefCrewRevision = 0, briefCrewCase, briefCrewPlan;
+function clearBriefCrew() {
+  briefCrewPlan = undefined;
+  $("briefCrew")?.remove();
+}
+function invalidateBriefCrew() {
+  ++briefCrewRevision;
+  briefCrewCase = undefined;
+  clearBriefCrew();
+  document.dispatchEvent(new Event("basketguard:decision-refresh"));
+}
+function renderBriefCrew() {
+  $("briefCrew")?.remove();
+  const t = briefCrewPlan?.task, issue = briefCrewCase;
+  if (STATIC || demoBusy || !issue || $("briefLive").hidden ||
+      issue.asOf !== briefCrewPlan?.asOf || !t?.native?.issue || t.native.issue !== issue.uid ||
+      t.kind !== "shortage" || t.workOrderState === "done" || t.reservedWorkers !== 1 ||
+      !t.reservedRole || !t.deadline) return;
+  const span = document.createElement("span"), link = document.createElement("a");
+  span.id = "briefCrew";
+  // These are the plan's staffing and cutoff, not a named assignment or a supplier ETA.
+  span.textContent = " " + t.reservedRole + ": one person · finish by " + t.deadline + " (warehouse time). ";
+  link.href = "#shift";
+  link.textContent = "See crew plan";
+  span.append(link);
+  $("briefAction").append(span);
+}
+
 // Display existing SCO decisions and the matching Monday totals. No new shift history or planning rules.
 function shiftBriefText(decisions, monday) {
   const first = decisions.open[0];
@@ -284,7 +318,8 @@ function shiftBriefText(decisions, monday) {
     orders: matched
       ? `${num(shortage.ordersAtRisk)} ${shortage.ordersAtRisk === 1 ? "order waits" : "orders wait"} for ${shortage.name} · ${Number(shortage.valueAtRisk).toLocaleString("en-US", {style:"currency",currency:"USD"})}. Could be unblocked if the part arrives; delivery is not confirmed.`
       : "No store-order count and value are shown for this decision.",
-    review: Boolean(first)
+    review: Boolean(first),
+    supplierCall: Boolean(requestsArrival)
   };
 }
 function renderShiftBrief(decisions, monday) {
@@ -298,9 +333,13 @@ function renderShiftBrief(decisions, monday) {
   if (example) example.hidden = true;
   $("briefStatus").hidden = true;
   $("briefLive").hidden = false;
+  const first = decisions.open[0];
+  briefCrewCase = first?.uid && b.supplierCall ? {uid: first.uid, asOf: decisions.asOf} : undefined;
+  renderBriefCrew();
 }
 
 function showBriefUnavailable(message) {
+  invalidateBriefCrew();
   $("briefLive").hidden = true;
   const example = $("briefSnapshot");
   if (example) {
@@ -312,6 +351,7 @@ function showBriefUnavailable(message) {
 }
 
 async function loadDecisionPair() {
+  invalidateBriefCrew();
   const isLatest = latestOnly("shift-brief");
   const decisions = get("/decisions"), monday = get("/monday");
   const cards = loadDecisions(decisions), plan = loadMonday(monday);

@@ -6,8 +6,8 @@ const vm = require("node:vm");
 const dir = __dirname + "/../dashboard/js/";
 const core = fs.readFileSync(dir + "core.js", "utf8");
 const decisions = fs.readFileSync(dir + "decisions.js", "utf8");
-const briefSource = decisions.slice(decisions.indexOf("function shiftBriefText("), decisions.indexOf("async function loadDecisions("));
-const shiftSource = decisions.slice(decisions.indexOf("async function loadShift("), decisions.indexOf("function shiftBriefText("));
+const briefSource = decisions.slice(decisions.indexOf("let briefCrewRevision ="), decisions.indexOf("async function loadDecisions("));
+const shiftSource = decisions.slice(decisions.indexOf("async function loadShift("), decisions.indexOf("let briefCrewRevision ="));
 const casesSource = decisions.slice(decisions.indexOf("function decisionDrafts("), decisions.indexOf("async function loadShift("))
   + decisions.slice(decisions.indexOf("async function loadDecisions("), decisions.indexOf("async function decide("));
 const asOf = "2026-12-14 08:00:00";
@@ -22,20 +22,30 @@ function fixture(handle, isStatic = false) {
   const requests = [], elements = new Map(), timers = new Map(), waits = [], alerts = [];
   let nextTimer = 1;
   const node = id => {
-    if (!elements.has(id)) elements.set(id, {hidden: false, innerHTML: "", textContent: "", value: "", dataset: {}, querySelectorAll: () => []});
+    if (!elements.has(id)) elements.set(id, {hidden: false, innerHTML: "", textContent: "", value: "", dataset: {}, remove() {}, querySelectorAll: () => []});
     return elements.get(id);
   };
+  function createElement() {
+    const element = {children: [], append(child) {
+      this.children.push(child);
+      if (child.id) elements.set(child.id, child);
+    }, remove() { elements.delete(this.id); }};
+    return element;
+  }
+  node("briefAction").append = child => { elements.set(child.id, child); };
+  // This node, unlike the HTML's permanent IDs, only exists after an exact match.
+  const findNode = id => id === "briefCrew" ? elements.get(id) : node(id);
   node("briefLive").hidden = true;
   const context = {
-    AbortController, location: {pathname: "/api/basketguard/"}, window: {BG_STATIC: isStatic || null},
-    document: {getElementById: node, querySelectorAll: () => []}, alert: text => alerts.push(text), showDemoWait: notice => waits.push(notice),
+    AbortController, Event, location: {pathname: "/api/basketguard/"}, window: {BG_STATIC: isStatic || null},
+    document: {getElementById: findNode, createElement, querySelectorAll: () => [], dispatchEvent: () => {}}, alert: text => alerts.push(text), showDemoWait: notice => waits.push(notice),
     fetch: async (url, opts) => { requests.push([url, opts]); return handle(url, opts); },
     setTimeout: (fn, ms) => { const id = nextTimer++; timers.set(id, {fn, ms}); return id; },
     clearTimeout: id => timers.delete(id),
     loadMonday: promise => promise.catch(() => {})
   };
-  const methods = vm.runInNewContext(core + "\n" + briefSource + "\n" + shiftSource + "\nlet LEDE, pollTimer;\n" + casesSource + "\n({get,loadDecisionPair,loadDecisions,loadShift,GET_DEADLINE_MS})", context);
-  return {node, requests, timers, waits, alerts, ...methods,
+  const methods = vm.runInNewContext(core + "\n" + briefSource + "\n" + shiftSource + "\nlet LEDE, pollTimer;\n" + casesSource + "\n({get,loadDecisionPair,loadDecisions,loadShift,showBriefUnavailable,GET_DEADLINE_MS})", context);
+  return {node, findNode, requests, timers, waits, alerts, ...methods,
     deadline() {
       assert.ok(timers.size > 0, "expected at least one deadline");
       for (const {fn, ms} of [...timers.values()]) {
@@ -56,6 +66,53 @@ function fixture(handle, isStatic = false) {
   assert.equal(delayed.node("briefLive").hidden, false);
   assert.equal(delayed.node("briefSnapshot").hidden, true);
   assert.equal(delayed.timers.size, 0);
+
+  const decision = {
+    uid:"issue-a", kind:"shortage", title:"Candy Canes", atStake:100,
+    analysis:{status:"ready", options:[{recommended:true,name:"Chase supplier truck",
+      description:"In SCO this records the requested arrival (Mon 08:00) on the truck"}]}
+  };
+  const crewTask = {
+    kind: "shortage", native: {issue: decision.uid}, reservedWorkers: 1, reservedRole: "Supplier follow-up",
+    task:"Call supplier", start: "Mon 08:00", end: "Mon 09:00", deadline: "Mon 09:00", hours: 1
+  };
+  let finishCrew, respondCrew;
+  const crew = fixture(url => {
+    if (url.endsWith("/decisions")) return r({asOf, headline:"Candy Canes are short.", open:[decision], done:[]});
+    if (url.endsWith("/monday")) return r({asOf,shortages:[]});
+    return new Promise(resolve => { finishCrew = resolve; });
+  });
+  const shift = (changed = {}) => r({asOf, today:[crewTask], nextShift:[], ...changed});
+  await crew.loadDecisionPair();
+  assert.equal(crew.requests.length,2,"first brief does not request crew");
+  assert.equal(crew.findNode("briefCrew"),undefined);
+  respondCrew=crew.loadShift(); finishCrew(shift()); await respondCrew;
+  const staffing = crew.findNode("briefCrew");
+  assert.match(staffing.textContent,/Supplier follow-up: one person · finish by Mon 09:00/);
+  assert.equal(staffing.children[0].href,"#shift");
+  for (const changed of [
+    {asOf:"2026-12-15 08:00:00"},
+    {today:[{...crewTask,native:{issue:"another-truck"}}]},
+    {today:[{...crewTask,workOrderState:"done"}]}
+  ]) {
+    respondCrew=crew.loadShift(); finishCrew(shift(changed)); await respondCrew;
+    assert.equal(crew.findNode("briefCrew"),undefined,"unmatched or completed task is not enriched");
+  }
+  respondCrew=crew.loadShift(); finishCrew(shift()); await respondCrew;
+  assert.ok(crew.findNode("briefCrew"));
+  respondCrew=crew.loadShift();
+  const oldCrew = finishCrew;
+  const refresh = crew.loadDecisionPair();
+  assert.equal(crew.findNode("briefCrew"),undefined,"refresh clears the prior owner immediately");
+  oldCrew(shift()); await Promise.all([respondCrew,refresh]);
+  assert.equal(crew.findNode("briefCrew"),undefined,"superseded crew reply cannot restore old owner");
+  respondCrew=crew.loadShift(); finishCrew(shift()); await respondCrew;
+  crew.showBriefUnavailable("The demo is read-only.");
+  assert.equal(crew.findNode("briefCrew"),undefined);
+  const staticCrew = fixture(url => url.includes("decisions") ? r({asOf,headline:"Sample",open:[decision],done:[]})
+      : url.includes("shift") ? shift() : r({asOf,shortages:[]}),true);
+  await staticCrew.loadDecisionPair(); await staticCrew.loadShift();
+  assert.equal(staticCrew.findNode("briefCrew"),undefined,"saved brief never implies a current role/cutoff");
 
   const stalled = fixture((url, {signal}) => url.endsWith("/decisions")
     ? {status: 200, ok: true, json: () => abortable(signal)}
