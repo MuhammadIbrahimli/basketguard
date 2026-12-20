@@ -248,6 +248,12 @@ ClassMethod LiveNativeSamCase() As %Status [ Private ]
     quit $$$OK
 }
 
+ClassMethod NativeSamUnavailable() As %Status [ Private ]
+{
+    write {"status":"unavailable"}.%ToJSON()
+    quit $$OK
+}
+
 /// GET /shortages/whatif?part=PART001&units=50&arrives=2026-12-16 — what-if for a short part: if this many more units arrive on this date, which waiting store orders ship on their date, which still wait, and when the last one ships.
 /// Response: {"asOf": "2026-12-14 08:00:00", "part": "PART001", "name": "Candy Canes (12 ct)", "delivery": {"units": 50.0, "arrives": "2026-12-14"}, "baselineInbound": [{"arrives": "2026-12-15", "units": 290.0, "type": "open PO", "supplierId": "SUP-0002", "purchaseOrder": "75ec0d2d-690f-4f17-a5a9-0049c7bacb58", "purchaseOrderLine": "75ec0d2d-690f-4f17-a5a9-0049c7bacb58-30", "promised": "2026-12-14", "likely": "2026-12-15"}], "before": {"ordersWaiting": 23, "valueWaiting": 1994.58, "notCovered": 0, "lastShips": "2026-12-15"}, "after": {"ordersWaiting": 0, "valueWaiting": 0.0, "notCovered": 0, "lastShips": null}, "ordersFreed": 23, "valueFreed": 1994.58, "summary": "With 50 more Candy Canes (12 ct) on Mon, Dec 14, 23 store orders ($1,995) can ship today.", "orders": [{"order": "de9a5575-66ce-4c5f-ba9e-02d317e45ac9", "store": "Main Street Market", "shipBy": "2026-12-11", "value": 34.99, "before": "2026-12-15", "after": "2026-12-14", "waitingBefore": true, "waitingAfter": false, "daysSooner": 1, "stillWaitsFor": []}]}
 ClassMethod ShortageWhatIf() As %Status
