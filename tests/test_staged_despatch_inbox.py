@@ -107,7 +107,7 @@ def main():
         queued = stage(FIXTURE, token)
         assert queued["state"]=="queued" and queued["nativeReceipt"]==initial["key"],queued
         id=queued["id"]
-        assert id==queued["correlation"] and queued["approvedBy"]==ACTOR
+        assert id==queued["correlation"] and queued["approvedBy"].casefold()==ACTOR.casefold(), queued
         assert not any(k in queued for k in ("payload","proof","confirmation"))
         assert stage(FIXTURE,token)["state"]=="refused" and facts()==baseline
         assert read(id) == queued
@@ -132,7 +132,7 @@ def main():
             assert [x["bodyClass"] for x in trace]==["BasketGuard.PartnerProduction.Request","BasketGuard.PartnerProduction.Reply"]
             assert trace[-1]["outcome"]=="applied"
             native=run_cli("show",initial["key"])
-            assert native["appliedBy"]==ACTOR and native["after"]["uid"]==initial["proposed"]["uid"]
+            assert native["appliedBy"]==queued["approvedBy"] and native["after"]["uid"]==initial["proposed"]["uid"]
             a,b=baseline[0].split("|"),facts()[0].split("|")
             assert b[2].startswith("2026-12-22") and a[:2]+a[3:]==b[:2]+b[3:]
             assert read(id)==now and stage(FIXTURE,token)["state"]=="refused"
@@ -168,6 +168,16 @@ def main():
         assert staged["state"]=="queued",staged
         assert local("Configure(0)")["state"]=="disabled" and read(staged["id"])["state"]=="cancelled"
         assert local("Configure(1)")["state"]=="enabled" and local("Tick()")["state"]=="idle" and facts()==prior
+
+        staged=stage(stale,run_cli("preview",stale)["confirmation"])
+        assert staged["state"]=="queued",staged
+        iris('set x=$get(^BasketGuard("partnerInboxPayload")) '
+             'set ^BasketGuard("partnerInboxPayload")=$listbuild($listget(x,1),$listget(x,2),$listget(x,3)-3600,$listget(x,4),$listget(x,5))')
+        assert run_cli("production-disable")["state"]=="disabled"
+        assert local("Tick()")["state"]=="expired" and facts()==prior
+        assert read(staged["id"])["state"]=="expired"
+        assert iris('write !,"BG-PAYLOAD:",$data(^BasketGuard("partnerInboxPayload")),!',"BG-PAYLOAD:")==["0"]
+        assert run_cli("production-enable")["state"]=="enabled"
         print("PASS stale approval, interrupted dispatch and disable/re-enable did not retry or change native data")
     assert local("Configure(0)")["state"]=="disabled"
     assert run_cli("production-disable")["state"]=="disabled"

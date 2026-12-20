@@ -48,6 +48,8 @@ def main():
             data = checked_payload(args.schema, sys.stdin.buffer.read(MAX_XML + 1))
             call = f'{cls}Stage("{data}","{args.confirm}")'
             if args.terminal_command:
+                if sys.stdout.isatty():
+                    raise ValueError("Checked commands contain UBL bytes; do not print them to a terminal or logs.")
                 print("set r=" + call + ' write !,r.%ToJSON(),!')
                 return 0
         elif args.action == "show":

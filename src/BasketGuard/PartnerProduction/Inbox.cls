@@ -9,9 +9,14 @@ ClassMethod Admin() As %Boolean [ Private ]
     quit ($namespace="SC") && '##class(BasketGuard.Demo).Enabled() && '$get(^BasketGuard("cloudStart")) && ($username'="") && ($zconvert($username,"U")'="UNKNOWNUSER") && $listfind($listfromstring($roles),"%All") && ($tlevel=0)
 }
 
+ClassMethod Owner() As %Boolean [ Private ]
+{
+    quit ..Admin() && ($get(^BasketGuard("partnerInboxOwner"))=$username)
+}
+
 ClassMethod Bound() As %Boolean [ Private ]
 {
-    quit ..Admin() && ($get(^BasketGuard("partnerInboxOwner"))=$username) && ($get(^BasketGuard("partnerInboxEnabled"))=1) && ($get(^BasketGuard("partnerInboxBuyer"))=$get(^BasketGuard("partnerIntakeBuyer"))) && ##class(BasketGuard.PartnerProduction.Service).Ready()
+    quit ..Owner() && ($get(^BasketGuard("partnerInboxEnabled"))=1) && ($get(^BasketGuard("partnerInboxBuyer"))=$get(^BasketGuard("partnerIntakeBuyer"))) && ##class(BasketGuard.PartnerProduction.Service).Ready()
 }
 
 ClassMethod Seconds() As %Numeric [ Private ]
@@ -52,7 +57,7 @@ ClassMethod Configure(enable As %Boolean) As %DynamicObject
 
 ClassMethod Read(id As %String) As %DynamicObject
 {
-    if '..Admin() || ($get(^BasketGuard("partnerInboxOwner"))'=$username) || '$match(id,"[A-Fa-f0-9{}-]{36,38}") quit {"state":"refused","error":"Local inbox receipt unavailable."}
+    if '..Admin() || ($get(^BasketGuard("partnerInboxOwner"))'=$username) || '$match(id,"^[A-Fa-f0-9{}-]{36,38}$") quit {"state":"refused","error":"Local inbox receipt unavailable."}
     set r=$get(^BasketGuard("partnerInboxReceipt",id))
     if r="" quit {"state":"refused","error":"Local inbox receipt unavailable."}
     quit {}.%FromJSON(r)
@@ -62,7 +67,7 @@ ClassMethod Read(id As %String) As %DynamicObject
 /// The native preview here validates the strict profile and binds bytes, identity, and current data.
 ClassMethod Stage(payload As %String, proof As %String) As %DynamicObject
 {
-    if '..Bound() || ($length(payload)>16004) || '$match(proof,"[a-f0-9]{64}") quit {"state":"refused","error":"Enabled local inbox and exact preview approval required."}
+    if '..Bound() || ($length(payload)>16004) || '$match(proof,"^[a-f0-9]{64}$") quit {"state":"refused","error":"Enabled local inbox and exact preview approval required."}
     lock +^BasketGuard("partnerInboxLock"):2
     else  quit {"state":"refused","error":"Local inbox is busy."}
     try {
@@ -96,7 +101,7 @@ ClassMethod StageLocked(payload As %String, proof As %String) As %DynamicObject 
 /// Each scheduled wake is bounded to one staged notice. No automatic retry after dispatch.
 ClassMethod Tick() As %DynamicObject
 {
-    if '..Bound() quit {"state":"disabled"}
+    if '..Owner() quit {"state":"disabled"}
     lock +^BasketGuard("partnerInboxLock"):0
     else  quit {"state":"busy"}
     try {
@@ -114,13 +119,14 @@ ClassMethod Tick() As %DynamicObject
 
 ClassMethod TickLocked() As %DynamicObject [ Private ]
 {
-    if '..Bound() quit {"state":"disabled"}
+    if '..Owner() quit {"state":"disabled"}
     set id=$get(^BasketGuard("partnerInboxNext"))
-    if id="" quit {"state":"idle"}
+    if id="" quit {"state":($select(..Bound():"idle",1:"disabled"))}
     set m=..Read(id)
     if m.state'="queued" quit ..Finish(id,"review","An earlier dispatch did not finish here. Review the native receipt and Visual Trace; no retry.")
     set x=$get(^BasketGuard("partnerInboxPayload")),age=..Seconds()-$listget(x,3)
     if (age<0)||(age>..#TTL)||($listget(x,4)'=$get(^BasketGuard("partnerIntakeBuyer")))||($listget(x,5)'=+$get(^BasketGuard("partnerInboxEpoch"))) quit ..Finish(id,"expired","The local approval is no longer current.")
+    if '..Bound() quit {"state":"disabled"}
     set m.state="dispatching",m.dispatchedUTC=$zdatetime($ztimestamp,3,1)
     // Commit the stable correlation and consume the payload BEFORE the native call.
     // A killed job leaves review-required evidence but can never resubmit the payload.
