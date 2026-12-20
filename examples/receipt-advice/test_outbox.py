@@ -81,10 +81,10 @@ def verify(receipt, unchanged, key, original):
         assert enqueue(rid,ship,key,original+b"\n")["state"]=="refused"
         assert count()=="0" and chain.inspect()==unchanged
         queued=enqueue(rid,ship,key,original)
-        assert queued["state"]=="queued" and re.fullmatch(r"\d+",queued["session"]),queued
+        assert queued["state"]=="queued" and re.fullmatch(r"\d+",str(queued["session"])),queued
         proof=show(rid,ship)
         assert proof["state"]=="queued" and proof["draftId"]==queued["draftId"]
-        assert proof["traceSession"]==queued["session"] and proof["correlation"]==queued["correlation"]
+        assert str(proof["traceSession"])==str(queued["session"]) and proof["correlation"]==queued["correlation"]
         assert proof["despatchKey"]==key and proof["despatchSha256"]==sha256(original).hexdigest()
         assert proof["receiptDigest"]==receipt["inputDigest"] and proof["actualUTC"]==receipt["actualUTC"]
         assert proof["issueUid"]==receipt["issueUid"] and proof["shipmentUid"]==ship
