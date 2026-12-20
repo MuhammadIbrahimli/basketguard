@@ -42,6 +42,42 @@ function plannedDispatchProof(changes, undone) {
     <ul>${[...orders].map(([order, shipments]) =>
       `<li>Store order <b>${esc(order)}</b> · SCO shipment ${[...shipments].map(esc).join(", ")}</li>`).join("")}</ul></details>`;
 }
+function truckResponseRecord(r, issue) {
+  if (!r?.state) return "";
+  const action = (outcome, label) => '<button type="button" class="ghost truckResponseBtn" data-issue="' +
+    esc(issue) + '" data-outcome="' + outcome + '" data-proof="' + esc(r.sampleProof ?? "") + '">' + label + '</button>';
+  const fields = '<p>Truck ' + esc(r.shipment) + ' · Requested: ' + esc(r.requested ?? "not recorded") +
+    ' · Current estimate in this receipt: ' + esc(r.estimatedAfter ?? "not recorded") +
+    ' · SCO commitment: ' + esc(r.committed ?? "not recorded") + ' · Actual receipt: ' +
+    esc(r.actual ?? "not received") + '.</p>';
+  if (r.state === "awaiting") {
+    if (r.undone) return "";
+    return '<div><p><b>Waiting for a supplier or carrier reply on this truck.</b> BasketGuard has not made contact.</p>' +
+      fields + (!STATIC && r.sampleAvailable ? '<p>Try a fixed fictional reply in this demo warehouse only. ' +
+        action("confirmed", "Replay supplier agrees") + " " + action("refused", "Replay supplier declines") + "</p>" : "") + "</div>";
+  }
+  const label = r.sample ? "Fictional reply, test data" : "Operator-reported reply (not a carrier integration)";
+  const summary = r.outcome === "confirmed" ? "Agreed to the reported ETA" : "Declined; estimated arrival did not change";
+  return '<div><p><b>' + esc(label) + ' · ' + esc(summary) + (r.undone ? " · undone" : "") + '</b></p>' +
+    fields + '<p>Previous estimate: ' + esc(r.estimatedBefore ?? "unknown") +
+    '. Effect on orders using the item in this Issue (not all cargo on the truck): ' + esc(r.modeledOrdersEarlier) + ' modeled ready earlier, ' +
+    esc(r.modeledOrdersLater) + ' later. No message sent, stock received, or store shipment made. ' +
+    (r.undone ? "These figures describe the original response." : "Undo reverses this response and the original request together.") + "</p></div>";
+}
+async function saveSampleTruckResponse(b) {
+  const msg = $("undoStatus");
+  const outcome = b.dataset.outcome;
+  if (!window.confirm("Replay this fictional reply for the same truck? No supplier will be contacted.")) return;
+  b.disabled = true;
+  try {
+    const r = await get("/decisions/" + encodeURIComponent(b.dataset.issue) + "/sample-truck-response/" +
+      encodeURIComponent(outcome), {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({proof: b.dataset.proof})});
+    if (r?.state !== "recorded") throw new Error(r?.error || "The response was not recorded.");
+    await loadAll(); findLot();
+    msg.className = "muted"; msg.textContent = "Fictional reply saved on the same truck and SCO Issue.";
+  } catch (e) { msg.className = "err"; msg.textContent = e.message; b.disabled = false; }
+}
 function decisionRecord(x) {
   const title = x.path === "workflow" ? "Completed in SCO by " : x.path === "fallback" ? "Direct SCO fallback by " : "Decided by ";
   const when = x.decidedAt ? x.decidedAt.slice(11, 16) + " UTC" : "";
@@ -86,7 +122,7 @@ function decisionRecord(x) {
     (ck.detail ? ` <b>${esc(ck.detail)}</b>` : "") + (ck.followUpIssue ? ` SCO raised follow-up issue <span class="id">${esc(ck.followUpIssue)}</span> above.` : "") +
     (ck.state === "waiting" && !STATIC ? ` <button type="button" class="ghost checkBtn" data-asof="${esc(String(ck.dueAsOf).slice(0, 10))}">Move the plan date to ${esc(fmtDay(ck.dueAsOf))} and check</button>` : "") + "</p>";
   return `<li>${tag("good", (KINDS[x.kind] || ["", x.kind])[1])} <b>${esc(x.optionName)}</b>: ${esc(x.summary || "")}
-    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.${x.lateCallback ? " SCO accepted this choice but its workflow callback was late, so BasketGuard carried out the accepted choice itself." : ""}</span>${checkLine}${plannedDispatchProof(changes, !!x.undoneAt)}${detail}${exposureNote}${docLinks}${undo}</li>`;
+    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.${x.lateCallback ? " SCO accepted this choice but its workflow callback was late, so BasketGuard carried out the accepted choice itself." : ""}</span>${checkLine}${truckResponseRecord(x.truckResponse, x.issue)}${plannedDispatchProof(changes, !!x.undoneAt)}${detail}${exposureNote}${docLinks}${undo}</li>`;
 }
 async function undoDecision(b) {
   const msg = $("undoStatus");
@@ -137,11 +173,42 @@ function shiftTaskEvidence(task, isStatic) {
     error:"SCO Workflow could not apply the decision", fallback:"No active Workflow Inbox task; direct SCO fallback"})[ref.workflow];
   const issue = ref.issue ? `SCO issue <code>${esc(ref.issue)}</code>` : "";
   const review = ref.issue && !isStatic ? ` · <a href="#issue-${encodeURIComponent(ref.issue)}">Review this issue</a>` : "";
-  const work = task.workOrder ? `Saved in SCO as <code>${esc(task.workOrder)}</code> · planned, not executed` : "Proposed work · not saved or executed";
+  const work = task.workOrderState === "done" && task.workOrder
+    ? `SCO work order <code>${esc(task.workOrder)}</code> · reported done by the operator`
+    : task.workOrder ? `Saved in SCO as <code>${esc(task.workOrder)}</code> · planned, not executed` : "Proposed work · not saved or executed";
   return `<small class="muted" style="overflow-wrap:anywhere">${work}${issue ? "<br>" + issue + (status ? " · " + status : "") + review : "<br>No open SCO issue linked yet"}</small>`;
+}
+function shiftConfirmPanel(d, isStatic) {
+  if (isStatic || !d.confirmation?.enabled) return "";
+  const info = d.confirmation;
+  const rec = info.eligible.find(r => d.today.some(t => t.workOrder === r.uid));
+  const prior = info.history.map(r => `<li>${esc(r.task)} · ${esc(r.uid)} — recorded done by ${esc(r.confirmedBy)} at ${esc(r.confirmedAtUtc)}. ${esc(r.note)}</li>`).join("");
+  const form = rec ? `<form id="callConfirmForm" data-uid="${esc(rec.uid)}" data-proof="${esc(rec.proof)}"><h3>Record a call already made</h3><p>${esc(rec.task)} · ${esc(rec.uid)}</p><p>This records your report on the SCO work order only. It does not call the supplier, change an ETA, receive goods, close a case or move stock.</p><label><input type="checkbox" id="callPerformed" required> I made this supplier call</label><br><label>Call note <input type="text" id="callNote" maxlength="200" required></label><button type="submit" id="callSubmit">Record call as done</button><p id="callStatus" role="status"></p></form>` : "";
+  return form + (prior ? `<h3>Call history · reported by the operator</h3><ul>${prior}</ul>` : "");
+}
+function bindShiftConfirm() {
+  const form = $("callConfirmForm");
+  if (!form?.dataset.uid) return;
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const button = $("callSubmit"), status = $("callStatus");
+    const note = $("callNote").value.trim();
+    if (!$("callPerformed").checked || !note || button.disabled) return;
+    button.disabled = true;
+    status.textContent = "Recording the call completed by you…";
+    try {
+      await get("/shift/" + encodeURIComponent(form.dataset.uid) + "/confirm-call", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({performed:true, proof:form.dataset.proof, note})});
+      await loadShift();
+    } catch (err) {
+      status.textContent = err.message + " Reload the schedule to confirm its current state.";
+    }
+  };
 }
 async function loadShift() {
   const fresh = latestOnly("shift");
+  $("saveShift").disabled = true;
+  $("removeShift").disabled = true;
+  $("shift").innerHTML = 'Checking the crew plan…';
   try {
     const crew = STATIC ? 6 : (+$("crew").value || 6), hrs = STATIC ? 8 : (+$("shiftHours").value || 8);
     if (STATIC) ["crew", "shiftHours", "planShift", "saveShift", "removeShift"].forEach(id => $(id).disabled = true);
@@ -154,12 +221,17 @@ async function loadShift() {
     const later = d.nextShift.length ? `<details><summary>Does not fit today: ${d.nextShift.length} tasks, ${d.nextShiftHours} crew-hours${d.waitCost >= 1 ? `, waiting costs about ${usd(d.waitCost)}` : ", none loses money by waiting a day"}</summary><table><tr><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th>If it waits</th></tr>` +
       d.nextShift.map(t => `<tr><td>${esc(t.task)}<br>${shiftTaskEvidence(t, STATIC)}</td><td class="n">${t.hours} h</td><td class="when">${esc(t.deadline)}</td><td>${t.waitCost >= 1 ? usd(t.waitCost) + " lost: " : ""}${esc(t.waitWhy)}</td></tr>`).join("") + "</table></details>" : "";
     const saved = d.saved && d.saved.length ? `<p>${tag("good", d.saved.length + " work orders saved in SCO")} <a href="${STATIC ? staticFile("/shift?crew=6&hours=8") : API + "/sco/bgworkorders"}" target="_blank" rel="noopener">see them as SCO records</a>. Saving records work to do. It does not approve a decision, call a supplier, move stock or mark anything complete.</p>` : "";
-    const next = d.today[0];
+    const next = d.today.find(t => t.workOrderState !== "done");
     const leadTask = next ? `<div><h3>Start here · ${esc(next.deadline)} deadline</h3><p><b>${esc(next.task)}</b><br>${shiftTaskEvidence(next, STATIC)}</p></div>` : "";
     $("shift").className = "";
     $("shift").innerHTML = `<p class="lead">${esc(d.headline)}</p><p class="muted">${usd(d.protectedToday)} in estimated stock and order value addressed by today’s plan, ${d.shiftStart} to ${d.shiftEnd}, ${esc(d.timesAre)}. ${d.lateTasks ? d.lateTasks + " task" + (d.lateTasks === 1 ? "" : "s") + " finish after their deadline; add people or hours. " : "All scheduled tasks fit before their deadlines. "}Tasks run in order of deadline, then estimated value per crew-hour.</p>${leadTask}${saved}` +
       (d.today.length ? `<details><summary>Today: ${d.today.length} timed tasks</summary>${head}${d.today.map(row).join("")}</table></details>` + kinds : `<p>No open problem needs crew time today.</p>`) +
-      later + `<p class="muted" style="font-size:12.5px">${esc(d.assumptions)}</p>`;
+      later + shiftConfirmPanel(d, STATIC) + `<p class="muted" style="font-size:12.5px">${esc(d.assumptions)}</p>`;
+    if (!STATIC && !demoBusy) {
+      $("saveShift").disabled = false;
+      $("removeShift").disabled = false;
+      bindShiftConfirm();
+    }
   } catch (e) { if (fresh()) $("shift").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 // Display existing SCO decisions and the matching Monday totals. No new shift history or planning rules.
@@ -274,6 +346,7 @@ async function loadDecisions(response) {
     if (doneHtml !== $("done").dataset.drawn) {
       $("done").innerHTML = doneHtml; $("done").dataset.drawn = doneHtml;
       document.querySelectorAll(".undoBtn").forEach(b => b.onclick = () => undoDecision(b));
+      document.querySelectorAll(".truckResponseBtn").forEach(b => b.onclick = () => saveSampleTruckResponse(b));
       document.querySelectorAll(".checkBtn").forEach(b => b.onclick = async () => {
         b.disabled = true;
         try {
@@ -296,7 +369,18 @@ async function loadDecisions(response) {
     if (d.lastFailure) submittedDecisions.delete(d.lastFailure.issue);
     const awaiting = d.open.some(c => submittedDecisions.has(c.uid));
     if ((d.pending || awaiting) && !STATIC) pollTimer = setTimeout(loadDecisionPair, 5000);
-  } catch (e) { if (isLatest()) $("cases").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  } catch (e) {
+    if (!isLatest()) return;
+    const cases = $("cases"), done = $("done");
+    cases.innerHTML = `<p class="err" role="status">Could not confirm current SCO decisions. ${esc(e.message)}</p>`;
+    $("stake").innerHTML = "";
+    done.hidden = true;
+    done.innerHTML = "";
+    // The old controls are no longer present. A valid response must redraw, even if
+    // its markup equals the last successful response before the failed read.
+    delete cases.dataset.drawn;
+    delete done.dataset.drawn;
+  }
 }
 async function decide(b) {
   const uid = b.dataset.uid, pick = document.querySelector(`input[name="opt-${CSS.escape(uid)}"]:checked`);

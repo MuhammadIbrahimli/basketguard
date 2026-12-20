@@ -78,6 +78,12 @@ ClassMethod ApplyJSON(kind As %String, actionJSON As %String, part As %String = 
         writes_supply = action.get("type") == "buy" or (action.get("type") == "expedite" and not action.get("shipment"))
         before = snapshot(q, asof, window) if writes_supply else None
         done = apply(q, journal, action, part, asof)
+        if done.get("awaitsConfirmation") and len(journal.entries) == 1:
+            from basketguard_truck_response import capture
+            done["truckChase"] = capture(q, journal.entries[0]["id"], done["supplierOrder"], part)
+            if done["truckChase"]:
+                from secrets import token_hex
+                done["truckResponseKey"] = token_hex(16)
         if writes_supply:
             planned = plan(q, journal, before, snapshot(q, asof, window), part, asof)
             from basketguard_documents import record, record_purchase
@@ -698,9 +704,140 @@ ClassMethod Done() As %DynamicArray
                       "valueProtected": (+d.valueProtected), "summary": (done.summary), "path": (d.path), "lateCallback": ($data(^BasketGuard("workflowRescued", d.issueUid)) > 0),
                       "undoneAt": (d.undoneAt), "undoneBy": (d.undoneBy), "reopenedIssue": (d.reopenedIssue),
                       "canUndo": ((json '= "") && (d.undoneAt = "")), "changes": (..FieldChanges(json)),
-                      "documents": (..DocumentList(json, d.undoneAt '= "")), "check": (##class(BasketGuard.FollowUp).For(d.issueUid))})
+                      "documents": (..DocumentList(json, d.undoneAt '= "")), "check": (##class(BasketGuard.FollowUp).For(d.issueUid)),
+                      "truckResponse": (..TruckResponseView(d, done))})
     }
     quit out
+}
+
+/// Authenticated local terminal only; manual report, never an external notification.
+/// Enable deliberately with ^BasketGuard("supplierResponsesEnabled")=1.
+ClassMethod RecordSupplierResponse(uid As %String, outcome As %String, etaUTC As %String = "", reference As %String = "") As %DynamicObject
+{
+    set enabled = '$get(^BasketGuard("demo")) && $get(^BasketGuard("supplierResponsesEnabled"))
+    set operator = ($username '= "") && ($zconvert($username, "U") '= "UNKNOWNUSER") && $listfind($listfromstring($roles), "%All")
+    if 'enabled || 'operator || ##class(BasketGuard.Demo).Enabled() {
+        quit {"httpStatus": 403, "error": "An explicitly enabled, authenticated local SCO operator is required."}
+    }
+    if (reference = "") || ($length(reference) > 120) quit {"httpStatus": 400, "error": "Supply a short reference to the response you personally verified."}
+    quit ..RecordTruckResponse(uid, outcome, etaUTC, reference, 0, "")
+}
+
+ClassMethod RecordSampleTruckResponse(uid As %String, outcome As %String, proof As %String) As %DynamicObject
+{
+    if '##class(BasketGuard.Demo).Enabled() quit {"httpStatus": 403, "error": "This fixed sample is only available in the isolated demo."}
+    quit ..RecordTruckResponse(uid, outcome, "", "", 1, proof)
+}
+
+ClassMethod TruckResponseView(d, done As %DynamicObject) As %DynamicObject [ Private ]
+{
+    if '$isobject(done.truckChase) quit {}
+    if $isobject(done.truckResponse) {
+        set view = {}.%FromJSON(done.truckResponse.%ToJSON())
+        do view.%Remove("observed")
+        do view.%Remove("reference")
+        do view.%Remove("recordedBy")
+        set view.undone = (d.undoneAt '= "")
+        quit view
+    }
+    set chase = done.truckChase
+    set canSample = ##class(BasketGuard.Demo).Enabled() && (d.undoneAt = "") && '(..UTCAgo(86400) ] d.decidedAt)
+    set canSample = canSample && (chase.uid = "d9882c88-e199-4d8b-a7c6-42243814230c") && (d.objectId = "PART001")
+    set canSample = canSample && (##class(BasketGuard.Util).AsOf() = "2026-12-14 08:00:00") && $match(done.truckResponseKey, "[a-f0-9]{32}")
+    quit {"state":"awaiting", "shipment": (chase.uid), "requested": (chase.requestedTimeOfArrival),
+          "estimatedAfter": (chase.estimatedTimeOfArrival), "committed": (chase.committedTimeOfArrival),
+          "actual": (chase.actualTimeOfArrival), "undone": (d.undoneAt '= ""),
+          "sampleAvailable": (canSample), "sampleProof": ($select(canSample: done.truckResponseKey, 1: ""))}
+}
+
+ClassMethod RecordTruckResponse(uid As %String, outcome As %String, etaUTC As %String, reference As %String, sample As %Boolean, proof As %String) As %DynamicObject [ Private ]
+{
+    lock +^BasketGuard("decisions"):10
+    else  quit {"httpStatus":409, "error":"Another decision is being saved. Try again."}
+    set level = $tlevel
+    try {
+        tstart
+        set out = ..RecordTruckResponseLocked(uid, outcome, etaUTC, reference, sample, proof)
+        if out.%IsDefined("error") {
+            trollback 1
+        } else {
+            tcommit
+        }
+    } catch ex {
+        while $tlevel > level { trollback 1 }
+        set out = {"httpStatus":409, "error":"SCO could not verify the exact truck and response. Nothing was committed."}
+    }
+    lock -^BasketGuard("decisions")
+    quit out
+}
+
+ClassMethod RecordTruckResponseLocked(uid, outcome, etaUTC, reference, sample, proof) As %DynamicObject [ Private ]
+{
+    &sql(SELECT TOP 1 ID INTO :id FROM BasketGuard_Data.Decision WHERE %EXACT(issueUid) = :uid ORDER BY ID DESC)
+    if SQLCODE '= 0 quit {"httpStatus":404, "error":"No completed decision for this Issue."}
+    set d = ##class(BasketGuard.Data.Decision).%OpenId(id), json = ..ReadJournal(d)
+    if d.issueUid '= uid quit {"httpStatus":404, "error":"No completed decision for this Issue."}
+    if (d.undoneAt '= "") || (d.kind '= "shortage") || (json = "") || (..UTCAgo(86400) ] d.decidedAt) {
+        quit {"httpStatus":409, "error":"Only the first response to an active truck chase from the last 24 hours can be saved."}
+    }
+    set issueKey = uid
+    &sql(SELECT uid, status INTO :checkedUid, :status FROM SC_Data.Issue WHERE %EXACT(uid) = :issueKey)
+    if (SQLCODE '= 0) || (checkedUid '= uid) || (status '= "closed") quit {"httpStatus":409, "error":"SCO has not confirmed the originating closed Issue."}
+    set done = {}.%FromJSON(d.done)
+    if '$isobject(done.truckChase) || $isobject(done.truckResponse) {
+        quit {"httpStatus":409, "error":"The decision is not a verified truck chase, or its response is already recorded."}
+    }
+    if sample && ('$match(proof, "[a-f0-9]{32}") || (proof '= done.truckResponseKey)) {
+        quit {"httpStatus":409, "error":"This replay does not match the exact decision receipt in this demo warehouse."}
+    }
+    set receipt = {}.%FromJSON(..TruckResponseJSON(uid, json, done.truckChase.%ToJSON(), d.objectId, outcome, etaUTC, sample))
+    if receipt.%IsDefined("error") quit receipt
+    set journal = [].%FromJSON(json), it = receipt.changes.%GetIterator()
+    while it.%GetNext(, .entry) { do journal.%Push(entry) }
+    do receipt.%Remove("changes")
+    set receipt.state = "recorded", receipt.recordedAt = $zdatetime($ztimestamp, 3)
+    set receipt.recordedBy = $select(sample: "demo visitor", 1: $username), receipt.reference = reference
+    set done.truckResponse = receipt, d.done = done.%ToJSON()
+    set d.journal = ##class(%Stream.GlobalCharacter).%New()
+    $$$ThrowOnError(d.journal.Write(journal.%ToJSON()))
+    $$$ThrowOnError(d.%Save())
+    do ##class(BasketGuard.Demo).Touch("truck response", receipt.recordedBy)
+    set out = ..TruckResponseView(d, done), out.httpStatus = 200
+    quit out
+}
+
+ClassMethod TruckResponseJSON(uid As %String, json As %String, chase As %String, part As %String, outcome As %String, etaUTC As %String, sample As %Boolean) As %String [ Language = python, Private ]
+{
+    import sys, json as j, iris
+    path = iris.gref("^BasketGuard")["home"] + "/python"
+    if path not in sys.path:
+        sys.path.insert(0, path)
+    from basketguard_truck_response import apply
+    q = lambda sql, *args: [tuple(r) for r in iris.sql.exec(sql, *args)]
+    run = lambda sql, *args: iris.sql.exec(sql, *args)
+    util = iris.cls("BasketGuard.Util")
+    try:
+        return j.dumps(apply(q, run, uid, j.loads(json), j.loads(chase), part, str(util.AsOf()),
+                             int(util._GetParameter("SHIPWINDOWDAYS")), outcome, etaUTC, sample), default=str)
+    except ValueError as exc:
+        return j.dumps({"httpStatus": 409, "error": str(exc)})
+}
+
+ClassMethod GuardTruckUndo(done As %String, json As %String, part As %String) [ Language = python, Private ]
+{
+    import sys, json as j, iris
+    if not done:
+        return
+    d = j.loads(done)
+    if not d.get("truckResponse"):
+        return
+    path = iris.gref("^BasketGuard")["home"] + "/python"
+    if path not in sys.path:
+        sys.path.insert(0, path)
+    from basketguard_truck_response import assert_reverse
+    q = lambda sql, *args: [tuple(r) for r in iris.sql.exec(sql, *args)]
+    run = lambda sql, *args: iris.sql.exec(sql, *args)
+    assert_reverse(q, run, j.loads(json), d["truckChase"], part, d["truckResponse"])
 }
 
 ClassMethod Undo(uid As %String, why As %String = "", user As %String = {$username}) As %DynamicObject
@@ -732,6 +869,7 @@ ClassMethod UndoLocked(uid, why, user) As %DynamicObject [ Private ]
     set old = ##class(SC.Data.Issue).%OpenId(iid)
     if old.status '= "closed" quit {"httpStatus": 409, "error": "Wait for SCO to finish closing the original issue."}
     tstart
+    do ..GuardTruckUndo(d.done, json, d.objectId)
     do ..RestoreJSON(json)
     // The published Issue API has no reopen operation. Preserve the closed record.
     // Keep the kind's own prefix so a reopened issue reads like any other on Sam's screen.
@@ -843,7 +981,10 @@ ClassMethod Reset() As %DynamicObject
         set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM BasketGuard_Data.Decision WHERE kind = 'shortage' AND undoneAt IS NULL ORDER BY ID DESC")
         while rs.%Next() {
             set d = ##class(BasketGuard.Data.Decision).%OpenId(rs.ID), json = ..ReadJournal(d)
-            if json '= "" do ..RestoreJSON(json, 1)
+            if json '= "" {
+                do ..GuardTruckUndo(d.done, json, d.objectId)
+                do ..RestoreJSON(json, 1)
+            }
         }
         $$$ThrowOnError(##class(BasketGuard.InboundNotice).Reset())
         $$$ThrowOnError(##class(BasketGuard.PartnerSample).Reset())

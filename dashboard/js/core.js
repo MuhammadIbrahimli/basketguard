@@ -16,25 +16,52 @@ const sourceName = s => SOURCE[s] || s;
 const STATIC = window.BG_STATIC || null;
 let demoBusy = false;
 const staticFile = path => "data/" + path.replace(/^\//, "").replace(/[^A-Za-z0-9]+/g, "_") + ".json";
+// Bound reads through body parsing. Do not apply this deadline to writes: a cancelled
+// POST/PUT/DELETE may still have taken effect on the server. Nothing is retried here.
+const GET_DEADLINE_MS = 15000;
 async function get(path, opts) {
-  if (STATIC) {
-    if (opts && opts.method && opts.method !== "GET") { alert("This is a read-only snapshot. To decide, check and reset, open the live demo at https://basketguard.developer.iris-cloud.app/ or install BasketGuard."); throw new Error("read-only demo"); }
-    const r = await fetch(staticFile(path));
-    if (!r.ok) throw new Error(path + ": not in the snapshot");
-    return r.json();
+  const read = (opts?.method || "GET").toUpperCase() === "GET";
+  if (STATIC && !read) {
+    alert("This is a read-only snapshot. To decide, check and reset, open the live demo at https://basketguard.developer.iris-cloud.app/ or install BasketGuard.");
+    throw new Error("read-only demo");
   }
-  // cache: "no-store": the plan changes as SCO works (issue analysis, decisions), so never show a saved copy
-  const r = await fetch(API + path, Object.assign({credentials:"same-origin", cache:"no-store"}, opts || {}));
-  if (r.status === 423) {
-    const notice = await r.json();
-    showDemoWait(notice);
-    throw new Error(notice.error || "The live demo is reserved.");
+  const options = STATIC ? {...opts} : {credentials: "same-origin", cache: "no-store", ...opts};
+  const callerSignal = options.signal, controller = read ? new AbortController() : null;
+  const forwardAbort = () => controller.abort(callerSignal.reason);
+  let timer, expired = false;
+  if (controller) {
+    if (callerSignal?.aborted) forwardAbort();
+    else callerSignal?.addEventListener("abort", forwardAbort, {once: true});
+    options.signal = controller.signal;
+    timer = setTimeout(() => { expired = true; controller.abort(); }, GET_DEADLINE_MS);
   }
-  if (!r.ok && r.status !== 404) {
-    const why = await r.json().then(b => b.error || b.summary).catch(() => "");
-    throw new Error(why || path + ": HTTP " + r.status);
+  const timeoutError = () => new Error("This read timed out. Reload to try again.");
+  try {
+    const r = await fetch(STATIC ? staticFile(path) : API + path, options);
+    if (STATIC) {
+      if (!r.ok) throw new Error(path + ": not in the snapshot");
+      return await r.json();
+    }
+    if (r.status === 423) {
+      const notice = await r.json();
+      showDemoWait(notice);
+      throw new Error(notice.error || "The live demo is reserved.");
+    }
+    if (!r.ok && r.status !== 404) {
+      const why = await r.json().then(b => b.error || b.summary).catch(() => "");
+      if (read && r.status === 503 && !why) throw new Error("This live read is temporarily unavailable (HTTP 503). Reload to try again.");
+      throw new Error(why || path + ": HTTP " + r.status);
+    }
+    return await r.json();
+  } catch (error) {
+    if (expired) throw timeoutError();
+    throw error;
+  } finally {
+    if (controller) {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener("abort", forwardAbort);
+    }
   }
-  return r.json();
 }
 async function kpi(name, expand) {
   const d = await get("/kpi/" + name + (expand ? "?expandDimension=" + expand : ""));

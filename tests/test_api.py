@@ -194,9 +194,46 @@ check("queue references the same native SCO Issues as decision cards and never d
            and t["native"].get("workflow") in ("waiting", "pending", "fallback", "error")
            for t in linked["today"] + linked["nextShift"] if t["kind"] in issues)
       and any(t["kind"] in issues for t in linked["today"]), linked["today"][:1])
+# A local supervisor reports a call already made. This neither contacts the supplier nor completes the Issue.
+from concurrent.futures import ThreadPoolExecutor
+first_call = linked["confirmation"]["eligible"][0]
+path_call = A + "/shift/" + first_call["uid"] + "/confirm-call"
+# Replacing a schedule invalidates the original proof even if the visible UID is reused.
+code, _ = call(A + "/shift?crew=2&hours=4", "POST")
+code_old, old = call(path_call, "POST", {"performed": True, "proof": first_call["proof"], "note": "stale"})
+check("a replaced shift cannot confirm using an old work-order proof", code == 200 and code_old == 409, (code, code_old, old))
+code, changed_schedule = call(A + "/shift?crew=2&hours=4")
+new_call = changed_schedule["confirmation"]["eligible"][0]
+path_call = A + "/shift/" + new_call["uid"] + "/confirm-call"
+non_call = next(t for t in changed_schedule["saved"] if t["kind"] != "shortage")
+payload = {"performed": True, "proof": new_call["proof"], "note": "I made the call; no arrival was confirmed."}
+wrong, _ = call(A + "/shift/" + non_call["uid"] + "/confirm-call", "POST", payload)
+not_performed, _ = call(path_call, "POST", {**payload, "performed": False})
+check("a lot/zone order or unperformed call cannot enter the call audit", wrong == 409 and not_performed == 400, (wrong, not_performed))
+get_before, shipment_before = call(A + "/sco/supplyshipments")
+_, before_call_issue = call(A + "/decisions")
+with ThreadPoolExecutor(max_workers=2) as pool:
+    results = list(pool.map(lambda _: call(path_call, "POST", payload), range(2)))
+check("concurrent call reports can record exactly one completion", sorted(status for status, _ in results) == [200, 409], results)
+code, native = call("/api/SC/scdata/v1/bgworkorders")
+done = [r for r in native if r["uid"] == new_call["uid"] and r["state"] == "done"]
+code, after = call(A + "/shift?crew=2&hours=4")
+history = [r for r in after["confirmation"]["history"] if r["uid"] == new_call["uid"]]
+check("reload reads native done state and one authenticated audit entry",
+      len(done) == 1 and len(history) == 1 and history[0]["confirmedBy"].lower() == os.environ.get("IRIS_AUTH", "superuser:SYS").split(":",1)[0].lower()
+      and history[0]["confirmedAtUtc"].endswith("Z") and history[0]["note"] == payload["note"]
+      and not after["confirmation"]["eligible"]
+      and any(t.get("workOrder") == new_call["uid"] and t.get("workOrderState") == "done" for t in after["today"]), (done, history))
+get_after, shipment_after = call(A + "/sco/supplyshipments")
+_, after_call_issue = call(A + "/decisions")
+check("reporting the call did not change shipments or record an issue decision",
+      get_before == get_after == 200 and isinstance(shipment_before, list) and bool(shipment_before)
+      and shipment_before == shipment_after and before_call_issue["done"] == after_call_issue["done"])
 code, gone = call(A + "/shift", "DELETE")
 code2, orders = call("/api/SC/scdata/v1/bgworkorders")
-check("Remove deletes the saved work orders from SCO", code == 200 and gone["removed"] == saved.get("saved") and orders == [], (gone, orders))
+check("Remove deletes the saved schedule, not the separate audit", code == 200 and gone["removed"] == len(native) and orders == [], (gone, orders))
+_, readback = call(A + "/shift?crew=2&hours=4")
+check("the local call audit remains after schedule removal", any(r["uid"] == new_call["uid"] for r in readback["confirmation"]["history"]))
 
 # Ordinary local installs do not have a Developer Cloud build record.
 code, info = call(A + "/build-info")
@@ -207,7 +244,10 @@ check("local install reports that cloud build fingerprints are unavailable",
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented, including build info, Undo, and the inbound sample", len(ops) == 43 and
+from pathlib import Path
+api_source = (Path(__file__).resolve().parents[1] / "src" / "BasketGuard" / "API.cls").read_text(encoding="utf-8")
+route_count = len(re.findall(r"^\s*<Route\b", api_source, re.M))
+check("every UrlMap route is documented, including the shift confirmation", len(ops) == route_count and
       {("get", "/build-info"), ("get", "/christmas"), ("get", "/demo/inbound-notice"), ("post", "/demo/inbound-notice"),
        ("get", "/demo/partner-sample"), ("get", "/demo/partner-sample/preview"),
        ("post", "/demo/partner-sample/apply/{proof}"), ("post", "/demo/partner-sample/undo"),
@@ -216,7 +256,8 @@ check("every UrlMap route is documented, including build info, Undo, and the inb
        ("post", "/demo/inbound-notice/undo"), ("get", "/decisions/{uid}/documents/{docId}"),
        ("get", "/demo/state"), ("get", "/zones/accuracy"), ("post", "/decisions/{uid}/undo"),
        ("get", "/bi/supplier-shipments"), ("get", "/shortages/whatif"),
-       ("get", "/shift"), ("post", "/shift"), ("delete", "/shift")} <= set(ops), len(ops))
+       ("get", "/shift"), ("post", "/shift"), ("delete", "/shift"), ("post", "/shift/{uid}/confirm-call"),
+       ("post", "/decisions/{uid}/sample-truck-response/{outcome}")} <= set(ops), (len(ops), route_count))
 check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
 check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
 documented = {"/lots/next/{item}": "/lots/next/PART003", "/suppliers/ontime": "/suppliers/ontime", "/humidity": "/humidity",
