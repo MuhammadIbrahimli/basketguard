@@ -114,6 +114,8 @@ jobs:
           fi
 
       - name: Four visitors on three warehouses
+        env:
+          BG_TEST_LEGACY_WORKFLOW_FLAG: bgc # disposable regression for a stale unscoped link timeout
         run: python3 tests/test_warehouses.py http://localhost:52773
 
       - name: Memory used
