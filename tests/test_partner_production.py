@@ -138,7 +138,7 @@ def main():
             corr = result["correlation"]
             assert re.fullmatch(r"[A-Fa-f0-9{}-]+", corr)
             denied = reply(f'set r=##class({TEST_CLASS}).Replay("{corr}")')
-            assert denied["state"] == "refused" and facts() == after and run_cli("show", result["key"]) == receipt
+            assert denied["state"] == "not-dispatched" and facts() == after and run_cli("show", result["key"]) == receipt
             undone = run_cli("undo", result["key"])
             assert undone["state"] == "undone" and facts() == before
             assert run_cli("apply", FIXTURE, token, production=True, error=True)["state"] == "refused"
