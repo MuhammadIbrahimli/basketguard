@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      # Native replay finishes a real decision and Undo; verify changes to that path.
+      - "src/BasketGuard/Decisions.cls"
       - ".github/workflows/native-sam-current.yml"
       - "src/BasketGuard/NativeSam.cls"
       - "src/BasketGuard/API.cls"

@@ -1,0 +1,64 @@
+name: Local SCO ReceiptAdvice outbox (disposable)
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/local-receipt-advice.yml"
+      - "python/basketguard_receipt_advice.py"
+      - "src/BasketGuard/ReceiptAdvice/**"
+      - "src/BasketGuard/Data/ReceiptAdviceDraft.cls"
+      - "examples/receipt-advice/**"
+      - "examples/native-receiving/test_local_truck_chain.py"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  outbox-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - test: test_outbox.py
+            artifact: basketguard-local-receipt-advice
+          - test: test_scheduled_cocoa_chain.py
+            artifact: basketguard-scheduled-cocoa-chain
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Start pinned clean SCO with 2 GiB cap
+        run: |
+          cat > /tmp/bg-ra-native.yml <<'YAML'
+          services:
+            sco:
+              mem_limit: 2g
+              memswap_limit: 2g
+          YAML
+          docker compose -f docker-compose.yml -f /tmp/bg-ra-native.yml up -d --wait --wait-timeout 190
+          test "$(docker inspect -f '{{.HostConfig.Memory}}' "$(docker compose ps -q sco)")" = 2147483648
+      - name: Install final OASIS UBL 2.1 validation schema
+        run: |
+          python3 -m pip install lxml
+          curl --fail --retry 3 --max-time 60 -sSL https://docs.oasis-open.org/ubl/os-UBL-2.1/UBL-2.1.zip -o /tmp/bg-receipt-ubl.zip
+          unzip -q /tmp/bg-receipt-ubl.zip 'xsd/*' -d /tmp/bg-receipt-ubl
+      - name: Run scoped native chain with local ReceiptAdvice and trace
+        env:
+          BASKETGUARD_UBL_SCHEMA: /tmp/bg-receipt-ubl/xsd/maindoc/UBL-DespatchAdvice-2.1.xsd
+          RECEIPT_ADVICE_SCHEMA: /tmp/bg-receipt-ubl/xsd/maindoc/UBL-ReceiptAdvice-2.1.xsd
+          CHAIN_PROOF_OUTPUT: ${{ runner.temp }}/${{ matrix.artifact }}.json
+          PYTHONPATH: ${{ github.workspace }}/tests
+        run: python3 "examples/receipt-advice/${{ matrix.test }}"
+      - name: Keep synthetic proof artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ runner.temp }}/${{ matrix.artifact }}.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Dispose private warehouse
+        if: always()
+        run: |
+          docker compose logs --tail=120 sco
+          docker compose down -v

@@ -1,0 +1,44 @@
+name: Local staged native despatch (disposable)
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/staged-despatch-inbox.yml"
+      - "scripts/staged_despatch.py"
+      - "src/BasketGuard/PartnerProduction/**"
+      - "tests/test_staged_despatch_inbox.py"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  staged-native-intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install disposable SCO with a 2 GiB cap
+        run: |
+          cat > /tmp/bg-staged-inbox.yml <<'YAML'
+          services:
+            sco:
+              mem_limit: 2g
+              memswap_limit: 2g
+          YAML
+          docker compose -f docker-compose.yml -f /tmp/bg-staged-inbox.yml up -d --wait --wait-timeout 190
+          test "$(docker inspect -f '{{.HostConfig.Memory}}' "$(docker compose ps -q sco)")" = 2147483648
+      - name: Fetch the official OASIS UBL test schemas
+        run: |
+          python3 -m pip install lxml
+          curl --fail --retry 3 --max-time 60 -sSL https://docs.oasis-open.org/ubl/os-UBL-2.1/UBL-2.1.zip -o /tmp/bg-staged-ubl.zip
+          unzip -q /tmp/bg-staged-ubl.zip 'xsd/*' -d /tmp/bg-staged-ubl
+      - name: Verify automatic staged native intake and refusal paths
+        env:
+          BASKETGUARD_UBL_SCHEMA: /tmp/bg-staged-ubl/xsd/maindoc/UBL-DespatchAdvice-2.1.xsd
+        run: python3 tests/test_staged_despatch_inbox.py
+      - name: Dispose test warehouse
+        if: always()
+        run: |
+          docker compose logs --tail=90 sco
+          docker compose down -v
