@@ -24,6 +24,11 @@ global.document = {
 global.CSS = { escape: s => s };
 global.location = { pathname: new URL(base).pathname + "/", hash: "" };
 const assert = require("node:assert/strict");
+const timingSource = script.slice(script.indexOf("const hours ="), script.indexOf("function workflowNote("));
+const timing = new Function(timingSource + "\nreturn optionTiming;")();
+assert.equal(timing("shortage", {name:"Buy extra",timeImpact:null})[0], "Lead time unknown");
+assert.equal(timing("shortage", {name:"Buy extra",timeImpact:0})[0], "0 h");
+assert.equal(timing("zone", {name:"Move stock",timeImpact:0.5})[0], "under 1 h");
 // The shift brief reuses the current card and matching budget; absent or stale plans never promise a saved order.
 const briefCode = script.slice(script.indexOf("function shiftBriefText("), script.indexOf("function renderShiftBrief("));
 const shiftBrief = new Function("num", briefCode + "\nreturn shiftBriefText;")(n => String(n));

@@ -778,6 +778,10 @@ elif expedite:
 buy = next((o for o in shortage.get("analysis", {}).get("options", []) if o["name"].startswith("Buy ")), {})
 check("SCO offers an unsent purchase for the short part", bool(buy), shortage.get("analysis"))
 if buy:
+    if shortage["title"].startswith("Candy Canes (12 ct)") or "lead time is not on file" in buy["description"]:
+        check("unknown alternative supplier lead time stays JSON null on the native SCO decision",
+              "timeImpact" in buy and buy["timeImpact"] is None and buy["deadlineFeasibility"] == "unverified"
+              and "Confirm the ETA" in buy["description"] and "planning only" in buy["description"], buy)
     code, rec = pick(shortage, buy["number"], "Test the internal purchase plan")
     changes = rec.get("changes", [])
     ids = [x["new"] for x in changes if x["table"] == "SC_Data.PurchaseOrder" and x["field"] == "uid"]

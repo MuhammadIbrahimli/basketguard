@@ -31,6 +31,9 @@ ClassMethod CasesJSON() As %String [ Language = python ]
     plan = json.loads(iris.cls("BasketGuard.Zones").PlanJSON(""))
     q = lambda sql, *args: [tuple(r) for r in iris.sql.exec(sql, *args)]
     out = bd.cases(q, brief, plan, asof, window)
+    from basketguard_supplier_lead import annotate
+    # Enrich the presentation boundary without changing the native planner or case receipt.
+    annotate(out["cases"], q)
     out["asOf"] = asof
     return json.dumps(out, default=str)
 }
@@ -192,7 +195,7 @@ ClassMethod FillAnalysis(context As SC.Core.BP.IssueContext, issueUid As %String
         do context.createNewScenario()
         set s = context.newScenario
         set s.optionNumber = o.number, s.optionName = $extract(o.name, 1, 64), s.description = $extract(o.description, 1, 512)
-        set s.costImpact = o.costImpact, s.timeImpact = o.timeImpact, s.feasibility = o.feasibility, s.recommended = o.recommended
+        set s.costImpact = o.costImpact, s.timeImpact = $select(o.%GetTypeOf("timeImpact") = "null": "", 1: o.timeImpact), s.feasibility = o.feasibility, s.recommended = o.recommended
         set s.supportingData = $extract({"action": (o.action), "currency": "USD", "timeUnit": "hours"}.%ToJSON(), 1, 512)
         do context.addScenarioToAnalysis()
     }
@@ -379,8 +382,15 @@ ClassMethod AnalysisJSON(a, c As %DynamicObject) As %DynamicObject
     set opts = []
     for i = 1:1:a.scenarios.Count() {
         set s = a.scenarios.GetAt(i)
-        do opts.%Push({"number": (s.optionNumber), "name": (s.optionName), "description": (s.description), "costImpact": (+s.costImpact),
-                       "timeImpact": ($select(s.timeImpact = "": "", 1: +s.timeImpact)), "recommended": (''s.recommended)})
+        set view = {"number": (s.optionNumber), "name": (s.optionName), "description": (s.description), "costImpact": (+s.costImpact),
+                    "timeImpact": ($select(s.timeImpact = "": "", 1: +s.timeImpact)), "recommended": (''s.recommended)}
+        // Existing native scenarios can predate the display fix. The case fingerprint
+        // above verifies the same options; take missing lead-time evidence from that case.
+        set source = c.options.%GetIterator()
+        while source.%GetNext(, .o) {
+            if o.number = s.optionNumber { do ..UnknownLeadTime(view, o) quit }
+        }
+        do opts.%Push(view)
     }
     quit {"status": "ready", "run": (a.runSequence), "analysisId": (a.%Id()), "rootCause": (a.rootCauseAnalysis), "impact": (a.impactAnalysis),
           "recommendation": (a.recommendation), "options": (opts), "analysedAt": (a.lastUpdatedTime)}
@@ -394,11 +404,20 @@ ClassMethod Pending(out As %DynamicObject, c As %DynamicObject) As %DynamicObjec
     set opts = []
     set it = c.options.%GetIterator()
     while it.%GetNext(, .o) {
-        do opts.%Push({"number": (o.number), "name": (o.name), "description": (o.description), "costImpact": (+o.costImpact),
-                       "timeImpact": ($select(o.timeImpact = "": "", 1: +o.timeImpact)), "recommended": (''o.recommended)})
+        set view = {"number": (o.number), "name": (o.name), "description": (o.description), "costImpact": (+o.costImpact),
+                    "timeImpact": ($select(o.timeImpact = "": "", 1: +o.timeImpact)), "recommended": (''o.recommended)}
+        do ..UnknownLeadTime(view, o)
+        do opts.%Push(view)
     }
     set out.preview = 1, out.rootCause = $extract(c.root, 1, 512), out.options = opts
     quit out
+}
+
+ClassMethod UnknownLeadTime(view As %DynamicObject, option As %DynamicObject) [ Private ]
+{
+    if option.deadlineFeasibility '= "unverified" quit
+    do view.%Set("timeImpact", "", "null")
+    set view.description = option.description, view.deadlineFeasibility = "unverified"
 }
 
 /// POST /decisions/{uid} {"option":"1","why":"..."}: carry out the option and close the issue in SCO.
