@@ -1,0 +1,36 @@
+name: Local exact truck history
+
+on:
+  pull_request:
+    paths:
+      - 'src/BasketGuard/TruckTimeline.cls'
+      - 'python/basketguard_truck_timeline.py'
+      - 'scripts/truck_timeline.py'
+      - 'examples/native-receiving/test_local_truck_chain.py'
+      - '.github/workflows/truck-timeline.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Clean pinned SCO install
+        run: docker compose up -d --wait
+      - name: Use official local UBL schema for the disposable whole-chain test
+        run: |
+          python3 -m pip install lxml
+          curl --fail --retry 3 --max-time 60 -sSL https://docs.oasis-open.org/ubl/os-UBL-2.1/UBL-2.1.zip -o /tmp/bg-ubl.zip
+          unzip -q /tmp/bg-ubl.zip 'xsd/*' -d /tmp/bg-ubl
+      - name: Run same-truck ETA, Workflow, physical receipt and local history test
+        env:
+          BASKETGUARD_UBL_SCHEMA: /tmp/bg-ubl/xsd/maindoc/UBL-DespatchAdvice-2.1.xsd
+          CHAIN_PROOF_OUTPUT: ${{ runner.temp }}/basketguard-truck-history-lab.json
+        run: python3 examples/native-receiving/test_local_truck_chain.py
