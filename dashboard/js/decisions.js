@@ -205,7 +205,7 @@ async function loadDecisions() {
       const opts = a.options.map(o => `<label class="opt${o.recommended ? " rec" : ""}"><input type="radio" name="opt-${esc(c.uid)}" value="${esc(o.number)}"${o.recommended ? " checked" : ""}${off}>` +
         `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="${esc(costMeaning(c.kind, o)[1])}">${usd(o.costImpact)} ${costMeaning(c.kind, o)[0]}</span><span class="t" title="Work time">${hours(o.timeImpact)}</span><span class="ds">${esc(o.description)}</span></label>`).join("");
       const handoff = c.kind === "zone"
-        ? '<p class="muted">Outside weather: Open-Meteo. Indoor humidity: modeled with synthetic logger data. Check the named zone in person before moving stock.</p>'
+        ? '<p class="muted">The outside forecast is not an indoor reading. This estimate uses synthetic indoor logger data. Check the named zone before moving stock.</p>'
         : "";
       const wait = preview ? `<p class="muted">${esc(a.message)} These are the options SCO is storing; you can choose one in about a minute.</p>` : "";
       return `<div class="case"${firstId} data-issue="${esc(c.uid)}">${head}${fu}${workflowNote(c.workflow)}<p class="why">${esc(a.rootCause)}</p>${wait}${handoff}<div class="opts">${opts}</div>
