@@ -131,6 +131,27 @@ ClassMethod Replay(correlation As %String) As %DynamicObject
     if $$$ISERR(sc)||'$isobject($get(output)) quit {"state":"not-dispatched"}
     quit {"state":(output.Outcome),"session":(output.TraceSession)}
 }
+
+ClassMethod Trace(session As %Integer) As %DynamicArray
+{
+    set rows=[]
+    set st=##class(%SQL.Statement).%ExecDirect(,"SELECT SourceConfigName,TargetConfigName,MessageBodyClassName,MessageBodyId FROM Ens.MessageHeader WHERE SessionId = ? ORDER BY ID",session)
+    if '$isobject(st) quit rows
+    while st.%Next() {
+        set cls=st.%GetData(3),id=st.%GetData(4)
+        set row={"source":(st.%GetData(1)),"target":(st.%GetData(2)),"bodyClass":(cls),"bodyId":(id)}
+        if cls="BasketGuard.Proof.Despatch.Request" {
+            set msg=##class(BasketGuard.Proof.Despatch.Request).%OpenId(id)
+            if $isobject(msg) set row.correlation=msg.Correlation
+        }
+        if cls="BasketGuard.Proof.Despatch.Reply" {
+            set msg=##class(BasketGuard.Proof.Despatch.Reply).%OpenId(id)
+            if $isobject(msg) set row.correlation=msg.Correlation,row.outcome=msg.Outcome,row.session=msg.TraceSession
+        }
+        do rows.%Push(row)
+    }
+    quit rows
+}
 }
 """,
 }
@@ -163,19 +184,7 @@ def facts():
 
 def native_trace(session):
     assert re.fullmatch(r"[0-9]+", session), "Expected numeric native trace session ID"
-    cmd = ('set st=##class(%SQL.Statement).%ExecDirect(,"SELECT SourceConfigName,TargetConfigName,MessageBodyClassName,MessageBodyId '
-           'FROM Ens.MessageHeader WHERE SessionId = ? ORDER BY ID",'+session+')\n'
-           'while st.%Next() {\n'
-           ' set cls=st.%GetData(3),id=st.%GetData(4) write "TRACE:" for i=1:1:4 { write st.%GetData(i),"|" }\n'
-           ' if cls="BasketGuard.Proof.Despatch.Request" {\n'
-           '  set msg=##class(BasketGuard.Proof.Despatch.Request).%OpenId(id) if $isobject(msg) write msg.Correlation\n'
-           ' }\n'
-           ' if cls="BasketGuard.Proof.Despatch.Reply" {\n'
-           '  set msg=##class(BasketGuard.Proof.Despatch.Reply).%OpenId(id) if $isobject(msg) write msg.Correlation,"|",msg.Outcome,"|",msg.TraceSession\n'
-           ' }\n'
-           ' write !\n'
-           '}')
-    return iris(cmd, ("TRACE:",))
+    return decode('set r=##class(BasketGuard.Proof.Despatch.Service).Trace(' + session + ')')
 
 
 def main():
@@ -228,10 +237,11 @@ def main():
     assert receipt["state"] == "applied" and receipt["documentSha256"] and receipt["appliedBy"]
     # The named caller and receiver and the two exact typed bodies must appear in the *native* journal.
     trace = native_trace(good["session"])
-    assert sum("BG Proof Despatch Intake|BG Proof Despatch Receiver|BasketGuard.Proof.Despatch.Request|" in row for row in trace) == 1, trace
-    assert sum("BasketGuard.Proof.Despatch.Reply|" in row for row in trace) == 1, trace
-    assert len(trace) == 2 and all(good["correlation"] in row for row in trace), trace
-    assert any(row.endswith("|applied|" + good["session"]) for row in trace), trace
+    assert len(trace) == 2 and all(row.get("correlation") == good["correlation"] for row in trace), trace
+    request, reply = trace
+    assert request["source"] == "BG Proof Despatch Intake" and request["target"] == "BG Proof Despatch Receiver", trace
+    assert request["bodyClass"] == "BasketGuard.Proof.Despatch.Request" and reply["bodyClass"] == "BasketGuard.Proof.Despatch.Reply", trace
+    assert reply.get("outcome") == "applied" and str(reply.get("session")) == good["session"], trace
     assert decode(route + proof["confirmation"] + '")')["state"] == "refused"
     replay = decode('set r=##class(BasketGuard.Proof.Despatch.Service).Replay("' + good["correlation"] + '")')
     assert replay["state"] == "refused" and facts() == after and cli.run("show", good["receiptKey"]) == receipt
