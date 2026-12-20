@@ -8,7 +8,8 @@ import urllib.error
 import urllib.request
 
 import replay as r
-from receipt_lab import ASOF, TRUCK, PART
+TRUCK="d9882c88-e199-4d8b-a7c6-42243814230c"
+PART="PART001"
 
 APP=r.APP
 CLS="##class(BasketGuardSpike.ReceiptLab)."
