@@ -85,9 +85,9 @@ ClassMethod Install() As %Status
         do config.Items.Insert(item)
     }
     write !,"INSTALL: save SCO config",!
-    set sc=config.%Save() quit:$$ISERR(sc) sc
+    set sc=config.%Save() quit:$$$ISERR(sc) sc
     write !,"INSTALL: save SCO production class",!
-    set sc=config.SaveToClass() quit:$$ISERR(sc) sc
+    set sc=config.SaveToClass() quit:$$$ISERR(sc) sc
     write !,"INSTALL: activate SCO production items",!
     quit ##class(Ens.Director).UpdateProduction(10,1)
 }
