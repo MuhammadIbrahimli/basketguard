@@ -38,11 +38,12 @@ ClassMethod PlanJSON(crew As %Integer = 6, hours As %Numeric = 8) As %String [ L
     for i, task in enumerate(out["today"], 1):
         record = saved.get(f"WO-{str(asof)[:10]}-{i:03d}")
         label = (task["task"] + (f' (lot {task["lot"]})' if task.get("lot") else ""))[:256]
-        if (record and record["state"] == "planned" and record["kind"] == task["kind"] and record["task"] == label
+        if (record and record["state"] in ("planned", "done") and record["kind"] == task["kind"] and record["task"] == label
                 and record["crewHours"] == task["hours"]
                 and instant(record["startAt"]) == instant(task["startUtc"])
                 and instant(record["endAt"]) == instant(task["endUtc"])):
             task["workOrder"] = record["uid"]
+            task["workOrderState"] = record["state"]
     out["confirmation"] = json.loads(iris.cls("BasketGuard.Shift").ConfirmationJSON(str(asof)[:10]))
     return json.dumps(out, default=str)
 }

@@ -137,7 +137,9 @@ function shiftTaskEvidence(task, isStatic) {
     error:"SCO Workflow could not apply the decision", fallback:"No active Workflow Inbox task; direct SCO fallback"})[ref.workflow];
   const issue = ref.issue ? `SCO issue <code>${esc(ref.issue)}</code>` : "";
   const review = ref.issue && !isStatic ? ` · <a href="#issue-${encodeURIComponent(ref.issue)}">Review this issue</a>` : "";
-  const work = task.workOrder ? `Saved in SCO as <code>${esc(task.workOrder)}</code> · planned, not executed` : "Proposed work · not saved or executed";
+  const work = task.workOrderState === "done" && task.workOrder
+    ? `SCO work order <code>${esc(task.workOrder)}</code> · reported done by the operator`
+    : task.workOrder ? `Saved in SCO as <code>${esc(task.workOrder)}</code> · planned, not executed` : "Proposed work · not saved or executed";
   return `<small class="muted" style="overflow-wrap:anywhere">${work}${issue ? "<br>" + issue + (status ? " · " + status : "") + review : "<br>No open SCO issue linked yet"}</small>`;
 }
 function shiftConfirmPanel(d, isStatic) {
@@ -183,7 +185,7 @@ async function loadShift() {
     const later = d.nextShift.length ? `<details><summary>Does not fit today: ${d.nextShift.length} tasks, ${d.nextShiftHours} crew-hours${d.waitCost >= 1 ? `, waiting costs about ${usd(d.waitCost)}` : ", none loses money by waiting a day"}</summary><table><tr><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th>If it waits</th></tr>` +
       d.nextShift.map(t => `<tr><td>${esc(t.task)}<br>${shiftTaskEvidence(t, STATIC)}</td><td class="n">${t.hours} h</td><td class="when">${esc(t.deadline)}</td><td>${t.waitCost >= 1 ? usd(t.waitCost) + " lost: " : ""}${esc(t.waitWhy)}</td></tr>`).join("") + "</table></details>" : "";
     const saved = d.saved && d.saved.length ? `<p>${tag("good", d.saved.length + " work orders saved in SCO")} <a href="${STATIC ? staticFile("/shift?crew=6&hours=8") : API + "/sco/bgworkorders"}" target="_blank" rel="noopener">see them as SCO records</a>. Saving records work to do. It does not approve a decision, call a supplier, move stock or mark anything complete.</p>` : "";
-    const next = d.today[0];
+    const next = d.today.find(t => t.workOrderState !== "done");
     const leadTask = next ? `<div><h3>Start here · ${esc(next.deadline)} deadline</h3><p><b>${esc(next.task)}</b><br>${shiftTaskEvidence(next, STATIC)}</p></div>` : "";
     $("shift").className = "";
     $("shift").innerHTML = `<p class="lead">${esc(d.headline)}</p><p class="muted">${usd(d.protectedToday)} in estimated stock and order value addressed by today’s plan, ${d.shiftStart} to ${d.shiftEnd}, ${esc(d.timesAre)}. ${d.lateTasks ? d.lateTasks + " task" + (d.lateTasks === 1 ? "" : "s") + " finish after their deadline; add people or hours. " : "All scheduled tasks fit before their deadlines. "}Tasks run in order of deadline, then estimated value per crew-hour.</p>${leadTask}${saved}` +

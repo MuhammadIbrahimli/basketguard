@@ -210,7 +210,7 @@ payload = {"performed": True, "proof": new_call["proof"], "note": "I made the ca
 wrong, _ = call(A + "/shift/" + non_call["uid"] + "/confirm-call", "POST", payload)
 not_performed, _ = call(path_call, "POST", {**payload, "performed": False})
 check("a lot/zone order or unperformed call cannot enter the call audit", wrong == 409 and not_performed == 400, (wrong, not_performed))
-_, shipment_before = call(A + "/sco/supplyshipments?limit=1")
+get_before, shipment_before = call(A + "/sco/supplyshipments")
 _, before_call_issue = call(A + "/decisions")
 with ThreadPoolExecutor(max_workers=2) as pool:
     results = list(pool.map(lambda _: call(path_call, "POST", payload), range(2)))
@@ -222,11 +222,13 @@ history = [r for r in after["confirmation"]["history"] if r["uid"] == new_call["
 check("reload reads native done state and one authenticated audit entry",
       len(done) == 1 and len(history) == 1 and history[0]["confirmedBy"].lower() == os.environ.get("IRIS_AUTH", "superuser:SYS").split(":",1)[0].lower()
       and history[0]["confirmedAtUtc"].endswith("Z") and history[0]["note"] == payload["note"]
-      and not after["confirmation"]["eligible"], (done, history))
-_, shipment_after = call(A + "/sco/supplyshipments?limit=1")
+      and not after["confirmation"]["eligible"]
+      and any(t.get("workOrder") == new_call["uid"] and t.get("workOrderState") == "done" for t in after["today"]), (done, history))
+get_after, shipment_after = call(A + "/sco/supplyshipments")
 _, after_call_issue = call(A + "/decisions")
 check("reporting the call did not change shipments or record an issue decision",
-      shipment_before == shipment_after and before_call_issue["done"] == after_call_issue["done"])
+      get_before == get_after == 200 and isinstance(shipment_before, list) and bool(shipment_before)
+      and shipment_before == shipment_after and before_call_issue["done"] == after_call_issue["done"])
 code, gone = call(A + "/shift", "DELETE")
 code2, orders = call("/api/SC/scdata/v1/bgworkorders")
 check("Remove deletes the saved schedule, not the separate audit", code == 200 and gone["removed"] == len(native) and orders == [], (gone, orders))
