@@ -213,6 +213,42 @@ check("Reset clears B's own sample", reset_code == 200 and json.loads(reset_body
       and partner_state_code == 200 and not json.loads(partner_state_body).get("active"),
       (reset_code, reset_body[:600], state_code, state_body[:600]))
 
+# The fictional reply is isolated and tied to the already recorded exact chase.
+if uid_a:
+    response_path = primary + "/decisions/" + uid_a + "/sample-truck-response/"
+    s = decision_state(A, primary)["done"][0]["truckResponse"]
+    check("same truck awaits response, with request separate from estimate",
+          s.get("state") == "awaiting" and s.get("sampleAvailable") and
+          s.get("requested") == "2026-12-14T08:00:00Z" and s.get("estimatedAfter") == "2026-12-08T09:00:00Z", s)
+    truck_path = primary + "/sco/supplyshipments/" + s["shipment"]
+    native = json.loads(call(A, truck_path)[2])
+    check("other visitor cannot submit a reply to the first warehouse",
+          call(D, response_path + "confirmed", "POST")[0] == 423)
+    check("fixture rejects any supplied payload before changing the same truck",
+          call(A, response_path + "confirmed", "POST", {"eta": "2030-01-01"})[0] == 400)
+    check("fixture rejects a chase Issue from another warehouse",
+          call(A, primary + "/decisions/" + uid_b + "/sample-truck-response/confirmed", "POST")[0] == 404)
+    status, _, raw = call(A, response_path + "confirmed", "POST")
+    response = json.loads(raw)
+    after = json.loads(call(A, truck_path)[2])
+    fields = ("requestedTimeOfArrival", "committedTimeOfArrival", "actualTimeOfArrival")
+    check("mock confirmation updates only estimated ETA on the same truck and Issue",
+          status == 200 and response.get("sample") is True and response.get("issue") == uid_a and
+          response.get("shipment") == s["shipment"] and response.get("noContactFromApp") is True and
+          response.get("modeledOrdersEarlier", 0) > 0 and
+          after.get("estimatedTimeOfArrival") == "2026-12-14T08:00:00Z" and
+          all(after.get(k) == native.get(k) for k in fields), (status, response, after))
+    check("replayed or conflicting response cannot write again",
+          call(A, response_path + "refused", "POST")[0] == 409)
+    status, _, raw = call(A, primary + "/decisions/" + uid_a + "/undo", "POST", {})
+    reversed_truck = json.loads(call(A, truck_path)[2])
+    receipt = next((r for r in decision_state(A, primary)["done"] if r.get("issue") == uid_a), {})
+    check("Undo restores native request and ETA and keeps the prior reply auditable",
+          status == 200 and json.loads(raw).get("reopenedIssue") not in (None, "", uid_a) and
+          reversed_truck.get("requestedTimeOfArrival") == "2026-12-10T09:00:00Z" and
+          reversed_truck.get("estimatedTimeOfArrival") == native.get("estimatedTimeOfArrival") and
+          receipt.get("truckResponse", {}).get("undone") is True, (status, raw[:500], reversed_truck))
+
 # SCO's master task runs in the copies one at a time. When they ran in the same minute, SCO closed
 # open issues as "no longer valid" by itself and raised empty KPI issues a few minutes later.
 for who, app in ((A, primary), (B, secondary), (C, "/api/basketguard-3")):

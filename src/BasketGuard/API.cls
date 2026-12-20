@@ -46,6 +46,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/decisions" Method="GET" Call="DecisionsState"/>
   <Route Url="/decisions/:uid/documents/:docId" Method="GET" Call="DecisionDocument"/>
   <Route Url="/decisions/:uid/undo" Method="POST" Call="UndoDecision"/>
+  <Route Url="/decisions/:uid/sample-truck-response/:outcome" Method="POST" Call="SampleTruckResponse"/>
   <Route Url="/decisions/:uid" Method="POST" Call="Decide"/>
   <Route Url="/demo/state" Method="GET" Call="DemoState"/>
   <Route Url="/demo/reset" Method="POST" Call="DemoReset"/>
@@ -550,6 +551,26 @@ ClassMethod LiveUndoDecision(uid As %String) As %Status [ Private ]
     do r.%Remove("httpStatus")
     write r.%ToJSON()
     quit $$$OK
+}
+
+/// POST /decisions/{uid}/sample-truck-response/{outcome} — replay only a fixed confirmed/refused example for the exact chased truck.
+/// Requires an isolated demo warehouse, an active prior chase for the seeded truck and no request body. No external message or stock receipt.
+ClassMethod SampleTruckResponse(uid As %String, outcome As %String) As %Status
+{
+    if '$match(uid, "[a-zA-Z0-9-]{1,256}") quit ..BadRequest("Use the exact Issue identifier.")
+    if (outcome '= "confirmed") && (outcome '= "refused") quit ..BadRequest("Use confirmed or refused.")
+    quit ..LeaseRoute("LiveSampleTruckResponse", "write", uid_"|"_outcome)
+}
+
+ClassMethod LiveSampleTruckResponse(key As %String) As %Status [ Private ]
+{
+    set uid = $piece(key, "|", 1), outcome = $piece(key, "|", 2)
+    if $isobject(%request.Content) && (%request.Content.Size > 0) quit ..BadRequest("The fixed demo response does not accept a request body.")
+    set r = ##class(BasketGuard.Decisions).RecordSampleTruckResponse(uid, outcome)
+    set %response.Status = r.httpStatus
+    do r.%Remove("httpStatus")
+    write r.%ToJSON()
+    quit $$OK
 }
 
 /// GET /demo/inbound-notice — read the receipt and forecast comparison for the bundled sample.
