@@ -37,7 +37,7 @@ def truck(q):
 
 
 def manifest(q):
-    return [{"line":str(uid),"part":str(item),"poLine":str(po or ""), "shipped":int(qty),"uom":str(uom)}
+    return [{"line":str(uid),"part":str(item),"poLine":str(po or ""), "shipped":int(Decimal(str(qty))),"uom":str(uom)}
             for uid,item,po,qty,uom in q("SELECT uid,productId,purchaseOrderLineId,quantityShipped,unitOfMeasure FROM SC_Data.SupplyShipmentLine "
                                        "WHERE %EXACT(supplyShipmentId)=? ORDER BY lineNumber,uid",TRUCK)
             if Decimal(str(qty)).is_finite() and Decimal(str(qty))==int(Decimal(str(qty))) and Decimal(str(qty))>0]
@@ -165,7 +165,7 @@ def execute(iris,issue,body,forced):
         rows=lots(q)
         expected_rows=sorted(((PREFIX+x["lot"],x["part"],WH,x["lot"],x["expiry"],x["accepted"],x["uom"])
                              for x in batch if x["accepted"]))
-        columns=("uid","productId","siteLocationId","lotNumber","expirationDate","quantity","unitOfMeasure")
+        columns=("uid","productId","siteLocationId","lotNumber","expirationDate","quantity","quantityUom")
         if sorted(tuple(x[k] for k in columns) for x in rows)!=expected_rows:
             raise ValueError("Native accepted lots differ from the exact operator disposition")
         updated=plan_state(q,lines)
