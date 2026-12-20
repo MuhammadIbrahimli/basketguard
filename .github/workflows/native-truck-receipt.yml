@@ -6,6 +6,7 @@ on:
       - "examples/native-sam/receipt_probe.py"
       - "examples/native-sam/ReceiptLab.cls"
       - "examples/native-sam/receipt_lab.py"
+      - "examples/native-sam/run_receipt_lab.py"
 permissions:
   contents: read
 jobs:
@@ -24,8 +25,15 @@ jobs:
           YAML
           docker compose -f docker-compose.yml -f /tmp/bg-receiving-cap.yml up -d --wait --wait-timeout 190
           test "$(docker inspect -f '{{.HostConfig.Memory}}' "$(docker compose ps -q sco)")" = 2147483648
-      - name: Read installed native schema and exact source lines
-        run: python3 examples/native-sam/receipt_probe.py
+      - name: Compile the disposable receipt adapter
+        run: |
+          docker compose exec -T sco iris session IRIS -U SC <<'OS' | tee /tmp/bg-receiving-compile
+          set x=$system.OBJ.Load("/opt/basketguard/examples/native-sam/ReceiptLab.cls","ck") write !,"RECEIVING-COMPILE:",$system.Status.IsOK(x),! do:$system.Status.IsError(x) $system.Status.DisplayError(x)
+          halt
+          OS
+          grep -q RECEIVING-COMPILE:1 /tmp/bg-receiving-compile
+      - name: Read native schema and prove exact synthetic receiving and rollback
+        run: python3 examples/native-sam/run_receipt_lab.py
       - name: Dispose the isolated database
         if: always()
         run: |
