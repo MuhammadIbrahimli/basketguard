@@ -53,19 +53,20 @@ ClassMethod Cost(part As %String, ctx As %DynamicObject, snapshot As SC.Core.Ana
         if r.%SQLCODE<0 throw ##class(%Exception.General).%New(r.%Message)
         set ans=0
         while r.%Next() { set ans=ans+(+r.%GetData(1)) }
-        quit ans
     } catch ex {
         throw ##class(%Exception.General).%New("SAM cost: "_$system.Status.GetErrorText(ex.AsStatus()))
     }
+    quit ans
 }
 
 ClassMethod Ready(asOf As %String, part As %String, ctx As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %String
 {
     try {
-        quit ..ReadyCalc(asOf,part,snapshot)
+        set ans=..ReadyCalc(asOf,part,snapshot)
     } catch ex {
         throw ##class(%Exception.General).%New("SAM ready: "_$system.Status.GetErrorText(ex.AsStatus()))
     }
+    quit ans
 }
 
 ClassMethod SnapshotRows(snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot, sql As %String, args As %String) As %String
@@ -79,10 +80,10 @@ ClassMethod SnapshotRows(snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapsho
             for col=1:1:width { do row.%Push(r.%GetData(col),"string") }
             do out.%Push(row)
         }
-        quit out.%ToJSON()
     } catch ex {
         throw ##class(%Exception.General).%New($extract(sql,1,150)_": "_$system.Status.GetErrorText(ex.AsStatus()))
     }
+    quit out.%ToJSON()
 }
 
 ClassMethod ReadyCalc(asOf As %String, part As %String, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %String [ Language = python ]
