@@ -3,14 +3,14 @@
   "cases": [
     {
       "evidence": {
-        "commit": "11941a68e65c8bcfbf1183d75afc598fd4246563",
+        "commit": "2f1cc40a60a5125c4e44f646abbe99b00f68ea80",
         "container": "containers.intersystems.com/intersystems/supplychainorchestrator-community@sha256:b3f81d4a530251b9ed937125599b5f9c1fbde8f9b965b1a9f2098ec1febf6197",
-        "elapsedSeconds": 22.83,
-        "nativeEnd": "2026-12-20T11:31:40.495Z",
-        "nativeRunId": "DFD19ED6-FC68-11F1-BCE4-9A0A88C82051",
-        "nativeStart": "2026-12-20T11:31:36.929Z",
-        "observedWaitSeconds": 22.19,
-        "run": "50619303102"
+        "elapsedSeconds": 11.52,
+        "nativeEnd": "2026-12-20T11:40:07.42Z",
+        "nativeRunId": "152DA3B9-FC6A-11F1-8E38-AA85A96D6D9F",
+        "nativeStart": "2026-12-20T11:40:01.087Z",
+        "observedWaitSeconds": 10.23,
+        "run": "50620151801"
       },
       "model": {
         "asOf": "2026-12-14 08:00:00",
@@ -30,19 +30,19 @@
           "key": "wait",
           "purchaseCostUsd": "0.00",
           "ready": 36,
-          "snapshotId": "EAB7B589-FC68-11F1-BCE4-9A0A88C82051"
+          "snapshotId": "17401AB9-FC6A-11F1-8E38-AA85A96D6D9F"
         },
         {
           "key": "early",
           "purchaseCostUsd": "0.00",
           "ready": 203,
-          "snapshotId": "EB17DCB0-FC68-11F1-BCE4-9A0A88C82051"
+          "snapshotId": "17F061F2-FC6A-11F1-8E38-AA85A96D6D9F"
         },
         {
           "key": "buy",
           "purchaseCostUsd": "125.00",
           "ready": 36,
-          "snapshotId": "EBCD819C-FC68-11F1-BCE4-9A0A88C82051"
+          "snapshotId": "193ABC48-FC6A-11F1-8E38-AA85A96D6D9F"
         }
       ],
       "recommended": "early",
