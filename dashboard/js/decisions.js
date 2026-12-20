@@ -332,7 +332,18 @@ async function loadDecisions(response) {
     if (d.lastFailure) submittedDecisions.delete(d.lastFailure.issue);
     const awaiting = d.open.some(c => submittedDecisions.has(c.uid));
     if ((d.pending || awaiting) && !STATIC) pollTimer = setTimeout(loadDecisionPair, 5000);
-  } catch (e) { if (isLatest()) $("cases").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  } catch (e) {
+    if (!isLatest()) return;
+    const cases = $("cases"), done = $("done");
+    cases.innerHTML = `<p class="err" role="status">Could not confirm current SCO decisions. ${esc(e.message)}</p>`;
+    $("stake").innerHTML = "";
+    done.hidden = true;
+    done.innerHTML = "";
+    // The old controls are no longer present. A valid response must redraw, even if
+    // its markup equals the last successful response before the failed read.
+    delete cases.dataset.drawn;
+    delete done.dataset.drawn;
+  }
 }
 async function decide(b) {
   const uid = b.dataset.uid, pick = document.querySelector(`input[name="opt-${CSS.escape(uid)}"]:checked`);
