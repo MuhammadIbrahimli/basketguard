@@ -107,7 +107,7 @@ async function loadPartnerSample() {
   catch (_) { partnerReplayReady = false; $("previewPartnerSample").hidden = true; $("ownDespatch").hidden = true; }
   syncPartnerReplayLink();
 }
-async function loadAll() { wireSources(); await Promise.all([loadChristmas(), loadTiles(), loadDecisionPair(), loadHumidity(), loadRevenue(), loadZones(), loadShift(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
+async function loadAll() { wireSources(); await Promise.all([loadChristmas(), loadTiles(), loadDecisionPair().then(loadShift), loadHumidity(), loadRevenue(), loadZones(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
 $("findLot").onclick = findLot;
 $("planShift").onclick = () => run("planShift", loadShift, why => $("shift").innerHTML = `<p class="err">${esc(why)}</p>`);
 $("saveShift").onclick = () => run("saveShift", async () => {

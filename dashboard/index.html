@@ -34,7 +34,7 @@
       </div>
       <p class="brief-source" id="briefStatus">Checking the current warehouse plan…</p>
     </div>
-    <p class="brief-note">Order value is not money saved. /*BG_BRIEF_LINKS*/</p>
+    <p class="brief-note">Order value is not money saved. <a href="#shiftSec">Open the shift queue</a> · /*BG_BRIEF_LINKS*/</p>
   </section>
     <!-- NATIVE_SAM_EXAMPLE_BEGIN -->
     <section class="judgepath" id="scoSamExample">
@@ -109,9 +109,9 @@
       </details>
     </section>
 
-    <section class="shiftsec" id="shiftSec"><h2 class="sec">Your crew today: the recommended work, fitted into the shift</h2>
+    <section class="shiftsec" id="shiftSec"><h2 class="sec">Shift queue: what your crew should do next</h2>
       <div class="ctl"><label>People <input type="number" id="crew" min="1" max="50" value="6"></label><span>×</span><label>Hours each <input type="number" id="shiftHours" min="1" max="12" step="0.5" value="8"></label><button id="planShift" class="ghost">Re-plan</button><button id="saveShift">Save as SCO work orders</button><button id="removeShift" class="ghost">Remove saved work orders</button></div>
-      <div id="shift" class="muted">Loading…</div>
+      <div id="shift" class="muted" aria-live="polite">Checking the crew plan… <a data-src="/shift?crew=6&amp;hours=8">Read the crew plan as JSON</a>.</div>
       <p class="src">Source: <a data-src="/shift?crew=6&amp;hours=8">GET /shift</a> · the recommended options above, crew and clock; Save writes SC_Data.BGWorkOrder (an SCO custom object) through SCO's Data Model API</p>
     </section>
 
