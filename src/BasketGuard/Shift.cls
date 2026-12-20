@@ -89,9 +89,11 @@ ClassMethod SaveLocked(crew As %Integer, hours As %Numeric) As %DynamicObject [ 
     set plan = ..Plan(crew, hours), day = $extract(plan.asOf, 1, 10)
     // UIDs identify positions, not stable tasks across plans. Do not replace a day
     // once a native row is done. Confirmation and Save hold the same decision lock.
-    &sql(SELECT COUNT(*) INTO :finished FROM SC_Data.BGWorkOrder WHERE planDay = :day AND state = 'done')
-    $$$ThrowOnError($select(SQLCODE = 0: $$$OK, 1: $$$ERROR($$$GeneralError, "Could not verify completed work orders.")))
-    if finished > 0 quit {"httpStatus": 409, "error": "This saved shift includes completed work. Nothing was replaced. You can still preview a new crew plan."}
+    // BGWorkOrder is generated during install; defer resolving the table until Save.
+    set completed = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS finished FROM SC_Data.BGWorkOrder WHERE planDay = ? AND state = 'done'", day)
+    if '$isobject(completed) { $$$ThrowOnError($$$ERROR($$$GeneralError, "Could not verify completed work orders.")) }
+    if 'completed.%Next() { $$$ThrowOnError($$$ERROR($$$GeneralError, "Could not verify completed work orders.")) }
+    if completed.finished > 0 quit {"httpStatus": 409, "error": "This saved shift includes completed work. Nothing was replaced. You can still preview a new crew plan."}
     set removed = ..RemoveLocked(day), n = 0, err = ""
     set ^BasketGuard("shiftGeneration") = $get(^BasketGuard("shiftGeneration")) + 1
     set it = plan.today.%GetIterator()
