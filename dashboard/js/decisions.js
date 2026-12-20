@@ -4,7 +4,7 @@ let LEDE = "", pollTimer = null;
 const KINDS = {zone: ["bad", "Damp air (next 48 h; sample zone sensors)"], shortage: ["bad", "Short part"], expiry: ["warn", "Spoiling stock"]};
 // What an option's dollar figure is: money spent, stock still at risk, or stock or orders lost. Never summed across kinds.
 function costMeaning(kind, o) {
-  if (kind === "zone") return ["still at risk", "Stock value that stays above its humidity limit after this option"];
+  if (kind === "zone") return ["modeled at risk", "Value of stock forecast to remain above its humidity limit if you choose this option; not measured damage"];
   if (kind === "expiry") return ["lost", "Stock value lost to expiry after this option (local sales assumed to bring back about half of cost)"];
   if (/^Buy /.test(o.name)) return ["spent", "Money spent on the extra units, at what CrunchCo usually pays"];
   return o.costImpact > 0 ? ["of orders lost", "Store orders that stay unpacked after this option"] : ["spent", "No money spent; the work time is beside it"];
@@ -66,6 +66,8 @@ function decisionRecord(x) {
     <p>This choice changed ${scoRecords.size} SCO record(s).${x.undoneAt ? " These are the original changes, now undone." : ""}</p>` +
     [...groups].map(([name, g]) => `<p><b>${esc(name)} (${g.records.size})</b></p><ul>` +
       g.fields.map(v => `<li>${esc(v.table)} · ${esc(v.id)} · ${esc(v.field)}: ${esc(v.old ?? "empty")} → ${esc(v.new ?? "empty")}</li>`).join("") + "</ul>").join("") + "</details>" : "";
+  const exposureNote = x.kind === "zone" && changes.length
+    ? "<p class=\"muted\">Changed fields show what SCO recorded. They do not measure spoilage avoided.</p>" : "";
   const docs = Array.isArray(x.documents) ? x.documents : [];
   const docList = docs.length ? docs.map(d => {
     const label = esc(d.id) + " (" + esc(d.status) + ")";
@@ -84,7 +86,7 @@ function decisionRecord(x) {
     (ck.detail ? ` <b>${esc(ck.detail)}</b>` : "") + (ck.followUpIssue ? ` SCO raised follow-up issue <span class="id">${esc(ck.followUpIssue)}</span> above.` : "") +
     (ck.state === "waiting" && !STATIC ? ` <button type="button" class="ghost checkBtn" data-asof="${esc(String(ck.dueAsOf).slice(0, 10))}">Move the plan date to ${esc(fmtDay(ck.dueAsOf))} and check</button>` : "") + "</p>";
   return `<li>${tag("good", (KINDS[x.kind] || ["", x.kind])[1])} <b>${esc(x.optionName)}</b>: ${esc(x.summary || "")}
-    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.${x.lateCallback ? " SCO accepted this choice but its workflow callback was late, so BasketGuard carried out the accepted choice itself." : ""}</span>${checkLine}${plannedDispatchProof(changes, !!x.undoneAt)}${detail}${docLinks}${undo}</li>`;
+    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.${x.lateCallback ? " SCO accepted this choice but its workflow callback was late, so BasketGuard carried out the accepted choice itself." : ""}</span>${checkLine}${plannedDispatchProof(changes, !!x.undoneAt)}${detail}${exposureNote}${docLinks}${undo}</li>`;
 }
 async function undoDecision(b) {
   const msg = $("undoStatus");
@@ -137,20 +139,19 @@ async function loadShift() {
     const d = await get(`/shift?crew=${crew}&hours=${hrs}`);
     if (!fresh()) return;
     const row = t => `<tr><td class="when">${esc(t.start)}–${esc(t.end.replace(/^\w+ /, ""))}</td><td>${esc(t.task)}${t.lot ? `<br><span class="muted id" style="font-size:12px;word-break:break-all">lot ${esc(t.lot)}</span>` : ""}<br><span class="muted">${esc(t.why)}</span></td><td class="n">${t.hours < 0.1 ? "under 0.1" : t.hours} h</td><td class="when">${esc(t.deadline)}${t.late ? " " + tag("bad", "late") : ""}</td><td class="n">${t.protects ? usd(t.protects) : "–"}</td></tr>`;
-    const head = `<table><tr><th>When</th><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th class="n">Protects</th></tr>`;
-    const kinds = (d.byKind || []).length ? `<table><tr><th>Work today</th><th class="n">Tasks</th><th class="n">Crew-hours</th><th class="n" title="Crew-hours divided by the shift length">People for the shift</th><th>Must finish by</th><th class="n">Protects</th></tr>` +
+    const head = `<table><tr><th>When</th><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th class="n">Estimated value</th></tr>`;
+    const kinds = (d.byKind || []).length ? `<table><tr><th>Work today</th><th class="n">Tasks</th><th class="n">Crew-hours</th><th class="n" title="Crew-hours divided by the shift length">People for the shift</th><th>Must finish by</th><th class="n">Estimated value</th></tr>` +
       d.byKind.map(g => `<tr><td>${esc(g.work)}</td><td class="n">${g.tasks}</td><td class="n">${g.hours} h</td><td class="n">${g.people}</td><td class="when">${esc(g.finishBy)}</td><td class="n">${g.protects ? usd(g.protects) : "–"}</td></tr>`).join("") + "</table>" : "";
     const later = d.nextShift.length ? `<details><summary>Does not fit today: ${d.nextShift.length} tasks, ${d.nextShiftHours} crew-hours${d.waitCost >= 1 ? `, waiting costs about ${usd(d.waitCost)}` : ", none loses money by waiting a day"}</summary><table><tr><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th>If it waits</th></tr>` +
       d.nextShift.map(t => `<tr><td>${esc(t.task)}</td><td class="n">${t.hours} h</td><td class="when">${esc(t.deadline)}</td><td>${t.waitCost >= 1 ? usd(t.waitCost) + " lost: " : ""}${esc(t.waitWhy)}</td></tr>`).join("") + "</table></details>" : "";
     const saved = d.saved && d.saved.length ? `<p>${tag("good", d.saved.length + " work orders saved in SCO")} <a href="${STATIC ? staticFile("/shift?crew=6&hours=8") : API + "/sco/bgworkorders"}" target="_blank" rel="noopener">see them as SCO records</a></p>` : "";
     $("shift").className = "";
-    $("shift").innerHTML = `<p class="lead">${esc(d.headline)}</p><p class="muted">${usd(d.protectedToday)} of stock and orders protected today, ${d.shiftStart} to ${d.shiftEnd}, ${esc(d.timesAre)}. ${d.lateTasks ? d.lateTasks + " task" + (d.lateTasks === 1 ? "" : "s") + " finish after their deadline; add people or hours. " : "Every task fits before its deadline. "}Tasks run in order of deadline, then dollars protected per crew-hour.</p>${saved}` +
+    $("shift").innerHTML = `<p class="lead">${esc(d.headline)}</p><p class="muted">${usd(d.protectedToday)} in estimated stock and order value addressed by today’s plan, ${d.shiftStart} to ${d.shiftEnd}, ${esc(d.timesAre)}. ${d.lateTasks ? d.lateTasks + " task" + (d.lateTasks === 1 ? "" : "s") + " finish after their deadline; add people or hours. " : "Every task fits before its deadline. "}Tasks run in order of deadline, then estimated value per crew-hour.</p>${saved}` +
       (d.today.length ? kinds + `<details><summary>Timed list of the ${d.today.length} tasks today</summary>${head}${d.today.map(row).join("")}</table></details>` : `<p>No open problem needs crew time today.</p>`) +
       later + `<p class="muted" style="font-size:12.5px">${esc(d.assumptions)}</p>`;
   } catch (e) { if (fresh()) $("shift").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 // Display existing SCO decisions and the matching Monday totals. No new shift history or planning rules.
-let briefDecisions, briefMonday;
 function shiftBriefText(decisions, monday) {
   const first = decisions.open[0];
   const choice = first?.analysis?.options?.find(o => o.recommended);
@@ -158,9 +159,10 @@ function shiftBriefText(decisions, monday) {
   const matched = shortage && first.title.startsWith(shortage.name) && Number(first.atStake) === Number(shortage.valueAtRisk);
   const statement = choice?.description?.startsWith("A truck with ") ? choice.description.split(/\.\s/, 1)[0] + "." : "";
   const requestsArrival = first?.kind === "shortage" && choice?.description?.includes("In SCO this records the requested arrival");
+  const requested = requestsArrival ? choice.description.match(/In SCO this records the requested arrival \(([^()\r\n]{1,48})\) on the truck/)?.[1] : null;
   return {
     change: statement || first?.followUp || "No previous-shift comparison is saved. The full plan below shows what is open now.",
-    action: requestsArrival ? `${choice.name}. Follow up with the supplier yourself. SCO records a requested arrival, not a message or confirmation.` : choice?.name || (first ? first.analysis?.recommendation || "Review the first open issue." :
+    action: requestsArrival ? `${choice.name}. Follow up with the supplier yourself${requested ? "; ask for " + requested : ""}. SCO records a requested arrival, not a message or confirmation.` : choice?.name || (first ? first.analysis?.recommendation || "Review the first open issue." :
       decisions.pending ? "SCO is updating the plan." : "No decision is waiting."),
     orders: matched
       ? `${num(shortage.ordersAtRisk)} ${shortage.ordersAtRisk === 1 ? "order waits" : "orders wait"} for ${shortage.name} · ${Number(shortage.valueAtRisk).toLocaleString("en-US", {style:"currency",currency:"USD"})}. Could be unblocked if the part arrives; delivery is not confirmed.`
@@ -168,21 +170,54 @@ function shiftBriefText(decisions, monday) {
     review: Boolean(first)
   };
 }
-function renderShiftBrief() {
-  if (!briefDecisions) return;
-  const b = shiftBriefText(briefDecisions, briefMonday);
+function renderShiftBrief(decisions, monday) {
+  const b = shiftBriefText(decisions, monday);
   $("briefChange").textContent = b.change;
   $("briefAction").textContent = b.action;
   $("briefOrders").textContent = b.orders;
-  $("briefReview").hidden = !b.review;
+  $("briefReview").hidden = !b.review || !$("firstDecision");
+  $("briefSource").textContent = STATIC ? "Saved read-only replay · " + decisions.asOf : ("Current SCO plan" + ($("briefSnapshot") ? " (contest sample)" : "") + " · " + decisions.asOf + " warehouse time.");
+  const example = $("briefSnapshot");
+  if (example) example.hidden = true;
+  $("briefStatus").hidden = true;
+  $("briefLive").hidden = false;
 }
 
-async function loadDecisions() {
+function showBriefUnavailable(message) {
+  $("briefLive").hidden = true;
+  const example = $("briefSnapshot");
+  if (example) {
+    example.hidden = false;
+    $("briefCopyStatus").textContent = message + " Showing the saved example only.";
+  }
+  $("briefStatus").textContent = message;
+  $("briefStatus").hidden = false;
+}
+
+async function loadDecisionPair() {
+  const isLatest = latestOnly("shift-brief");
+  const decisions = get("/decisions"), monday = get("/monday");
+  const cards = loadDecisions(decisions), plan = loadMonday(monday);
+  try {
+    const [d, m] = await Promise.all([decisions, monday]);
+    if (isLatest() && !demoBusy) {
+      if (typeof d.asOf !== "string" || d.asOf !== m.asOf || !Array.isArray(d.open) || !Array.isArray(m.shortages)) {
+        showBriefUnavailable("The SCO decision and plan do not match yet.");
+      } else {
+        renderShiftBrief(d, m);
+      }
+    }
+  } catch (_) {
+    if (isLatest() && !demoBusy) showBriefUnavailable("Could not confirm the warehouse brief.");
+  }
+  await Promise.all([cards, plan]);
+}
+
+async function loadDecisions(response) {
   const isLatest = latestOnly("decisions");
   try {
-    const d = await get("/decisions");
+    const d = await response;
     if (!isLatest()) return;
-    briefDecisions = d; renderShiftBrief();
     LEDE = d.headline;
     // A short heading: the first sentence says what waits; the next sentences say what to do.
     const cut = d.headline.search(/\.\s/);
@@ -203,9 +238,9 @@ async function loadDecisions() {
       if (a.status !== "ready" && !preview) return `<div class="case"${firstId}>${head}${fu}${workflowNote(c.workflow)}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
       const off = preview ? " disabled" : "";
       const opts = a.options.map(o => `<label class="opt${o.recommended ? " rec" : ""}"><input type="radio" name="opt-${esc(c.uid)}" value="${esc(o.number)}"${o.recommended ? " checked" : ""}${off}>` +
-        `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="${esc(costMeaning(c.kind, o)[1])}">${usd(o.costImpact)} ${costMeaning(c.kind, o)[0]}</span><span class="t" title="Work time">${hours(o.timeImpact)}</span><span class="ds">${esc(o.description)}</span></label>`).join("");
+        `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="${esc(costMeaning(c.kind, o)[1])}">${usd(o.costImpact)} ${costMeaning(c.kind, o)[0]}</span><span class="t" title="Work time">${hours(o.timeImpact)}</span><span class="ds">${esc(c.kind === "zone" ? o.description.replace(/Protects (\$[\d,.]+) of stock/, "Moves $1 of modeled stock exposure to dry zones") : o.description)}</span></label>`).join("");
       const handoff = c.kind === "zone"
-        ? '<p class="muted">The outside forecast is not an indoor reading. This estimate uses synthetic indoor logger data. Check the named zone before moving stock.</p>'
+        ? '<p class="muted">The outside forecast is not an indoor reading. These are modeled exposure estimates from synthetic indoor logger data, not confirmed spoilage. Check the named zone before moving stock.</p>'
         : "";
       const wait = preview ? `<p class="muted">${esc(a.message)} These are the options SCO is storing; you can choose one in about a minute.</p>` : "";
       return `<div class="case"${firstId} data-issue="${esc(c.uid)}">${head}${fu}${workflowNote(c.workflow)}<p class="why">${esc(a.rootCause)}</p>${wait}${handoff}<div class="opts">${opts}</div>
@@ -239,14 +274,14 @@ async function loadDecisions() {
       if (submittedDecisions.delete(rec.issue)) refresh = true;
     }
     if (refresh && !STATIC) {
-      await Promise.all([loadChristmas(), loadTiles(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadShift(), loadDemoState()]);
+      await Promise.all([loadChristmas(), loadTiles(), loadHumidity(), loadRevenue(), loadZones(), loadShift(), loadDemoState()]);
       findLot();
     }
     clearTimeout(pollTimer);
     for (const c of d.open) if (c.workflow?.status === "error") submittedDecisions.delete(c.uid);
     if (d.lastFailure) submittedDecisions.delete(d.lastFailure.issue);
     const awaiting = d.open.some(c => submittedDecisions.has(c.uid));
-    if ((d.pending || awaiting) && !STATIC) pollTimer = setTimeout(loadDecisions, 5000);
+    if ((d.pending || awaiting) && !STATIC) pollTimer = setTimeout(loadDecisionPair, 5000);
   } catch (e) { if (isLatest()) $("cases").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 async function decide(b) {

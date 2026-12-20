@@ -199,9 +199,9 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
         headline = f"No stock sits above its humidity limit: at {peak:.0f}% outside humidity, every zone stays under its items' limits."
     else:
         to = sorted({m["toZoneName"] for m in moves})
-        headline = (f"${int(value_at_risk + 0.5):,} of stock in {len(at_risk)} slot{'' if len(at_risk) == 1 else 's'} ({sum(a['units'] for a in at_risk):,} units) will sit above its humidity limit; "
+        headline = (f"${int(value_at_risk + 0.5):,} of stock in {len(at_risk)} slot{'' if len(at_risk) == 1 else 's'} ({sum(a['units'] for a in at_risk):,} units) is forecast to exceed its humidity limit; "
                     f"move {moved_units:,} units to {', '.join(to) if to else 'no dry zone with room'}"
-                    + (f" to protect ${int(value_moved + 0.5):,} of it." if to else "."))
+                    + (f" to move ${int(value_moved + 0.5):,} of modeled exposure out of those zones." if to else "."))
     from datetime import datetime as _dt, timedelta as _td
     def wh(t):
         """A UTC time as warehouse time with its offset (December: UTC-5), for readers who skip timesAreUTC."""

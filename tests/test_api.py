@@ -677,7 +677,9 @@ if os.environ.get("CI") == "true" and urlparse(BASE).hostname in ("localhost", "
         # A stale cloud timestamp and lease must have no effect on a local install.
         check("fixture can set another planning date", set_day("2026-12-18")[0] == 200)
         iris_demo('set ^BasketGuard("demoIdleSeconds")=120,^BasketGuard("demoChanged")=$listbuild(##class(BasketGuard.Demo).Now()-200,"demo visitor","date"),^BasketGuard("demoLease")=$listbuild("stale",1)')
-        page, _ = call(A + "/dashboard")
+        page, local_html = call(A + "/dashboard")
+        check("local install never shows the public contest sample or demo links",
+              'id="briefSnapshot"' not in local_html and "SCO decision and Undo test evidence" not in local_html)
         _, kept = call(A + "/asof")
         check("local page and write ignore expired cloud metadata",
               page == 200 and kept["asOf"].startswith("2026-12-18") and set_day("2026-12-14")[0] == 200, kept)
