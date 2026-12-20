@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import json
 import queue
+import secrets
 import threading
 from pathlib import Path
 import subprocess
@@ -37,6 +38,7 @@ def shell(text, capture=False):
         rows=[line.split("RECEIVING:",1)[1] for line in p.stdout.splitlines() if "RECEIVING:{" in line]
         assert len(rows)==1,p.stdout[-4200:]
         return json.loads(rows[0])
+    return p.stdout
 
 def invoke(method, *args, prefix="", object_result=False):
     quote=lambda s:'"'+s.replace('"','""')+'"'
@@ -70,7 +72,18 @@ def main():
     method="##class(BasketGuard.Receiving).ReceiveJSON"
     assert "disabled" in invoke(method,"{}")["error"]
     shell('set ^BasketGuard("receivingEnabled")=1,^BasketGuard("supplierResponsesEnabled")=1')
-    assert "disabled" in invoke(method,"{}",prefix='set $roles=""\n')["error"]
+    account="BasketGuardReceivingReader"
+    pwd="Z1!"+secrets.token_urlsafe(16)
+    create=shell('zn "%SYS" set sc=##class(Security.Users).Create("'+account+'","%Developer","'+pwd+'","Disposable receiving check","SC","","",0,1) write !,"CREATED:",sc,!')
+    assert "CREATED:1" in create
+    try:
+        role=shell('new $roles set sc=$SYSTEM.Security.Login("'+account+'") write !,"LIMITED:",sc,"|",$username,"|",$listfind($listfromstring($roles),"%All"),! '
+                   'if sc write !,"READER:",##class(BasketGuard.Receiving).ReceiveJSON("{}"),!')
+        assert "LIMITED:1|"+account+"|0" in role,role
+        assert "disabled" in role or "<PROTECT>" in role,role
+    finally:
+        deleted=shell('zn "%SYS" set sc=##class(Security.Users).Delete("'+account+'") write !,"REMOVED:",sc,!')
+        assert "REMOVED:1" in deleted
     for flag in ("demo","cloudStart"):
         assert "disabled" in invoke(method,"{}",prefix='set ^BasketGuard("'+flag+'")=1\n')["error"]
         shell('kill ^BasketGuard("'+flag+'")')
