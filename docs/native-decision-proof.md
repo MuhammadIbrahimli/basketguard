@@ -1,8 +1,19 @@
 # Native SCO proof: one decision and Undo
 
-No sign-in or demo seat required. This receipt records a test on a fresh SCO install with contest sample data. The first receipt below is historical. The separately dated 1.6.0 checkpoint reran the same decision and matched both packaged-input fingerprints against the live build record. Neither live check performed a write.
+No sign-in or demo seat required for this page or the live build record. The latest dated checkpoint matches a fresh local SCO test with the packaged inputs behind the live demo. Older receipts below are historical. No live check performed a write.
 
-## What the clean-install test observed
+## Verified checkpoint: December 20, 2026, 16:03 UTC
+
+**Matched both fingerprints.** At 16:03:14 UTC, an anonymous GET of the [live build record](https://basketguard.developer.iris-cloud.app/api/basketguard/build-info) returned the same packaged application and bundled seed fingerprints as two successful jobs in [Clean install and tests](https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50646246986) on [main checkout `a0f24f6`](https://github.com/MuhammadIbrahimli/basketguard/commit/a0f24f6b4f01caecf58ba6c31ff57460ca5d73b4).
+
+| Field | Value from both clean jobs and the live GET |
+| --- | --- |
+| `appInputsSha256` | `144af30efc7629dbc14b981485362e3db466f9720b3d4c57356eb9465bee8e14` |
+| `seedInputsSha256` | `b407e87d706f3665360478cc49479ca7f9f41bdfcb245df0fbb3afe75d4703c2` |
+
+The [clean-install job](https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50646246986/job/156277418273) recorded `BASKETGUARD_JUDGE_RECEIPT` for the same seeded truck: requested arrival went **Dec 10 09:00 → Dec 14 08:00 → Dec 10 09:00 UTC** after Undo. The estimate stayed **Dec 8 09:00 UTC**. The [cloud-image job](https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50646246986/job/156277418644) independently checked the packaged fingerprints over HTTP. This check does not certify a live write, the current database, the whole deployed Git commit, or the entire image. If either live hash has changed, use [the later-release procedure](#check-a-later-release-without-reading-code), not this dated checkpoint.
+
+## Archived clean-install receipt
 
 The test chose **Chase Cocoa Ridge Chocolatiers' late truck** through native SCO Workflow. It read the same shipment through SCO's Data API before the decision, after the decision, and after Undo. The decision recorded a requested arrival. It did not contact the supplier, confirm receipt, or change the estimate.
 
