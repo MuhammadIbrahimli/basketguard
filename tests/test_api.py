@@ -244,7 +244,10 @@ check("local install reports that cloud build fingerprints are unavailable",
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented, including build info, Undo, and the inbound sample", len(ops) == 43 and
+from pathlib import Path
+api_source = (Path(__file__).resolve().parents[1] / "src" / "BasketGuard" / "API.cls").read_text(encoding="utf-8")
+route_count = len(re.findall(r"^\s*<Route\b", api_source, re.M))
+check("every UrlMap route is documented, including the shift confirmation", len(ops) == route_count and
       {("get", "/build-info"), ("get", "/christmas"), ("get", "/demo/inbound-notice"), ("post", "/demo/inbound-notice"),
        ("get", "/demo/partner-sample"), ("get", "/demo/partner-sample/preview"),
        ("post", "/demo/partner-sample/apply/{proof}"), ("post", "/demo/partner-sample/undo"),
@@ -253,7 +256,7 @@ check("every UrlMap route is documented, including build info, Undo, and the inb
        ("post", "/demo/inbound-notice/undo"), ("get", "/decisions/{uid}/documents/{docId}"),
        ("get", "/demo/state"), ("get", "/zones/accuracy"), ("post", "/decisions/{uid}/undo"),
        ("get", "/bi/supplier-shipments"), ("get", "/shortages/whatif"),
-       ("get", "/shift"), ("post", "/shift"), ("delete", "/shift")} <= set(ops), len(ops))
+       ("get", "/shift"), ("post", "/shift"), ("delete", "/shift"), ("post", "/shift/{uid}/confirm-call")} <= set(ops), (len(ops), route_count))
 check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
 check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
 documented = {"/lots/next/{item}": "/lots/next/PART003", "/suppliers/ontime": "/suppliers/ontime", "/humidity": "/humidity",

@@ -153,7 +153,10 @@ ClassMethod CallOrders(day As %String, uid As %String = "") As %SQL.StatementRes
 
 ClassMethod CallProof(r As %SQL.StatementResult) As %String [ Private ]
 {
-    quit $system.Encryption.Base64Encode($listbuild($get(^BasketGuard("shiftGeneration")), r.ID, r.uid, r.task, r.startAt, r.endAt, r.crewHours, r.deadlineAt, r.protectsUsd), 1)
+    // Canonical UTF-8 text, never an implementation-specific binary SQL value list.
+    set row = {"generation": (+$get(^BasketGuard("shiftGeneration"))), "rowId": (r.ID_""), "uid": (r.uid_""), "task": (r.task_""),
+               "start": (r.startAt_""), "end": (r.endAt_""), "deadline": (r.deadlineAt_""), "hours": (+r.crewHours), "estimated": (+r.protectsUsd)}
+    quit $system.Encryption.ToHex($system.Encryption.SHAHash(256, $zconvert(row.%ToJSON(), "O", "UTF8")))
 }
 
 ClassMethod ConfirmationJSON(day As %String) As %String
@@ -196,8 +199,11 @@ ClassMethod ConfirmCall(uid As %String, proof As %String, note As %String) As %D
 
 ClassMethod ConfirmLocked(uid As %String, proof As %String, note As %String) As %DynamicObject [ Private ]
 {
-    set day = $extract(##class(BasketGuard.Util).AsOf(), 1, 10), row = ..CallOrders(day, uid)
-    if 'row.%Next() quit {"httpStatus": 409, "error": "This saved call is not planned now. It may have been recorded, removed or replaced."}
+    set day = $extract(##class(BasketGuard.Util).AsOf(), 1, 10), row = ..CallOrders(day), found = 0
+    while row.%Next() {
+        if row.uid = uid { set found = 1 quit }
+    }
+    if 'found quit {"httpStatus": 409, "error": "This saved call is not planned now. It may have been recorded, removed or replaced."}
     if ..CallProof(row) '= proof quit {"httpStatus": 409, "error": "This work order changed. Review the current schedule before recording the call."}
     set id = row.ID, task = row.task, uid = row.uid
     set err = ##class(BasketGuard.DataApi).Call("Update", "BGWorkOrder", uid, "{""state"":""done""}")
