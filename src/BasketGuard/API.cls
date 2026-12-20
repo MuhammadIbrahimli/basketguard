@@ -49,6 +49,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/decisions/:uid/documents/:docId" Method="GET" Call="DecisionDocument"/>
   <Route Url="/decisions/:uid/undo" Method="POST" Call="UndoDecision"/>
   <Route Url="/decisions/:uid/sample-truck-response/:outcome" Method="POST" Call="SampleTruckResponse"/>
+  <Route Url="/decisions/:uid/supplier-response/:outcome" Method="POST" Call="OperatorSupplierResponse"/>
   <Route Url="/decisions/:uid" Method="POST" Call="Decide"/>
   <Route Url="/demo/state" Method="GET" Call="DemoState"/>
   <Route Url="/demo/reset" Method="POST" Call="DemoReset"/>
@@ -536,7 +537,9 @@ ClassMethod DecisionsState() As %Status
 
 ClassMethod LiveDecisionsState() As %Status [ Private ]
 {
-    write ##class(BasketGuard.Decisions).State().%ToJSON()
+    set sameSite = %request.GetCgiEnv("HTTP_SEC_FETCH_SITE") = "same-origin"
+    do %response.SetHeader("Cache-Control", "no-store")
+    write ##class(BasketGuard.Decisions).State(sameSite).%ToJSON()
     quit $$$OK
 }
 
@@ -640,6 +643,35 @@ ClassMethod LiveSampleTruckResponse(key As %String) As %Status [ Private ]
     }
     if (n '= 1) || '$match(proof, "[a-f0-9]{32}") quit ..BadRequest(invalid)
     set r = ##class(BasketGuard.Decisions).RecordSampleTruckResponse(uid, outcome, proof)
+    set %response.Status = r.httpStatus
+    do r.%Remove("httpStatus")
+    write r.%ToJSON()
+    quit $$$OK
+}
+
+/// POST /decisions/{uid}/supplier-response/{outcome} — an enabled local operator records an already-received reply for the exact truck.
+/// Accepts only same-origin browser JSON and the current private X-BasketGuard-Reply receipt key. No messages, uploads or stock receipts.
+ClassMethod OperatorSupplierResponse(uid As %String, outcome As %String) As %Status
+{
+    do %response.SetHeader("Cache-Control", "no-store")
+    set host = %request.GetCgiEnv("HTTP_HOST"), https = $zconvert(%request.GetCgiEnv("HTTPS"), "L")
+    set origin = $select((https = "on") || (https = "1"): "https://", 1: "http://")_host
+    set sameOrigin = (host '= "") && (%request.GetCgiEnv("HTTP_ORIGIN") = origin) && (%request.GetCgiEnv("HTTP_SEC_FETCH_SITE") = "same-origin") && (%request.GetCgiEnv("HTTP_SEC_FETCH_MODE") = "same-origin")
+    set proof = %request.GetCgiEnv("HTTP_X_BASKETGUARD_REPLY")
+    if '##class(BasketGuard.Decisions).SupplierResponseAllowed() || 'sameOrigin || '$match(proof, "[a-f0-9]{32}") {
+        set %response.Status = "403 Forbidden"
+        write {"error": "This action requires the current receipt in an enabled, authenticated local browser on the same origin."}.%ToJSON()
+        quit $$$OK
+    }
+    if '$match(uid, "[a-zA-Z0-9-]{1,256}") || ((outcome '= "confirmed") && (outcome '= "refused")) quit ..BadRequest("Use the exact Issue identifier and confirmed or refused reply.")
+    if ($zconvert($piece(%request.ContentType, ";", 1), "L") '= "application/json") || '$isobject(%request.Content) || (%request.Content.Size > 1000) quit ..BadRequest("Send only a short JSON reply.")
+    set valid = 0
+    try {
+        set body = {}.%FromJSON(%request.Content)
+        set valid = body.%IsA("%Library.DynamicObject") && (body.%Size() = 3) && $match(body.shipment, "[a-zA-Z0-9-]{1,128}") && (body.%GetTypeOf("etaUTC") = "string") && (body.%GetTypeOf("reference") = "string")
+    } catch { set valid = 0 }
+    if 'valid quit ..BadRequest("Send the exact shipment, reported UTC ETA (empty for refusal), and a short received-reply reference.")
+    set r = ##class(BasketGuard.Decisions).RecordSupplierResponse(uid, outcome, body.etaUTC, body.reference, proof, body.shipment)
     set %response.Status = r.httpStatus
     do r.%Remove("httpStatus")
     write r.%ToJSON()

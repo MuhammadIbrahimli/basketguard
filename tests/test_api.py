@@ -18,9 +18,10 @@ def xml_doc(raw):
 AUTH = "Basic " + base64.b64encode(os.environ.get("IRIS_AUTH", "superuser:SYS").encode()).decode()
 failures = []
 
-def call(path, method="GET", body=None, opener=None):
-    req = urllib.request.Request(BASE + path, method=method, data=None if body is None else json.dumps(body).encode(),
-                                 headers={"Authorization": AUTH, "Content-Type": "application/json"})
+def call(path, method="GET", body=None, opener=None, extra_headers=None, auth=AUTH):
+    headers = {"Content-Type": "application/json", **(extra_headers or {})}
+    if auth: headers["Authorization"] = auth
+    req = urllib.request.Request(BASE + path, method=method, data=None if body is None else json.dumps(body).encode(), headers=headers)
     try:
         with (opener.open if opener else urllib.request.urlopen)(req, timeout=120) as r:
             raw = r.read()
@@ -257,7 +258,7 @@ check("every UrlMap route is documented, including the shift confirmation", len(
        ("get", "/demo/state"), ("get", "/zones/accuracy"), ("post", "/decisions/{uid}/undo"),
        ("get", "/bi/supplier-shipments"), ("get", "/shortages/whatif"),
        ("get", "/shift"), ("post", "/shift"), ("delete", "/shift"), ("post", "/shift/{uid}/confirm-call"),
-       ("post", "/decisions/{uid}/sample-truck-response/{outcome}")} <= set(ops), (len(ops), route_count))
+       ("post", "/decisions/{uid}/sample-truck-response/{outcome}"), ("post", "/decisions/{uid}/supplier-response/{outcome}")} <= set(ops), (len(ops), route_count))
 check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
 check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
 documented = {"/lots/next/{item}": "/lots/next/PART003", "/suppliers/ontime": "/suppliers/ontime", "/humidity": "/humidity",
@@ -567,6 +568,87 @@ if expedite and expedite["name"].startswith("Chase"):
         }, separators=(",", ":")))
     if restored.get("reopenedIssue"):
         shortage = find_ready(restored["reopenedIssue"])
+    # The pinned CI runs this test inside the authenticated local SCO container.
+    # Standalone callers do not enable the opt-in operator feature on an external install.
+    if shipment and Path("/usr/irissys/bin/iris").is_file() and restored.get("reopenedIssue"):
+        import subprocess
+        def iris_reply(command):
+            result = subprocess.run(["/usr/irissys/bin/iris", "session", "IRIS", "-U", "SC"], input=command + '\nwrite !,"REPLY FIXTURE OK",!\nhalt\n', text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, check=True)
+            assert "REPLY FIXTURE OK" in result.stdout and "<" not in result.stdout, result.stdout[-1000:]
+            return result.stdout
+        origin = urllib.parse.urlsplit(BASE)
+        origin = origin.scheme + "://" + origin.netloc
+        browser = {"Origin": origin, "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "same-origin"}
+        spec_reply = "/supplier-response/"
+        base_path = A + "/decisions"
+        refusal = {"shipment": shipment, "etaUTC": "", "reference": "Disposable operator reply"}
+        # The app must remain closed before the installer/admin opts in.
+        check("supplier browser reply is disabled by default",
+              call(base_path + "/" + shortage["uid"] + spec_reply + "refused", "POST", refusal,
+                   extra_headers={**browser, "X-BasketGuard-Reply": "0"*32})[0] == 403)
+        iris_reply('set ^BasketGuard("supplierResponsesEnabled")=1')
+        try:
+            for outcome in ("confirmed", "refused"):
+                old = native_truck(shipment)[1]
+                expedite = next(o for o in shortage["analysis"]["options"] if o["name"].startswith("Chase"))
+                status, chased = pick(shortage, expedite["number"], "Test exact received supplier reply")
+                assert status == 202 and chased["issue"] == shortage["uid"], (status, chased)
+                uid = chased["issue"]
+                path = base_path + "/" + uid + spec_reply + outcome
+                same_headers = {"Sec-Fetch-Site": "same-origin"}
+                _, private = call(base_path, extra_headers=same_headers)
+                _, external = call(base_path, extra_headers={"Sec-Fetch-Site": "cross-site", "Origin": "http://other.invalid"})
+                receipt = lambda state: next(x for x in state["done"] if x["issue"] == uid)["truckResponse"]
+                view = receipt(private)
+                assert re.fullmatch(r"[a-f0-9]{32}", view.get("localReplyKey","")) and view["shipment"] == shipment, view
+                check("cross-origin reads never receive the privileged reply key", "localReplyKey" not in receipt(external))
+                headers = {**browser, "X-BasketGuard-Reply": view["localReplyKey"]}
+                payload = {**refusal, "etaUTC": "2026-12-14T14:00:00Z" if outcome == "confirmed" else ""}
+                after_request = native_truck(shipment)[1]
+                if outcome == "confirmed":
+                    iris_reply('set ^BasketGuard("demo")=1')
+                    try:
+                        check("the public demo cannot record an actual reply even with operator credentials",
+                              call(path, "POST", payload, extra_headers=headers)[0] == 403)
+                    finally:
+                        iris_reply('kill ^BasketGuard("demo")')
+                check("unauthenticated requests cannot submit a supplier reply", call(path, "POST", payload, extra_headers=headers, auth=None)[0] in (401,403))
+                check("cross-origin, missing Fetch Metadata and missing key writes are denied",
+                      all(call(path, "POST", payload, extra_headers=h)[0] == 403 for h in (
+                          {**headers, "Origin": "http://other.invalid"},
+                          {**headers, "Sec-Fetch-Site": "same-site"},
+                          {k: v for k,v in headers.items() if k != "Sec-Fetch-Mode"},
+                          browser, {**headers, "Origin": "null"})))
+                check("form payloads and a different truck cannot write",
+                      call(path, "POST", payload, extra_headers={**headers, "Content-Type": "text/plain"})[0] == 400
+                      and call(path, "POST", {**payload, "shipment": "different-truck"}, extra_headers=headers)[0] == 409
+                      and call(path, "POST", payload, extra_headers={**headers, "X-BasketGuard-Reply":"0"*32})[0] == 409
+                      and native_truck(shipment)[1] == after_request)
+                if outcome == "confirmed":
+                    check("invalid reported UTC arrival cannot write",
+                          call(path, "POST", {**payload, "etaUTC": "2026-12-14T25:00:00Z"}, extra_headers=headers)[0] == 409)
+                else:
+                    check("refusal cannot carry an ETA",
+                          call(path, "POST", {**payload, "etaUTC": "2026-12-14T14:00:00Z"}, extra_headers=headers)[0] == 409)
+                status, recorded = call(path, "POST", payload, extra_headers=headers)
+                new = native_truck(shipment)[1]
+                estimated = "estimatedTimeOfArrival"
+                other = (requested, "committedTimeOfArrival", "actualTimeOfArrival", "status", "notifyCarrier")
+                check("real reported reply changes only the native estimate, and refusal changes nothing",
+                      status == 200 and recorded["outcome"] == outcome and not recorded["sample"] and recorded["shipment"] == shipment
+                      and recorded["noContactFromApp"] and all(new.get(k) == after_request.get(k) for k in other)
+                      and (new.get(estimated) == payload["etaUTC"] if outcome == "confirmed" else new.get(estimated) == after_request.get(estimated)),
+                      (status, recorded, new.get(estimated)))
+                check("a duplicate browser reply cannot change the native record again",
+                      call(path, "POST", payload, extra_headers=headers)[0] == 409 and native_truck(shipment)[1] == new)
+                status, again = undo(shortage)
+                reread = native_truck(shipment)[1]
+                check("Undo restores both original requested time and estimate for the exact truck",
+                      status == 200 and again["undone"] and all(reread.get(k) == old.get(k) for k in other + (estimated,)))
+                shortage = find_ready(again["reopenedIssue"])
+        finally:
+            iris_reply('kill ^BasketGuard("supplierResponsesEnabled")')
 elif expedite:
     _, before_supply = call(query)
     code, rec = pick(shortage, expedite["number"], "Bring this receipt forward for holiday orders")
