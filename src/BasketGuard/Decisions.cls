@@ -180,6 +180,8 @@ ClassMethod FillAnalysis(context As SC.Core.BP.IssueContext, issueUid As %String
     set analysis = $select($isobject(context.issue): context.issue.getLatestAnalysis(0), 1: "")
     if '$isobject(analysis) || (analysis.%Id() '= analysisId) quit $$$ERROR($$$GeneralError, "Analysis "_analysisId_" is not the latest run of issue "_issueUid)
     set context.analysis = analysis
+    // Mark this before publishing a completed analysis with selectable scenarios.
+    if ##class(BasketGuard.Workflow).Enabled() do ##class(BasketGuard.Workflow).Require(issueUid)
     set case = ..CaseFor(context.issue)
     if '$isobject(case) {
         set analysis.rootCauseAnalysis = "BasketGuard finds nothing left to decide for this issue: the data changed since it was opened."

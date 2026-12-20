@@ -23,7 +23,7 @@ def required_workflow_suite(base, api, call, check, issue):
             raise AssertionError("Could not set safe native Workflow fixture")
         return p.stdout
 
-    baseline = call(api + "/zones?outdoorPeak=95")
+    baseline = (call(api + "/zones?outdoorPeak=95"), call(api + "/asof"))
     before = call(api + "/decisions")[1].get("done", [])
     try:
         # Save only fixture metadata: the live SCO task is never answered by this test.
@@ -43,7 +43,7 @@ def required_workflow_suite(base, api, call, check, issue):
             code, ans = call(target, "POST", {"option": str(pick), "why": "Disposable Workflow guard"})
             check("required Workflow refuses direct writes (" + command.partition("=")[0] + "): " + status,
                   shown["workflow"]["status"] == status and code == 409 and message in ans.get("error", "")
-                  and call(api + "/zones?outdoorPeak=95") == baseline
+                  and (call(api + "/zones?outdoorPeak=95"), call(api + "/asof")) == baseline
                   and call(api + "/decisions")[1].get("done", []) == before,
                   (shown["workflow"], code, ans))
     finally:
