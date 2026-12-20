@@ -19,14 +19,20 @@ LABELS = ("WaitForScheduledReceipts", "EarlyEstimateHypothesis", "BuyMissingUnit
 ORDERS = "OrdersReadyThisShift"
 COST = "ModeledPurchaseCostUSD"
 AUTH = "Basic " + base64.b64encode(os.environ.get("IRIS_AUTH", "superuser:SYS").encode()).decode()
+APP_OPENER = None
+IRI_COMMAND = ["docker", "compose", "exec", "-T", "sco", "iris", "session", "IRIS", "-U", "SC"]
+SET_ASOF = True
 
 
 def call(path, method="GET", body=None):
+    headers = {"Content-Type": "application/json"}
+    is_app_cloud = APP_OPENER is not None and path.startswith(APP + "/")
+    if not is_app_cloud:
+        headers["Authorization"] = AUTH
     req = urllib.request.Request(BASE + path, method=method,
-        data=None if body is None else json.dumps(body).encode(),
-        headers={"Authorization": AUTH, "Content-Type": "application/json"})
+        data=None if body is None else json.dumps(body).encode(), headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=30) as response:
+        with (APP_OPENER.open if is_app_cloud else urllib.request.urlopen)(req, timeout=30) as response:
             raw = response.read().decode()
     except urllib.error.HTTPError as exc:
         raise RuntimeError(f"{method} {path} returned {exc.code}: {exc.read().decode()[:1500]}") from exc
@@ -66,7 +72,7 @@ def receipt(shipment, part, as_of):
     assert re.fullmatch("[A-Za-z0-9_-]+", shipment) and re.fullmatch("[A-Za-z0-9_-]+", part)
     assert re.fullmatch(r"[0-9:\- T]+", as_of), as_of
     line = f'write !,"SAM_SOURCE:",{CLASS}SourceReceipt("{shipment}","{part}","{as_of}"),!'
-    cp = subprocess.run(["docker", "compose", "exec", "-T", "sco", "iris", "session", "IRIS", "-U", "SC"],
+    cp = subprocess.run(IRI_COMMAND,
                         input=line + "\nhalt\n", text=True, capture_output=True, timeout=30, check=True)
     relevant = [row.split("SAM_SOURCE:", 1)[1] for row in cp.stdout.splitlines()
                 if "SAM_SOURCE:{" in row]
@@ -85,7 +91,8 @@ def uuid(value):
 
 
 def main():
-    call(APP + "/asof", "PUT", {"asOf": "2026-12-14"})
+    if SET_ASOF:
+        call(APP + "/asof", "PUT", {"asOf": "2026-12-14"})
     brief = call(APP + "/monday")
     short = brief["shortages"][0]
     assert short["name"].startswith("Candy Canes") and int(short["unitsShort"]) == 50, short
@@ -143,6 +150,7 @@ def main():
     print("PASS Native SAM compared three independent snapshots; source shipment, stock and purchase/dispatch totals unchanged")
     # Only this temporary template is removed; database/snapshot disposal happens in CI.
     call(uri, "DELETE")
+    return status
 
 
 if __name__ == "__main__":

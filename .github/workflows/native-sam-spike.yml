@@ -60,3 +60,48 @@ jobs:
           fi
           docker compose logs --tail=120 sco
           docker compose down -v
+
+  native-sam-cloud-three-seats:
+    needs: native-sam-spike
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the unchanged Developer Cloud image
+        run: docker build -t basketguard-sam-proof .
+      - name: Start all three warehouses at the hard cap
+        run: |
+          docker run -d --name bg-sam-cloud --memory=2g --memory-swap=2g -p 127.0.0.1:52773:52773 basketguard-sam-proof
+          for i in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://localhost:52773/api/basketguard/health; then break; fi
+            sleep 3
+          done
+          curl -fsS http://localhost:52773/api/basketguard/health
+          test "$(docker inspect -f '{{.HostConfig.Memory}}' bg-sam-cloud)" = 2147483648
+          docker exec -i bg-sam-cloud iris session IRIS -U SC <<'OS' | tee /tmp/bg-sam-three
+          set sc=##class(BasketGuard.Installer).CloudStart() write !,"CLOUD_INIT:",$system.Status.IsOK(sc),!
+          for ns="SC","SC2","SC3" { set ^|ns|BasketGuard("demoAllowHttpCookie")=1 }
+          set sc=$system.OBJ.Load("/opt/basketguard/tests/spikes/native-sam/Shortage.cls","ck") write !,"SAM-SHORTAGE-OK:",$system.Status.IsOK(sc),! do:$system.Status.IsError(sc) $system.Status.DisplayError(sc)
+          set sc=$system.OBJ.Load("/opt/basketguard/tests/spikes/native-sam/Compare.cls","ck") write !,"SAM-COMPARE-OK:",$system.Status.IsOK(sc),! do:$system.Status.IsError(sc) $system.Status.DisplayError(sc)
+          halt
+          OS
+          grep -q CLOUD_INIT:1 /tmp/bg-sam-three
+          grep -q SAM-SHORTAGE-OK:1 /tmp/bg-sam-three
+          grep -q SAM-COMPARE-OK:1 /tmp/bg-sam-three
+      - name: Assess 3 occupied seats during native SAM
+        run: |
+          docker exec bg-sam-cloud sh -c 'echo BEFORE_SAM; cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events; grep -E "^(anon|file|shmem|kernel) " /sys/fs/cgroup/memory.stat'
+          python3 tests/spikes/native-sam/cloud_load.py
+      - name: Capture immediate comparison memory pressure
+        if: always()
+        run: |
+          docker exec bg-sam-cloud sh -c 'echo AFTER_SAM; cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events; grep -E "^(anon|file|shmem|kernel) " /sys/fs/cgroup/memory.stat'
+          test "$(docker inspect -f '{{.State.OOMKilled}}' bg-sam-cloud)" = false
+      - name: Repeat the ordinary multiple-visitor native choice and Undo checks
+        run: python3 tests/test_warehouses.py http://localhost:52773
+      - name: Inspect and discard the disposable Cloud runtime
+        if: always()
+        run: |
+          docker stats --no-stream bg-sam-cloud || true
+          docker logs --tail=160 bg-sam-cloud || true
+          docker rm -fv bg-sam-cloud || true
