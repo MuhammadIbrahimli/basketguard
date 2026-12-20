@@ -186,10 +186,15 @@ def main():
         for name, cls in CLASSES.items():
             (folder / (name + ".cls")).write_text(cls.strip() + "\n", encoding="utf-8")
         import_path = "/opt/basketguard/" + folder.name
-        result = iris(f'set s=$system.OBJ.LoadDir("{import_path}","ck-d",.err,0) write !,"COMPILE:",s,! '
-                      'if $system.Status.IsError(s) do $system.Status.DisplayError(s)',
-                      ("COMPILE:", "ERROR", "Compiling", "ERROR #"))
-        assert "COMPILE:1" in result, result
+        # Load each explicit file. Directory-loader success can mean that no
+        # files were selected; require the corresponding compiled class too.
+        for name in CLASSES:
+            class_name = "BasketGuard.Proof.Despatch." + name
+            result = iris(f'set s=$system.OBJ.Load("{import_path}/{name}.cls","ck-d") write !,"COMPILE:",s,! '
+                          'if $system.Status.IsError(s) do $system.Status.DisplayError(s)\n'
+                          f'write !,"COMPILED:",##class(%Dictionary.CompiledClass).%ExistsId("{class_name}"),!',
+                          ("COMPILE:", "COMPILED:", "ERROR", "Compiling", "ERROR #"), config_debug=True)
+            assert "COMPILE:1" in result and "COMPILED:1" in result, (name, result)
         result = iris('set s=##class(BasketGuard.Proof.Despatch.Service).Install() write !,"CONFIG:",s,! '
                       'if $system.Status.IsError(s) do $system.Status.DisplayError(s)',
                       ("CONFIG:", "ERROR", "ERROR #"), config_debug=True)
