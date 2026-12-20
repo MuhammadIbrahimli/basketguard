@@ -29,6 +29,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/shift" Method="DELETE" Call="ShiftRemove"/>
   <Route Url="/shift/:uid/confirm-call" Method="POST" Call="ShiftConfirmCall"/>
   <Route Url="/shortages/whatif" Method="GET" Call="ShortageWhatIf"/>
+  <Route Url="/native-sam-case" Method="GET" Call="NativeSamCase"/>
   <Route Url="/kpi/:name" Method="GET" Call="KpiValue"/>
   <Route Url="/revenue" Method="GET" Call="Revenue"/>
   <Route Url="/items" Method="GET" Call="Items"/>
@@ -256,6 +257,33 @@ ClassMethod LiveZonePlan() As %Status [ Private ]
     set peak = $get(%request.Data("outdoorPeak", 1))
     if (peak '= "") && ('$match(peak, "\d{1,3}(\.\d+)?") || (peak > 100)) { quit ..BadRequest("outdoorPeak is a relative humidity from 0 to 100.") }
     write ##class(BasketGuard.Zones).PlanJSON(peak)
+    quit $$$OK
+}
+
+/// GET /native-sam-case — match a retained native SCO shortage analysis to the exact current sample inputs. Read only, no new analysis or operational writes. Returns matched, stale, or unavailable; opens no issue.
+ClassMethod NativeSamCase() As %Status
+{
+    do %response.SetHeader("Cache-Control", "no-store")
+    quit ..LeaseRoute("LiveNativeSamCase", "read")
+}
+
+ClassMethod LiveNativeSamCase() As %Status [ Private ]
+{
+    lock +^BasketGuard("decisions"):0
+    else  quit ..NativeSamUnavailable()
+    try {
+        set result = ##class(BasketGuard.NativeSam).StatusJSON()
+    } catch ex {
+        set result = {"status":"unavailable"}.%ToJSON()
+    }
+    lock -^BasketGuard("decisions")
+    write result
+    quit $$$OK
+}
+
+ClassMethod NativeSamUnavailable() As %Status [ Private ]
+{
+    write {"status":"unavailable"}.%ToJSON()
     quit $$$OK
 }
 

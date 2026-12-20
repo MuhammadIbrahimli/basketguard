@@ -36,9 +36,20 @@
     </div>
     <p class="brief-note">Order value is not money saved. <a href="#shiftSec">Open the shift queue</a> · /*BG_BRIEF_LINKS*/</p>
   </section>
+    <section class="judgepath" id="currentSam" hidden>
+      <details><summary><b>Compare options for this shortage</b> · verify against an actual SCO run</summary>
+        <p><button type="button" class="ghost">Check this decision</button></p>
+        <p role="status">Check whether a saved native SCO run matches this decision’s current inputs.</p>
+        <div data-results hidden>
+          <p data-scope></p>
+          <table><thead><tr><th scope="col">Scenario</th><th scope="col">Orders ready to pack</th><th scope="col">Estimated purchase cost</th></tr></thead><tbody></tbody></table>
+          <p class="src">Packing forecast, not shipments or supplier confirmation. No purchase was committed or sent. <a data-evidence>Open the test run</a></p>
+        </div>
+      </details>
+    </section>
     <!-- NATIVE_SAM_EXAMPLE_BEGIN -->
     <section class="judgepath" id="scoSamExample">
-      <details><summary><b>Compare the first decision in SCO</b> · saved contest example</summary>
+      <details><summary><b>Archived native SCO run</b> · different Candy Canes truck</summary>
         <p>Dec 14, 2026 · Candy Canes. SCO made one warehouse snapshot per option. BasketGuard calculated readiness from each one, then SCO ranked the options.</p>
         <p>Counts are modeled packing readiness by the end of Dec 14, across open orders needing this part in the 14-day plan. They are not actual dispatches or just the orders in the first card.</p>
         <table>
@@ -182,6 +193,7 @@
 /*BG_FILE:js/panels.js*/
 /*BG_FILE:js/decisions.js*/
 /*BG_FILE:js/demo.js*/
+/*BG_FILE:js/native-sam.js*/
 </script>
 <style>/*BG_FONTS*/</style>
 </body>
