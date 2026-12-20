@@ -12,7 +12,7 @@ SCO shows the options and records the chosen action. **Undo** puts the changed f
 
 ## Judge Verification
 
-[Live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/) · [Native decision and Undo, with build match](docs/native-decision-proof.md#verified-checkpoint-december-20-2026-1603-utc) · [Live build record](https://basketguard.developer.iris-cloud.app/api/basketguard/build-info) · [Passing CI](https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50646246986) · [Separate local same-truck test](docs/native-truck-chain-proof.md). No demo seat required to check the proof. The live check is read-only; the native write and Undo ran on a fresh test install. [Separate saved SCO scenario comparison](dashboard/native-sam-current.v1.json): sampled warehouse inputs, capture time (UTC), snapshot IDs and input digest. The demo shows it only when the case matches; it is not a fresh live run. The [older comparison](docs/native-sam-receipt.v1.json) used a different truck.
+[Live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/) · [Native decision and Undo, with build match](docs/native-decision-proof.md#verified-final-runtime-december-20-2026-1651-utc) · [Live build record](https://basketguard.developer.iris-cloud.app/api/basketguard/build-info) · [Passing CI](https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50651608991) · [Separate local same-truck test](docs/native-truck-chain-proof.md). No demo seat required to check the proof. The live check is read-only; the native write and Undo ran on a fresh test install. [Separate saved SCO scenario comparison](dashboard/native-sam-current.v1.json): sampled warehouse inputs, capture time (UTC), snapshot IDs and input digest. The demo shows it only when the case matches; it is not a fresh live run. The [older comparison](docs/native-sam-receipt.v1.json) used a different truck.
 
 [![One decision in five steps: open the live demo with no login, SCO raised the issue through an issue KPI and prices the options, decide in SCO, one field written to SC_Data, Undo](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/one-decision.png)](https://basketguard.developer.iris-cloud.app/api/basketguard/)
 
@@ -46,12 +46,14 @@ Dollar figures are estimates from the contest data, and each option says what it
 ## What runs in SCO
 
 - **KPIs and issues.** [GetKpiValue](src/BasketGuard/Util.cls) reads SCO Business KPIs. [UpdateKpiIssues](src/BasketGuard/Problems.cls) raises native `SC_Data.Issue` records from custom `BGProblem` objects.
-- **Analysis and approval.** [RunIssueAnalysis](src/BasketGuard/Decisions.cls) starts SCO Production’s [DecisionAnalysis BPL](src/BasketGuard/BP/DecisionAnalysis.cls) to save `ActionScenarios` and open a task in the Workflow Inbox for BasketGuard Planner. [completeissueworkflow](src/BasketGuard/Workflow.cls) submits the choice; [CloseIssue](src/BasketGuard/Decisions.cls) is the fallback when SCO Workflow is not configured.
+- **Analysis and approval.** [RunIssueAnalysis](src/BasketGuard/Decisions.cls) starts SCO Production’s [DecisionAnalysis BPL](src/BasketGuard/BP/DecisionAnalysis.cls) to save `ActionScenarios` and open a task in the Workflow Inbox for BasketGuard Planner. [completeissueworkflow](src/BasketGuard/Workflow.cls) submits the choice; [CloseIssue](src/BasketGuard/Decisions.cls) is used only after an explicit administrator opt-out and only for an issue that has not started required Workflow. A missing or failed required task does not authorize a write.
 - **Operational records.** The [SCO Data Model API](src/BasketGuard/DataApi.cls) writes `ProductInventory`, `PurchaseOrder`, `SupplyShipment` and `SalesShipment` records as applicable. The [change log and Undo](src/BasketGuard/Decisions.cls) show and reverse recorded changes.
 
 ## Run it locally
 
 You need Docker (with Compose) and Git. Clean-install CI runs on Linux (Ubuntu). The same Compose commands are documented for Docker Desktop on Windows and macOS, but those hosts are not covered by that CI.
+
+**Version check (Dec 20, 2026):** The [public IPM registry](https://pm.community.intersystems.com/packages/basketguard) serves **1.5.0**. The GitHub/Compose path below is the one tested for **1.6.0**.
 
 ```
 git clone https://github.com/MuhammadIbrahimli/basketguard

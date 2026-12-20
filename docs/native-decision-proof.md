@@ -2,9 +2,20 @@
 
 No sign-in or demo seat required for this page or the live build record. The latest dated checkpoint matches a fresh local SCO test with the packaged inputs behind the live demo. Older receipts below are historical. No live check performed a write.
 
+## Verified final runtime: December 20, 2026, 16:51 UTC
+
+**Matched both fingerprints.** At 16:51:22 UTC, an anonymous GET of the [live build record](https://basketguard.developer.iris-cloud.app/api/basketguard/build-info) returned the pair below. Both successful jobs in [Clean install and tests](https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50651608991) used the exact [main runtime checkout `479cdcc`](https://github.com/MuhammadIbrahimli/basketguard/commit/479cdcc69838e52b2bc1925a4bb2d52f6e28b9a8) and reported the same pair.
+
+| Field | Value from both clean jobs and the live GET |
+| --- | --- |
+| `appInputsSha256` | `d2c0d90bc14d81d57ceef2dc535b06ca52533b3c319fd91d4ae67931d8eb8dbd` |
+| `seedInputsSha256` | `b407e87d706f3665360478cc49479ca7f9f41bdfcb245df0fbb3afe75d4703c2` |
+
+The [clean-install job](https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50651608991/job/156294224470) logged `BASKETGUARD_JUDGE_RECEIPT` for the seeded Candy Canes truck: requested arrival **Dec 10 09:00 → Dec 14 08:00 → Dec 10 09:00 UTC** after Undo. The estimate stayed **Dec 8 09:00 UTC**. The [2 GiB cloud-image job](https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50651608991/job/156294224647) independently verified the freshly built image's fingerprints over HTTP. The live GET did not write data. This match covers only the listed app and bundled seed inputs, not the entire deployed commit or image or current database. If either live hash changes, [repeat the comparison](#check-a-later-release-without-reading-code).
+
 ## Verified checkpoint: December 20, 2026, 16:03 UTC
 
-**Matched both fingerprints.** At 16:03:14 UTC, an anonymous GET of the [live build record](https://basketguard.developer.iris-cloud.app/api/basketguard/build-info) returned the same packaged application and bundled seed fingerprints as two successful jobs in [Clean install and tests](https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50646246986) on [main checkout `a0f24f6`](https://github.com/MuhammadIbrahimli/basketguard/commit/a0f24f6b4f01caecf58ba6c31ff57460ca5d73b4).
+**Historical checkpoint.** At 16:03:14 UTC, an anonymous GET of the [live build record](https://basketguard.developer.iris-cloud.app/api/basketguard/build-info) returned the same packaged application and bundled seed fingerprints as two successful jobs in [Clean install and tests](https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50646246986) on [main checkout `a0f24f6`](https://github.com/MuhammadIbrahimli/basketguard/commit/a0f24f6b4f01caecf58ba6c31ff57460ca5d73b4).
 
 | Field | Value from both clean jobs and the live GET |
 | --- | --- |
