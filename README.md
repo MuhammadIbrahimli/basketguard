@@ -30,7 +30,7 @@ The [shift queue](docs/live-demo.md#crew-and-supplier-follow-up) links each task
 
 **Preview a sample supplier despatch** shows a separate shipment, not a reply to your chase request. Preview writes nothing and the demo sends nothing to a supplier. A [separate local SCO test](docs/native-truck-chain-proof.md) follows one synthetic truck through an ETA amendment, Workflow and receiving.
 
-[Demo video](https://youtu.be/S-8VVTNGVic) · [Project page](https://muhammadibrahimli.github.io/basketguard/home/) · [Read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) · [API docs](https://basketguard.developer.iris-cloud.app/api/basketguard/docs) · [Run it locally](#run-it-locally)
+[Demo video](https://youtu.be/1RyYjA4O750) · [Project page](https://muhammadibrahimli.github.io/basketguard/home/) · [Read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) · [API docs](https://basketguard.developer.iris-cloud.app/api/basketguard/docs) · [Run it locally](#run-it-locally)
 
 ## The four contest tasks
 
@@ -95,7 +95,7 @@ BasketGuard needs Supply Chain Orchestrator, not plain IRIS: it reads SCO's tabl
 | Complete the Survey | Survey submitted | + |
 | First Article on Developer Community | [Sam's Monday in Supply Chain Orchestrator: KPIs, an issue from the weather, and a plan you can act on](https://community.intersystems.com/node/591573) | + |
 | Second Article on Developer Community | [From a to-do list to a closed issue: letting Sam decide inside Supply Chain Orchestrator](https://community.intersystems.com/post/do-list-closed-issue-letting-sam-decide-inside-supply-chain-orchestrator), an English follow-up on SCO issue analysis and workflow (the first article also has a [Spanish translation](https://es.community.intersystems.com/post/el-lunes-de-sam-en-supply-chain-orchestrator-kpi-una-incidencia-por-el-tiempo-y-un-plan-para)) | + |
-| Video | [BasketGuard: From Stock Shortage to Closed SCO Issue & Back](https://youtu.be/S-8VVTNGVic) (YouTube, a screen recording of the live demo) | + |
+| Video | [BasketGuard: Chasing a Late Holiday Truck](https://youtu.be/1RyYjA4O750) (YouTube, a screen recording of the live demo) | + |
 
 ## Use of AI
 
