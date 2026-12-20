@@ -7,7 +7,7 @@ What changed in BasketGuard, newest first. The README describes the current `mai
 - An authorized local operator can stage an approved despatch notice for a scheduled IRIS task to apply through SCO Production. The route is opt-in; it applies an estimate, not a physical receipt.
 - An explicit local request can create one schema-checked ReceiptAdvice draft from the exact despatch and recorded receipt. A retry returns the existing draft. Nothing is sent.
 - The local read-only truck timeline shows the selected audited Issue, operator-reported reply, native shipment and any matching receiving audit. It does not infer missing links or expose a public endpoint.
-- A trusted native Workflow response can finish a linked decision when SCO closes the issue first. Retired analysis and missing task links still cannot change stock.
+- Zone decision receipts distinguish modeled dry-zone allocation changes from physical movement, which is not confirmed. Native lot IDs, site locations and quantities remain unchanged, and Undo restores allocation.
 
 ## 1.6.0 (Dec 20)
 
