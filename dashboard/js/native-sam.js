@@ -1,0 +1,69 @@
+/* A current-case match is opt-in, short-lived, and never a live SAM run. */
+{
+  const section = document.getElementById("currentSam");
+  if (section && !STATIC) {
+    section.hidden = false;
+    const details = section.querySelector("details");
+    const feedback = section.querySelector("[role=status]");
+    const results = section.querySelector("[data-results]");
+    const judgeLink = section.querySelector("[data-evidence]");
+    const rows = section.querySelector("tbody");
+    const scope = section.querySelector("[data-scope]");
+    const verify = section.querySelector("button");
+    let seq = 0, expiry;
+    const invalid = msg => {
+      ++seq;
+      clearTimeout(expiry);
+      results.hidden = true;
+      rows.replaceChildren();
+      feedback.textContent = msg;
+      verify.disabled = false;
+    };
+    details.addEventListener("toggle", () => {
+      if (!details.open) invalid("Check again after changing the plan.");
+    });
+    document.addEventListener("click", e => {
+      if (e.target.closest("#warehouse button, #applyAsof, #resetDemo, #freshDemo, #pollWeather"))
+        invalid("Warehouse may have changed. Check again before using this comparison.");
+    }, true);
+    verify.addEventListener("click", async () => {
+      invalid("Checking the current warehouse inputs…");
+      verify.disabled = true;
+      const token = seq, ctrl = new AbortController();
+      const timeout = setTimeout(() => ctrl.abort(), 1600);
+      try {
+        const res = await fetch(API + "/native-sam-case", {cache: "no-store", redirect: "error", signal: ctrl.signal});
+        if (!res.ok) throw Error("No case status");
+        const reply = await res.json();
+        if (token !== seq) return;
+        if (reply.status === "stale") return invalid("No native run matches this plan. The saved example below is not current.");
+        const p = reply.result, current = document.querySelector("#firstDecision[data-issue]");
+        if (reply.status !== "matched" || !p || !current || current.dataset.issue !== reply.issueUid)
+          return invalid("No verified comparison for the currently displayed decision. Try again when its card is ready.");
+        if (p.model.caseKey !== reply.caseKey || p.model.inputDigest !== reply.inputDigest ||
+            !/^\d+$/.test(p.evidence.run) || p.outcomes.length !== 3 ||
+            p.outcomes.some((o, i) => o.key !== ["wait", "early", "buy"][i] ||
+                           !Number.isInteger(o.ready) || !/^\d+\.\d{2}$/.test(o.purchaseCostUsd)))
+          return invalid("No verified comparison for this decision.");
+        const names = {wait: "Wait for scheduled receipts", early: "This truck arrives today (unconfirmed)",
+                       buy: "Buy " + p.model.buyUnits + " units for " + p.model.buyArrival.slice(0,10)};
+        for (const o of p.outcomes) {
+          const tr = rows.insertRow();
+          for (const value of [names[o.key] + (o.key === p.recommended ? " · SCO ranked first" : ""), o.ready, "$" + o.purchaseCostUsd])
+            tr.insertCell().textContent = value;
+        }
+        scope.textContent = p.model.partName + " · " + p.model.asOf.slice(0,10) +
+          " · Open orders using this part, ready by today’s end in the 14-day plan.";
+        judgeLink.href = "https://github.com/MuhammadIbrahimli/basketguard/actions/runs/" + p.evidence.run;
+        feedback.textContent = "Current inputs match the saved SCO run as of this check. This is not a fresh calculation.";
+        results.hidden = false;
+        expiry = setTimeout(() => invalid("Check again before using the comparison; the warehouse may have changed."), 20000);
+      } catch (_) {
+        if (token === seq) invalid("Couldn’t verify the current case. The saved example below is not current.");
+      } finally {
+        clearTimeout(timeout);
+        if (token === seq) verify.disabled = false;
+      }
+    });
+  }
+}

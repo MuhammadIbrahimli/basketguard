@@ -7,8 +7,8 @@ import time
 from basketguard_logic import brief, unit_costs
 from basketguard_decisions import shortage_case
 
-MAX_ROWS = 12000
-MAX_CHARS = 3500000
+MAX_ROWS = 70000
+MAX_CHARS = 7500000
 MAX_SECONDS = .7
 LEAD = "SELECT %EXACT(uid), defaultLeadTime FROM SC_Data.Product WHERE defaultLeadTime > 0"
 PRICE = ("SELECT l.unitOfMeasure,l.valueCurrency,l.value,l.quantity,o.orderPlacedDate,l.uid "
@@ -42,7 +42,7 @@ def input_queries(asof, window):
     return list(dict.fromkeys(queries))
 
 
-def read_inputs(iris, asof, window, sources, limit=MAX_SECONDS):
+def read_inputs(iris, asof, window, sources, limit=MAX_SECONDS, collect_rows=False):
     began = time.monotonic()
     memo, chars, rows = {}, 0, 0
     def query(sql, *params):
@@ -60,8 +60,9 @@ def read_inputs(iris, asof, window, sources, limit=MAX_SECONDS):
             line = compact([str(x) if x is not None else None for x in items])
             rows += 1
             chars += len(line)
-            batch.append(items)
-            encoded.append(line)
+            if collect_rows:
+                batch.append(items)
+            encoded.append(sha256(line.encode()).digest())
         memo[key] = batch, sorted(encoded)
         return batch
 
@@ -77,7 +78,9 @@ def read_inputs(iris, asof, window, sources, limit=MAX_SECONDS):
         for p in SOURCES:
             bits.update(sha256((sources / p).read_bytes()).digest())
         for key in required + [extra]:
-            bits.update(compact([key, memo[key][1]]).encode())
+            bits.update(compact([key, len(memo[key][1])]).encode())
+            for row_digest in memo[key][1]:
+                bits.update(row_digest)
         if time.monotonic() - began > limit:
             raise TimeoutError(f"rows={rows} bytes={chars} elapsed={time.monotonic()-began:.3f}")
         return bits.hexdigest()
@@ -88,7 +91,7 @@ def probe(iris):
     # Disposable operator/CI only. The public GET never calls this planner.
     asof, window, root = context(iris)
     try:
-        q, digest, began = read_inputs(iris, asof, window, root, 6)
+        q, digest, began = read_inputs(iris, asof, window, root, 6, collect_rows=True)
         current = brief(q, asof, 14, window)
         case = shortage_case(current, unit_costs(q), {p: int(v) for p,v in q(LEAD)})
         if not case:
@@ -123,15 +126,11 @@ def status(iris):
             if fingerprint(m) != m["inputDigest"]:
                 continue
             # Read an existing issue only. This never creates/stages a native run or issue.
-            issue_id = iris.cls("BasketGuard.Decisions").OpenIssueId("shortage", "BG-Shortage", m["partId"])
-            if not issue_id:
-                return compact({"status": "unavailable"})
-            r = iter(iris.sql.exec("SELECT uid, status FROM SC_Data.Issue WHERE ID=?", issue_id))
-            found = next(r, None)
-            if not found or str(found[1]) not in ("open", "workflow"):
+            uid = iris.cls("BasketGuard.NativeSam").ActiveIssue(m["partId"], m["caseKey"])
+            if not uid:
                 return compact({"status": "unavailable"})
             return compact({"status": "matched", "caseKey": m["caseKey"], "inputDigest": m["inputDigest"],
-                            "issueUid": str(found[0]), "result": saved,
+                            "issueUid": str(uid), "result": saved,
                             "milliseconds": round((time.monotonic() - began)*1000)})
         return compact({"status": "stale"})
     except Exception:
