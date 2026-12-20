@@ -10,8 +10,17 @@ const html = fs.readFileSync(dir + "index.html", "utf8")
   .replace("/*BG_CASES*/", '<p class="muted">Loading…</p>');
 const script = html.split("<script>")[1].split("</script>")[0];
 const els = {};
-const el = id => els[id] || (els[id] = { id, innerHTML: "", textContent: "", value: "", onclick: null, dataset: {}, querySelectorAll: () => [] });
-global.document = { getElementById: el, querySelectorAll: () => [], querySelector: () => null, createElement: () => ({}) };
+const fakeNode = id => ({ id, innerHTML: "", textContent: "", value: "", onclick: null, dataset: {},
+  querySelectorAll: () => [],
+  append(child) { if (child.id) els[child.id] = child; },
+  remove() { if (this.id) delete els[this.id]; }
+});
+const el = id => els[id] || (els[id] = fakeNode(id));
+global.document = {
+  getElementById: id => id === "briefCrew" ? els[id] || null : el(id),
+  querySelectorAll: () => [], querySelector: () => null, createElement: () => fakeNode(),
+  dispatchEvent: () => true
+};
 global.CSS = { escape: s => s };
 global.location = { pathname: new URL(base).pathname + "/", hash: "" };
 const assert = require("node:assert/strict");
@@ -89,9 +98,9 @@ function pairFixture(blocked = false) {
     "/monday": new Promise((resolve, reject) => { onMonday = {resolve, reject}; })
   };
   const drawn = [], unavailable = [];
-  const run = new Function("latestOnly", "get", "loadDecisions", "loadMonday", "demoBusy", "renderShiftBrief", "showBriefUnavailable",
+  const run = new Function("latestOnly", "get", "loadDecisions", "loadMonday", "demoBusy", "renderShiftBrief", "showBriefUnavailable", "invalidateBriefCrew",
     pairCode + "\nreturn loadDecisionPair;")(() => () => true, p => requests[p], p => p.catch(() => {}), p => p.catch(() => {}),
-    blocked, (d, m) => drawn.push([d, m]), message => unavailable.push(message));
+    blocked, (d, m) => drawn.push([d, m]), message => unavailable.push(message), () => {});
   return {onDecisions, onMonday, drawn, unavailable, run};
 }
 (async () => {
