@@ -720,10 +720,15 @@ ClassMethod Done(browserSupplierResponse As %Boolean = 0) As %DynamicArray
     while rs.%Next() {
         set d = ##class(BasketGuard.Data.Decision).%OpenId(rs.ID), done = {}
         try { set done = {}.%FromJSON(d.done) } catch { }
+        // Old receipts also recorded model changes, not a verified lot placement.
+        set summary = done.summary
+        if (d.kind = "zone") && ($extract(summary,1,6) = "Moved ") {
+            set summary = "Updated the modeled dry-zone allocation. Physical movement not confirmed."
+        }
         set json = ..ReadJournal(d)
         do out.%Push({"issue": (d.issueUid), "kind": (d.kind), "title": (d.title), "option": (d.optionNumber), "optionName": (d.optionName),
                       "decidedBy": (d.decidedBy), "decidedAt": (d.decidedAt), "why": (d.why), "costAfter": (+d.costAfter),
-                      "valueProtected": (+d.valueProtected), "summary": (done.summary), "path": (d.path), "lateCallback": ($data(^BasketGuard("workflowRescued", d.issueUid)) > 0),
+                      "valueProtected": (+d.valueProtected), "summary": (summary), "path": (d.path), "lateCallback": ($data(^BasketGuard("workflowRescued", d.issueUid)) > 0),
                       "undoneAt": (d.undoneAt), "undoneBy": (d.undoneBy), "reopenedIssue": (d.reopenedIssue),
                       "canUndo": ((json '= "") && (d.undoneAt = "")), "changes": (..FieldChanges(json)),
                       "documents": (..DocumentList(json, d.undoneAt '= "")), "check": (##class(BasketGuard.FollowUp).For(d.issueUid)),
