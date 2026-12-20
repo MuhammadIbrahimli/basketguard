@@ -9,33 +9,49 @@ ClassMethod Wait(asOf As %String, part As %String, ctx As %DynamicObject, snapsh
 
 ClassMethod Early(asOf As %String, part As %String, uid As %String, ctx As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %Status
 {
-    set p = [(asOf), (uid), (part)]
-    // This is a hypothetical revised estimate ONLY inside the snapshot. Actual,
-    // committed and requested arrival fields are not changed.
-    set r = snapshot.Query("UPDATE SC_Data.SupplyShipment SET estimatedTimeOfArrival = ? WHERE uid = ? AND actualTimeOfArrival IS NULL AND uid IN (SELECT supplyShipmentId FROM SC_Data.SupplyShipmentLine WHERE productId = ?)", p)
-    if r.%SQLCODE < 0 quit $$$ERROR($$$GeneralError,r.%Message)
-    if r.%ROWCOUNT '= 1 quit $$$ERROR($$$GeneralError,"Expected one in-transit shipment in SAM snapshot")
+    set stage="lookup source line"
+    try {
+        set found=snapshot.Query("SELECT uid FROM SC_Data.SupplyShipmentLine WHERE supplyShipmentId=? AND productId=?",[(uid),(part)])
+        if (found.%SQLCODE<0)||'found.%Next() throw ##class(%Exception.General).%New("No in-transit line matches this SKU")
+        set stage="update hypothetical estimated arrival"
+        // Native estimate ONLY in the snapshot. No actual, committed or requested field is changed.
+        set p=[(asOf),(uid)]
+        set r=snapshot.Query("UPDATE SC_Data.SupplyShipment SET estimatedTimeOfArrival = ? WHERE uid = ? AND actualTimeOfArrival IS NULL",p)
+        if r.%SQLCODE<0 throw ##class(%Exception.General).%New(r.%Message)
+        if r.%ROWCOUNT'=1 throw ##class(%Exception.General).%New("Expected one updated shipment")
+    } catch ex {
+        set failed=$system.Status.GetErrorText(ex.AsStatus())
+    }
+    if $data(failed) quit $$ERROR($$GeneralError,"Early SAM "_stage_": "_failed)
     quit $$$OK
 }
 
 ClassMethod Buy(asOf As %String, part As %String, supplier As %String, units As %String, arrives As %String, ctx As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %Status
 {
     if +units'>0 quit $$$ERROR($$$GeneralError,"Missing positive quantity for hypothetical purchase")
-    set p = [(supplier),(part)]
-    set priced = snapshot.Query("SELECT l.unitOfMeasure, l.valueCurrency, l.value, l.quantity FROM SC_Data.PurchaseOrderLine l JOIN SC_Data.PurchaseOrder o ON o.uid=l.purchaseOrderId WHERE o.supplierId=? AND l.productId=? AND l.quantity>0 AND l.value>0 AND l.unitOfMeasure IS NOT NULL AND l.valueCurrency IS NOT NULL ORDER BY o.orderPlacedDate DESC,l.ID DESC",p)
-    if priced.%SQLCODE < 0 quit $$$ERROR($$$GeneralError,priced.%Message)
-    if 'priced.%Next() quit $$$ERROR($$$GeneralError,"No native purchase history for chosen SKU/supplier")
-    set unit=priced.%GetData(1), currency=priced.%GetData(2), price=$fnumber(priced.%GetData(3)/priced.%GetData(4)*units,"",2)
-    if currency'="USD" quit $$$ERROR($$$GeneralError,"Expected USD pricing in contest fixture")
-    set id="BG-PO-SAM-"_$system.Util.CreateGUID(), lineId=id_"-10"
-    set p = [(id),(supplier),(asOf),(currency),(price),(arrives),(arrives)]
-    set r = snapshot.Query("INSERT INTO SC_Data.PurchaseOrder(uid,supplierId,orderStatus,shipToLocationId,orderPlacedDate,orderCurrency,orderValue,requestedShipDate,requestedDeliveryDate) VALUES (?,?,'Open','LOC-WARE-001',?,?,?,?,?)",p)
-    if r.%SQLCODE < 0 quit $$$ERROR($$$GeneralError,r.%Message)
-    if r.%ROWCOUNT '= 1 quit $$$ERROR($$$GeneralError,"Expected one hypothetical purchase")
-    set p=[(lineId),(id),(part),(units),(unit),(currency),(price)]
-    set r=snapshot.Query("INSERT INTO SC_Data.PurchaseOrderLine(uid,purchaseOrderId,lineNumber,productId,quantity,unitOfMeasure,status,valueCurrency,value) VALUES (?,?,10,?,?,?,'Active',?,?)",p)
-    if r.%SQLCODE < 0 quit $$$ERROR($$$GeneralError,r.%Message)
-    if r.%ROWCOUNT '= 1 quit $$$ERROR($$$GeneralError,"Expected one hypothetical purchase line")
+    set stage="load native price"
+    try {
+        set p=[(supplier),(part)]
+        set priced=snapshot.Query("SELECT l.unitOfMeasure, l.valueCurrency, l.value, l.quantity FROM SC_Data.PurchaseOrderLine l JOIN SC_Data.PurchaseOrder o ON o.uid=l.purchaseOrderId WHERE o.supplierId=? AND l.productId=? AND l.quantity>0 AND l.value>0 AND l.unitOfMeasure IS NOT NULL AND l.valueCurrency IS NOT NULL ORDER BY o.orderPlacedDate DESC,l.uid DESC",p)
+        if priced.%SQLCODE<0 throw ##class(%Exception.General).%New(priced.%Message)
+        if 'priced.%Next() throw ##class(%Exception.General).%New("No native purchase history for chosen SKU/supplier")
+        set unit=priced.%GetData(1), currency=priced.%GetData(2), price=$fnumber(priced.%GetData(3)/priced.%GetData(4)*units,"",2)
+        if currency'="USD" throw ##class(%Exception.General).%New("Expected USD pricing in contest fixture")
+        set id="BG-PO-SAM-"_$system.Util.CreateGUID(), lineId=id_"-10"
+        set stage="insert hypothetical purchase"
+        set p=[(id),(supplier),"Open","LOC-WARE-001",(asOf),(currency),(price),(arrives),(arrives)]
+        set r=snapshot.Query("INSERT INTO SC_Data.PurchaseOrder(uid,supplierId,orderStatus,shipToLocationId,orderPlacedDate,orderCurrency,orderValue,requestedShipDate,requestedDeliveryDate) VALUES (?,?,?,?,?,?,?,?,?)",p)
+        if r.%SQLCODE<0 throw ##class(%Exception.General).%New(r.%Message)
+        if r.%ROWCOUNT'=1 throw ##class(%Exception.General).%New("Expected one hypothetical purchase")
+        set stage="insert hypothetical purchase line"
+        set p=[(lineId),(id),10,(part),(units),(unit),"Active",(currency),(price)]
+        set r=snapshot.Query("INSERT INTO SC_Data.PurchaseOrderLine(uid,purchaseOrderId,lineNumber,productId,quantity,unitOfMeasure,status,valueCurrency,value) VALUES (?,?,?,?,?,?,?,?,?)",p)
+        if r.%SQLCODE<0 throw ##class(%Exception.General).%New(r.%Message)
+        if r.%ROWCOUNT'=1 throw ##class(%Exception.General).%New("Expected one hypothetical purchase line")
+    } catch ex {
+        set failed=$system.Status.GetErrorText(ex.AsStatus())
+    }
+    if $data(failed) quit $$$ERROR($$$GeneralError,"Buy SAM "_stage_": "_failed)
     quit $$$OK
 }
 

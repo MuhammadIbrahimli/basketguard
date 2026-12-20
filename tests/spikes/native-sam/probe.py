@@ -115,6 +115,11 @@ def main():
         if phase == "complete":
             break
         if phase in ("error", "failed", "resolved", "cancelled"):
+            try:
+                x = call(SAM + "/scenarioanalysistrace/" + u)
+                print("SAM trace:", json.dumps(x)[-12000:])
+            except (RuntimeError, ValueError) as exc:
+                print("SAM trace unavailable:", exc)
             raise AssertionError(status)
         time.sleep(2)
         elapsed = time.monotonic() - started
