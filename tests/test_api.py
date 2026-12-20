@@ -167,6 +167,16 @@ check("shift plan fits today's tasks into 6 people x 8 hours", code == 200 and s
 check("shift plan starts with the late-truck call and keeps every task inside the shift",
       sh["today"][0]["kind"] == "shortage" and all(t["startAt"] <= t["endAt"] <= sh["today"][-1]["endAt"] for t in sh["today"]), sh["today"][:1])
 check("shift plan counts all the work once: today plus next shift", abs(today_h + sum(t["hours"] for t in sh["nextShift"]) - sh["workNeededHours"]) < 1.0, (today_h, sh["workNeededHours"]))
+first = sh["today"][0]
+check("a six-person crew reserves one person for the full one-hour call; other work can run in parallel",
+      first.get("reservedWorkers") == 1 and first.get("reservedRole") == "Supplier follow-up"
+      and first["hours"] == 1 and first["startAt"].endswith("08:00:00")
+      and first["endAt"].endswith("09:00:00") and first["endAt"] == first["deadlineAt"]
+      and any(t["startAt"] < first["endAt"] for t in sh["today"][1:]), sh["today"][:2])
+solo_code, solo = call(A + "/shift?crew=1&hours=8")
+check("one-person crew keeps the same call and does no overlapping warehouse work",
+      solo_code == 200 and solo["today"][0]["startAt"] == first["startAt"] and solo["today"][0]["endAt"] == first["endAt"]
+      and all(t["startAt"] >= first["endAt"] for t in solo["today"][1:]), solo["today"][:2])
 code, small = call(A + "/shift?crew=2&hours=4")
 check("a smaller crew pushes more work to the next shift", code == 200 and len(small["nextShift"]) > len(sh["nextShift"]) and sum(t["hours"] for t in small["today"]) <= 8.5, (len(small.get("nextShift", [])), len(sh["nextShift"])))
 code, _ = call(A + "/shift?crew=0")
@@ -175,6 +185,10 @@ code, saved = call(A + "/shift?crew=6&hours=8", "POST")
 code2, orders = call("/api/SC/scdata/v1/bgworkorders")
 check("Save writes one SCO work order (custom object BGWorkOrder) per task through SCO's Data API",
       code == 200 and saved["saved"] == len(sh["today"]) and code2 == 200 and len(orders) == saved["saved"] and all(o["state"] == "planned" and o["startAt"].endswith("Z") for o in orders), (code, saved, code2, len(orders) if isinstance(orders, list) else orders))
+native_call = next(o for o in orders if o["kind"] == "shortage")
+check("the native call work order stores the full reserved hour and existing cutoff",
+      float(native_call["crewHours"]) == 1 and native_call["startAt"] == first["startUtc"]
+      and native_call["endAt"] == first["endUtc"] == native_call["deadlineAt"], native_call)
 code, again = call(A + "/shift?crew=6&hours=8")
 check("the plan shows the saved work orders", len(again.get("saved", [])) == saved.get("saved"), len(again.get("saved", [])))
 planned_uids = {o["uid"] for o in orders}
@@ -183,9 +197,10 @@ check("queue links scheduled tasks to exact planned native work orders (not an e
       and len(planned_uids) == len(again["today"]) and not any(t.get("workOrder") for t in again["nextShift"]),
       [t.get("workOrder") for t in again["today"][:4]])
 code, replanned = call(A + "/shift?crew=2&hours=4")
-check("re-planning does not relabel the earlier schedule's differently timed first task as saved",
-      code == 200 and replanned["today"] and not replanned["today"][0].get("workOrder") and len(replanned["saved"]) == len(planned_uids),
-      replanned["today"][:1])
+check("re-planning retains the exact unchanged call but never links a differently timed physical task",
+      code == 200 and replanned["today"][0].get("workOrder") == again["today"][0].get("workOrder")
+      and any(not t.get("workOrder") for t in replanned["today"][1:]) and len(replanned["saved"]) == len(planned_uids),
+      replanned["today"][:2])
 code, issue_state = call(A + "/decisions")
 issues = {i["kind"]: i["uid"] for i in issue_state.get("open", [])}
 code, linked = call(A + "/shift?crew=6&hours=8")
