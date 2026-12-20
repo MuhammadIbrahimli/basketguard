@@ -716,8 +716,22 @@ ClassMethod SupplierResponseAllowed() As %Boolean
     quit '$get(^BasketGuard("demo")) && '$data(^BasketGuard("cloudStart")) && $get(^BasketGuard("supplierResponsesEnabled")) && ($username '= "") && ($zconvert($username, "U") '= "UNKNOWNUSER") && $listfind($listfromstring($roles), "%All")
 }
 
-/// Manual report, never an external notification. The authenticated browser path supplies the exact receipt key and truck.
-ClassMethod RecordSupplierResponse(uid As %String, outcome As %String, etaUTC As %String = "", reference As %String = "", proof As %String = "", shipment As %String = "") As %DynamicObject
+/// Existing privileged local IRIS terminal entry. It resolves the exact shipment from the native decision; it is not the browser entry.
+ClassMethod RecordSupplierResponse(uid As %String, outcome As %String, etaUTC As %String = "", reference As %String = "") As %DynamicObject
+{
+    quit ..RecordAuthorizedSupplierResponse(uid, outcome, etaUTC, reference, "", "")
+}
+
+/// Local browser entry: unlike the privileged terminal method, exact posted receipt bindings are mandatory.
+ClassMethod RecordBrowserSupplierResponse(uid As %String, outcome As %String, etaUTC As %String, reference As %String, proof As %String, shipment As %String) As %DynamicObject
+{
+    if '$match(proof, "[a-f0-9]{32}") || '$match(shipment, "[a-zA-Z0-9-]{1,128}") {
+        quit {"httpStatus": 403, "error": "Open the exact truck and decision receipt in the local dashboard first."}
+    }
+    quit ..RecordAuthorizedSupplierResponse(uid, outcome, etaUTC, reference, proof, shipment)
+}
+
+ClassMethod RecordAuthorizedSupplierResponse(uid, outcome, etaUTC, reference, proof, shipment) As %DynamicObject [ Private ]
 {
     if '..SupplierResponseAllowed() {
         quit {"httpStatus": 403, "error": "An explicitly enabled, authenticated local SCO operator is required."}

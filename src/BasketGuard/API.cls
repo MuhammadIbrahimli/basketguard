@@ -671,7 +671,7 @@ ClassMethod OperatorSupplierResponse(uid As %String, outcome As %String) As %Sta
         set valid = body.%IsA("%Library.DynamicObject") && (body.%Size() = 3) && $match(body.shipment, "[a-zA-Z0-9-]{1,128}") && (body.%GetTypeOf("etaUTC") = "string") && (body.%GetTypeOf("reference") = "string")
     } catch { set valid = 0 }
     if 'valid quit ..BadRequest("Send the exact shipment, reported UTC ETA (empty for refusal), and a short received-reply reference.")
-    set r = ##class(BasketGuard.Decisions).RecordSupplierResponse(uid, outcome, body.etaUTC, body.reference, proof, body.shipment)
+    set r = ##class(BasketGuard.Decisions).RecordBrowserSupplierResponse(uid, outcome, body.etaUTC, body.reference, proof, body.shipment)
     set %response.Status = r.httpStatus
     do r.%Remove("httpStatus")
     write r.%ToJSON()

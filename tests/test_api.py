@@ -622,6 +622,7 @@ if expedite and expedite["name"].startswith("Chase"):
                           browser, {**headers, "Origin": "null"})))
                 check("form payloads and a different truck cannot write",
                       call(path, "POST", payload, extra_headers={**headers, "Content-Type": "text/plain"})[0] == 400
+                      and call(path, "POST", {**payload, "shipment": ""}, extra_headers=headers)[0] == 400
                       and call(path, "POST", {**payload, "shipment": "different-truck"}, extra_headers=headers)[0] == 409
                       and call(path, "POST", payload, extra_headers={**headers, "X-BasketGuard-Reply":"0"*32})[0] == 409
                       and native_truck(shipment)[1] == after_request)
