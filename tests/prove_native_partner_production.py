@@ -72,11 +72,12 @@ ClassMethod Install() As %Status
     write !,"INSTALL: load SCO config",!
     set config = ##class(Ens.Config.Production).%OpenId("SC.Core.BP.SCDefaultProduction")
     if '$isobject(config) quit $$$ERROR($$$GeneralError,"SCO production missing")
+    set found=0
     for i=1:1:config.Items.Count() {
         set n=config.Items.GetAt(i).Name
-        if (n="BG Proof Despatch Intake")||(n="BG Proof Despatch Receiver") quit
+        if (n="BG Proof Despatch Intake")||(n="BG Proof Despatch Receiver") set found=1
     }
-    if i'>config.Items.Count() quit $$$ERROR($$$GeneralError,"Proof production name already taken")
+    if found quit $$$ERROR($$$GeneralError,"Proof production name already taken")
     for role="Intake","Receiver" {
         set item=##class(Ens.Config.Item).%New()
         set item.Name="BG Proof Despatch "_role
