@@ -60,7 +60,7 @@ Disable before editing or stopping the local SCO Production hosts. This revokes 
 
 ## Read the history of one exact audited truck locally
 
-From the same trusted Compose terminal, an authenticated local SCO administrator (`%All`) can read the complete **recorded** history of an exact truck and an exact chase Issue:
+From the same trusted Compose terminal, an authenticated local SCO administrator (`%All`) can read the recorded history for one exact truck and the selected audited chase Issue, not all Issues for that truck:
 
 ```sh
 python3 scripts/truck_timeline.py --help
@@ -71,6 +71,6 @@ python3 scripts/truck_timeline.py SHIPMENT_ID --issue CHASE_ISSUE_ID --ubl-key U
 
 Use the shipment and Issue on the chase's own decision receipt, not a part ID or a new Issue from Undo. The tool checks the link before showing any facts, does not enumerate other history, and returns no history for missing or ambiguous records. A recorded Undo includes its replacement Issue, which must be queried separately after a new chase is recorded.
 
-The result separates the native despatch manifest and timestamps, the requested arrival and operator-reported reply, any exact reconciled receipt with accepted/rejected/short counts, and any explicitly supplied UBL amendment for the same shipment. The UBL link means only “same shipment”, not that the UBL caused the Issue or receipt. Its native ETA fields are shown as stored; the dated audit and shipment events are UTC. An unlabeled native arrival is not a linked local reconciliation. The view never implies that an estimate or a shipment's status alone means that goods were received.
+The result separates the current native despatch manifest and timestamps (even when you select a historical Issue), the requested arrival and operator-reported reply, any exact reconciled receipt with accepted/rejected/short counts, and any explicitly supplied UBL amendment for the same shipment. The UBL link means only “same shipment”, not that the UBL caused the Issue or receipt. Its native ETA fields are shown as stored; the dated audit and shipment events are UTC. A native arrival without a matching local reconciliation remains a separate fact. The view never implies that an estimate or a shipment's status alone means that goods were received.
 
 The administrator view does not expose operator names, notes, document hashes, authorizations, XML or receipt keys in its output. It reads only; it is not available over HTTP or in the public cloud demo. No partner is contacted.
