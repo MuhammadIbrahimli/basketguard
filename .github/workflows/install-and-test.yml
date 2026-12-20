@@ -26,6 +26,7 @@ jobs:
           python3 tests/test_sco_api_usage.py
           python3 tests/test_journal.py
           python3 tests/test_ubl_drafts.py
+          python3 cloud/test_build_info.py
 
       # The README's "Run it locally" commands, word for word: the install, then its two test commands.
       - name: Install from scratch with the README's command
@@ -60,7 +61,15 @@ jobs:
         run: node tests/docs_smoke.js
 
       - name: Publish native SCO decision and Undo proof
-        run: python3 scripts/render_judge_receipt.py "$RUNNER_TEMP/basketguard-api-test.log" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          python3 scripts/render_judge_receipt.py "$RUNNER_TEMP/basketguard-api-test.log" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          python3 cloud/build_info.py | tee "$RUNNER_TEMP/expected-build-info.json"
+          {
+            echo "Packaged cloud build inputs expected from this same checkout (not a deployed Git SHA):"
+            echo '~~~json'
+            cat "$RUNNER_TEMP/expected-build-info.json"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Container logs on failure
         if: failure()
@@ -91,6 +100,18 @@ jobs:
           for ns="SC","SC2","SC3" { set ^|ns|BasketGuard("demoAllowHttpCookie")=1 }
           halt
           OS
+
+      - name: Compare packaged fingerprints with this exact checkout
+        run: |
+          python3 cloud/build_info.py > "$RUNNER_TEMP/expected-build-info.json"
+          curl --fail --silent --show-error --max-time 15 -D "$RUNNER_TEMP/build-info-headers" \
+            http://localhost:52773/api/basketguard/build-info > "$RUNNER_TEMP/actual-build-info.json"
+          python3 -c 'import json,sys; expected,actual = [json.load(open(p)) for p in sys.argv[1:]]; print(actual); assert expected == actual, (expected, actual)' \
+            "$RUNNER_TEMP/expected-build-info.json" "$RUNNER_TEMP/actual-build-info.json"
+          grep -qi '^cache-control:.*no-store' "$RUNNER_TEMP/build-info-headers"
+          if grep -qi '^set-cookie:.*BGVisitor=' "$RUNNER_TEMP/build-info-headers"; then
+            echo "Build info must not allocate a visitor cookie"; exit 1
+          fi
 
       - name: Four visitors on three warehouses
         run: python3 tests/test_warehouses.py http://localhost:52773

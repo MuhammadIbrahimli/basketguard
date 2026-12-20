@@ -3,6 +3,7 @@
 # It does what scripts/install.sh does, inside one container, then opens the dashboard
 # to visitors and gives the built-in accounts new passwords.
 set -euo pipefail
+/usr/irissys/bin/irispython /opt/basketguard/cloud/build_info.py > /opt/basketguard/cloud/build-info.json
 iris start IRIS quietly
 iris session IRIS -U %SYS <<'OS' | tee /tmp/bg-build.log
 do ##class(Security.Users).Get("SuperUser",.p) set p("ChangePassword")=0,p("PasswordNeverExpires")=1 do ##class(Security.Users).Modify("SuperUser",.p)

@@ -15,6 +15,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/dashboard" Method="GET" Call="Dashboard"/>
   <Route Url="/bi/supplier-shipments" Method="GET" Call="SupplierShipments"/>
   <Route Url="/health" Method="GET" Call="Health"/>
+  <Route Url="/build-info" Method="GET" Call="BuildInfo"/>
   <Route Url="/lots/next/:item" Method="GET" Call="NextLot"/>
   <Route Url="/suppliers/ontime" Method="GET" Call="SupplierOnTime"/>
   <Route Url="/monday" Method="GET" Call="Monday"/>
@@ -85,6 +86,29 @@ ClassMethod LiveSupplierShipments() As %Status [ Private ]
         quit $$$OK
     }
     do rows.%ToJSON()
+    quit $$$OK
+}
+
+/// GET /build-info — deterministic fingerprints of the packaged cloud build inputs, not a Git SHA or live database checksum.
+/// Response: {"status": "available", "schema": "basketguard-build-inputs-v1", "appInputsSha256": "...", "seedInputsSha256": "..."}
+ClassMethod BuildInfo() As %Status
+{
+    do %response.SetHeader("Cache-Control", "no-store")
+    set result = {"status": "unavailable"}
+    try {
+        set file = "/opt/basketguard/cloud/build-info.json"
+        if ##class(%File).Exists(file) {
+            set stream = ##class(%Stream.FileCharacter).%New()
+            set sc = stream.LinkToFile(file)
+            if sc {
+                set data = {}.%FromJSON(stream.Read(1024))
+                if (data.status = "available") && (data.schema = "basketguard-build-inputs-v1") && $match(data.appInputsSha256, "[a-f0-9]{64}") && $match(data.seedInputsSha256, "[a-f0-9]{64}") {
+                    set result = {"status": "available", "schema": (data.schema), "appInputsSha256": (data.appInputsSha256), "seedInputsSha256": (data.seedInputsSha256)}
+                }
+            }
+        }
+    } catch ex { }
+    write result.%ToJSON()
     quit $$$OK
 }
 
