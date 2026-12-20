@@ -132,7 +132,7 @@ def record(body):
     return invoke("##class(BasketGuard.Receiving).ReceiveJSON", json.dumps(body, separators=(",", ":")))
 
 
-def main():
+def main(check_outbox=None):
     assert os.environ.get("GITHUB_ACTIONS") == "true", "Run only in the disposable workflow"
     assert_compile("/opt/basketguard/tests/fixtures/partner/ProductionFacts.cls")
     assert_compile("/opt/basketguard/examples/native-receiving/ReceivingFault.cls")
@@ -160,7 +160,8 @@ def main():
         with TemporaryDirectory() as tmp:
             doc = Path(tmp) / "synthetic-cocoa.xml"
             write_notice(doc, truck, manifest)
-            doc_sha = sha256(doc.read_bytes()).hexdigest()
+            original_doc = doc.read_bytes()
+            doc_sha = sha256(original_doc).hexdigest()
             preview = run_cli("preview", doc)
             assert preview["mode"] == "update" and preview["proposed"]["uid"] == T
             assert native() == (truck, manifest)
@@ -227,6 +228,8 @@ def main():
             "receipt":receipt,"unchangedNativeTableCounts":counts,"bothEarlierUndosRefused":True,
             "crossCheck":"These IDs are independently joined in this test artifact, not persisted as a new product workflow record",
         }
+        if check_outbox is not None:
+            output["localReceiptAdvice"] = check_outbox(receipt, after, applied["key"], original_doc)
         Path(os.environ["CHAIN_PROOF_OUTPUT"]).write_text(json.dumps(output,indent=2,sort_keys=True)+"\n",encoding="utf-8")
     finally:
         assert run_cli("production-disable")["state"] == "disabled"
