@@ -1,7 +1,7 @@
 /* A current-case match is opt-in, short-lived, and never a live SAM run. */
 {
   const section = document.getElementById("currentSam");
-  if (section && !STATIC) {
+  if (section && !STATIC && typeof section.querySelector === "function") {
     section.hidden = false;
     const details = section.querySelector("details");
     const feedback = section.querySelector("[role=status]");
