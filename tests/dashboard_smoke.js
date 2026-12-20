@@ -122,17 +122,24 @@ function pairFixture(blocked = false) {
 })().catch(e => { console.error(e); process.exitCode = 1; });
 console.log("SHIFT BRIEF OK");
 const startupCode = script.slice(script.indexOf("let loadAllGeneration ="), script.indexOf('$("findLot").onclick'));
-function loadingFixture(demoBusy = false) {
-  const events = [], pairs = [], batches = [];
+function loadingFixture(demoBusy = false, failCatalogOnce = false) {
+  const events = [], pairs = [], batches = [], nodes = {}, retired = [];
   const queue = kind => new Promise((resolve, reject) => {
     events.push(kind);
     (kind === "decision pair" ? pairs : batches).push({resolve, reject});
   });
   const names = ["loadShift","loadChristmas","loadItems","findLot","loadHumidity","loadRevenue","loadTiles","loadZones","loadInbound","loadPartnerSample"];
-  const load = new Function("wireSources", "loadDecisionPair", "loadDemoState", "demoBusy", ...names,
-    startupCode + "\nreturn loadAll;")(() => {}, () => queue("decision pair"), () => { events.push("lease"); }, demoBusy,
-    ...names.map(n => () => n === "loadShift" ? queue(n) : events.push(n)));
-  return {events, pairs, batches, load};
+  const load = new Function("wireSources", "loadDecisionPair", "loadDemoState", "demoBusy", ...names, "$", "esc", "latestOnly",
+    startupCode + "\nreturn {load: loadAll, block: () => { demoBusy = true; }};")(() => {}, () => queue("decision pair"), () => { events.push("lease"); }, demoBusy,
+    ...names.map(n => () => {
+      if (n === "loadShift") return queue(n);
+      events.push(n);
+      if (n === "loadItems" && failCatalogOnce) {
+        failCatalogOnce = false;
+        throw new Error("catalog temporarily unavailable");
+      }
+    }), id => nodes[id] ||= {}, String, name => { retired.push(name); });
+  return {events, pairs, batches, nodes, retired, load: load.load, block: load.block};
 }
 (async () => {
   const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -152,6 +159,9 @@ function loadingFixture(demoBusy = false) {
   overlap.pairs[0].resolve();
   await flush();
   const current = overlap.load();
+  assert.deepEqual(overlap.retired, ["shift","shift"], "older shift reads invalidated synchronously");
+  assert.equal(overlap.nodes.saveShift.disabled, true);
+  assert.equal(overlap.nodes.removeShift.disabled, true);
   assert.deepEqual(overlap.events.slice(-2), ["decision pair","lease"], "a new decision and lease read do not wait for an older optional panel");
   overlap.pairs[1].resolve();
   await flush();
@@ -163,11 +173,49 @@ function loadingFixture(demoBusy = false) {
   await Promise.all([old, current]);
   assert.equal(overlap.events.filter(n => n === "loadTiles").length, 1, "superseded batches are skipped");
 
+  assert.equal(overlap.events.filter(n => n === "loadItems" || n === "findLot").length, 2,
+    "the current refresh initializes the catalog after a superseded page startup");
+
+  const failed = loadingFixture(false, true);
+  const initial = failed.load({initial: true});
+  failed.pairs[0].resolve();
+  await flush();
+  failed.batches[0].resolve();
+  await initial;
+  assert.equal(failed.events.filter(n => n === "findLot").length, 0);
+  const retried = failed.load();
+  failed.pairs[1].resolve();
+  await flush();
+  failed.batches[1].resolve();
+  await retried;
+  assert.equal(failed.events.filter(n => n === "loadItems").length, 2);
+  assert.equal(failed.events.filter(n => n === "findLot").length, 1);
+
   const blocked = loadingFixture(true);
   const work = blocked.load();
   blocked.pairs[0].resolve();
   await work;
   assert.deepEqual(blocked.events, ["decision pair","lease"], "blocked warehouse stops optional reads");
+  const leased = loadingFixture();
+  const abandoned = leased.load({initial:true});
+  leased.pairs[0].resolve();
+  await flush();
+  leased.block();
+  leased.batches[0].resolve();
+  await abandoned;
+  assert.deepEqual(leased.events, ["decision pair","loadShift","loadChristmas"], "lease blocking mid-flight stops all further optional batches");
+  const stateCode = script.slice(script.indexOf("async function loadDemoState("), script.indexOf("// A separate replay;"));
+  let settle;
+  const state = {sharedDemo: {hidden:true}, freshDemo:{hidden:true}};
+  const read = new Function("STATIC", "$", "get", "latestOnly", "showDemoWait", "ageLabel",
+    "let demoBusy = false;\n" + stateCode + "\nreturn {run: loadDemoState, block: () => { demoBusy = true; }};")(
+    false, id => state[id], () => new Promise(resolve => { settle = resolve; }), () => () => true, () => {}, () => "");
+  const preBlock = read.run();
+  read.block();
+  settle({shared:true, used:true});
+  await preBlock;
+  assert.equal(state.sharedDemo.hidden, true, "late unblocked lease cannot restore a blocked view");
+  assert.equal(state.freshDemo.hidden, true, "late unblocked lease cannot restore reset controls");
   console.log("STARTUP ORDER OK");
 })().catch(e => { console.error(e); process.exitCode = 1; });
 
