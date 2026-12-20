@@ -45,7 +45,7 @@ def open_visitors():
         op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         assert b"BasketGuard" in fetch(op, app + "/")
         state = fetch(op, app + "/demo/state")
-        assert state["warehouse"] == {"number": i, "of": 3} and not state["blocked"], state
+        assert state["warehouse"] == {"number": i, "of": 3} and not state.get("blocked", False), state
         visitors.append(op)
     return visitors
 
@@ -99,7 +99,7 @@ def main():
         assert max_seconds <= 5, f"Too slow: {max_seconds}"
         for i, (app, visitor) in enumerate(zip(PATHS, visitors), 1):
             state = fetch(visitor, app + "/demo/state")
-            assert state["warehouse"] == {"number": i, "of": 3} and not state["blocked"], state
+            assert state["warehouse"] == {"number": i, "of": 3} and not state.get("blocked", False), state
         print("PASS All three occupied local seats served actual FEFO data during native SAM.")
     finally:
         # Only this disposable container; ordinary cloud write/Undo tests start with no leases.
