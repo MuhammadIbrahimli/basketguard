@@ -220,6 +220,7 @@ def main():
     assert decode(route + '")')["state"] == "refused" and facts() == before
     good = decode(route + proof["confirmation"] + '")')
     assert good["state"] == "applied" and good["receiptKey"] == proof["key"], good
+    good["session"] = str(good["session"])
     after = facts()
     x, y = before[0].split("|"), after[0].split("|")
     assert len(after) == 1 and "2026-12-22" in y[2] and x[:2]+x[3:] == y[:2]+y[3:]
@@ -241,6 +242,8 @@ def main():
     evidence = {"result": "exact native estimate updated once and undone",
                 "session": good["session"], "correlation": good["correlation"],
                 "messageLog": trace, "outboundDelivery": False,
+                "syntheticShipment": SHIP, "oldEstimatedArrival": x[2], "newEstimatedArrival": y[2],
+                "otherInspectedFieldsChanged": False, "undoRestoredBeforeImage": True,
                 "scope": "disposable authenticated local SCO; not public demo; not a partner acknowledgment"}
     Path(os.environ["PRODUCTION_PROOF_OUTPUT"]).write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
     print("PASS native trace request/reply, stale/no-proof, repeated document/replayed correlation, exact write and Undo", flush=True)
