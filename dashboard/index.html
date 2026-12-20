@@ -21,13 +21,20 @@
 </header>
   <section class="shift-brief" aria-labelledby="shiftBriefTitle">
     <h1 id="shiftBriefTitle">Sam’s shift brief</h1>
-    <dl>
-      <div><dt>What changed</dt><dd id="briefChange">Loading the current plan…</dd></div>
-      <div><dt>Do now</dt><dd><span id="briefAction">Loading the first decision…</span>
-        <a class="brief-button" id="briefReview" href="#firstDecision" hidden>Review first decision</a></dd></div>
-      <div><dt>Store orders affected</dt><dd id="briefOrders">Loading the order impact…</dd></div>
-    </dl>
-    <p class="brief-note">Contest sample. Order value is not money saved.</p>
+    <div aria-live="polite">
+      /*BG_BRIEF*/
+      <div id="briefLive" hidden>
+        <p class="brief-source" id="briefSource"></p>
+        <dl>
+          <div><dt>What changed</dt><dd id="briefChange"></dd></div>
+          <div><dt>Do now</dt><dd><span id="briefAction"></span>
+            <a class="brief-button" id="briefReview" href="#firstDecision" hidden>Review first decision</a></dd></div>
+          <div><dt>Store orders affected</dt><dd id="briefOrders"></dd></div>
+        </dl>
+      </div>
+      <p class="brief-source" id="briefStatus">Checking the current warehouse plan…</p>
+    </div>
+    <p class="brief-note">Order value is not money saved. /*BG_BRIEF_LINKS*/</p>
   </section>
   <section class="hello">
     <div>

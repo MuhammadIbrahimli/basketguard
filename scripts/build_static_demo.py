@@ -49,7 +49,8 @@ def summary():
         opts = (c.get("analysis") or {}).get("options") or []
         rec = next((o for o in opts if o.get("recommended")), opts[0] if opts else None)
         rows.append("<li><b>%s</b>%s</li>" % (h.escape(c.get("title", "")),
-                    (": recommended <i>%s</i>. %s" % (h.escape(rec.get("name", "")), h.escape(rec.get("description", "")))) if rec else ""))
+                    (": recommended <i>%s</i>. %s" % (h.escape(rec.get("name", "")), h.escape(rec.get("description", "")))) if rec else "")
+                    + (" <i>Modeled humidity exposure, not measured spoilage.</i>" if c.get("kind") == "zone" else ""))
     return ("<p><b>%s</b></p><p>Saved answers as of %s. Each problem below is an SCO issue with priced options:</p><ul>%s</ul>"
             % (h.escape(d.get("headline", "")), h.escape(d.get("asOf", "")[:10]), "".join(rows)))
 
@@ -59,10 +60,11 @@ def assemble(html):
     def part(m):
         if m.group(1) == "CASES":   # the saved decisions, for readers without JavaScript
             return summary() or '<p class="muted">Loading…</p>'
-        name = "fonts/fonts.css" if m.group(1) == "FONTS" else m.group(1)[5:]
+        name = {"FONTS": "fonts/fonts.css", "BRIEF": "brief-snapshot.html",
+                "BRIEF_LINKS": "brief-links.html"}.get(m.group(1), m.group(1)[5:])
         with open(os.path.join(ROOT, "dashboard", name), encoding="utf-8") as f:
             return f.read()
-    return re.sub(r"/\*BG_(FONTS|CASES|FILE:[A-Za-z0-9_./-]+)\*/", part, html)
+    return re.sub(r"/\*BG_(FONTS|CASES|BRIEF|BRIEF_LINKS|FILE:[A-Za-z0-9_./-]+)\*/", part, html)
 
 
 def write_page(saved):
@@ -149,6 +151,14 @@ def main():
         except urllib.error.HTTPError as e:   # 404: no stock, still a valid answer
             save("/lots/next/" + it["id"], json.loads(e.read().decode("utf-8")))
     saved = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    from build_shift_brief import build
+    try:
+        brief = build()
+    except (IndexError, StopIteration, ValueError, KeyError) as e:
+        print(f"saved REST answers; kept the previous labeled contest example: {e}")
+    else:
+        with open(os.path.join(ROOT, "dashboard", "brief-snapshot.html"), "w", encoding="utf-8") as f:
+            f.write(brief)
     write_page(saved)
     open(os.path.join(OUT, ".nojekyll"), "w").close()
     print(f"saved {len(paths) + len(items)} answers and docs/index.html ({saved})")

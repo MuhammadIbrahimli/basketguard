@@ -76,8 +76,12 @@ def decide(op, app, kind, reason, option="1"):
 
 
 A, B, C, D, E = visitor(), visitor(), visitor(), visitor(), visitor()
-code, loc, _ = call(A, "/api/basketguard/")
+code, loc, html = call(A, "/api/basketguard/")
 check("A opens the first warehouse", code == 200, (code, loc))
+check("first HTML has a labeled saved brief and publicly readable proof",
+      'id="briefSnapshot"' in html and "Saved contest example" in html and "Not current warehouse state" in html and
+      "SCO decision and Undo test evidence" in html and "native-decision-proof.md" in html)
+
 reason_a, reason_b, reason_c = "warehouse test A", "warehouse test B", "warehouse test C"
 uid_a, info = decide(A, "/api/basketguard", "shortage", reason_a)
 check("A decides through SCO workflow in the first warehouse", uid_a is not None, info)
@@ -104,8 +108,9 @@ check("C is sent to copy 3", code == 302 and loc == "/api/basketguard-3/", (code
 check("copy 3 starts without the other decisions", not decision_state(C, "/api/basketguard-3").get("done"))
 uid_c, info = decide(C, "/api/basketguard-3", "expiry", reason_c)
 check("C decides through SCO workflow in copy 3", uid_c is not None, info)
-code, loc, _ = call(D, "/api/basketguard/")
-check("D, with every copy in use, stays on the page", code == 200, (code, loc))
+code, loc, html = call(D, "/api/basketguard/")
+check("D, with every copy in use, gets the read-only example without visiting another warehouse",
+      code == 200 and 'id="briefSnapshot"' in html and reason_a not in html, (code, loc))
 state = json.loads(call(D, "/api/basketguard/demo/state")[2])
 check("D sees when a copy frees up and no free copy", state.get("blocked") and state.get("freeUrl") == "" and state.get("secondsRemaining", 0) > 0, state)
 code, _, _ = call(D, "/api/basketguard-2/decisions")

@@ -9,6 +9,7 @@ function ageLabel(seconds) {
 }
 function showDemoWait(d) {
   demoBusy = true;
+  showBriefUnavailable("The live demo is temporarily read-only.");
   syncPartnerReplayLink();
   $("judgePath").hidden = true;
   $("sharedDemo").hidden = false;
@@ -106,7 +107,7 @@ async function loadPartnerSample() {
   catch (_) { partnerReplayReady = false; $("previewPartnerSample").hidden = true; $("ownDespatch").hidden = true; }
   syncPartnerReplayLink();
 }
-async function loadAll() { wireSources(); await Promise.all([loadChristmas(), loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadShift(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
+async function loadAll() { wireSources(); await Promise.all([loadChristmas(), loadTiles(), loadDecisionPair(), loadHumidity(), loadRevenue(), loadZones(), loadShift(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
 $("findLot").onclick = findLot;
 $("planShift").onclick = () => run("planShift", loadShift, why => $("shift").innerHTML = `<p class="err">${esc(why)}</p>`);
 $("saveShift").onclick = () => run("saveShift", async () => {
@@ -209,6 +210,9 @@ $("freshDemo").onclick = () => resetWarehouse("freshDemo");
     if (location.hash === "#check") $("selftest").click();
     await Promise.all([loadItems().then(findLot).catch(e => $("lot").innerHTML = `<p class="err">${esc(e.message)}</p>`), loadAll()]);
   } catch (e) {
-    if (!demoBusy) $("asofText").textContent = "BasketGuard is not answering (" + e.message + "). Check that the containers are running, then reload.";
+    if (!demoBusy) {
+      showBriefUnavailable("Could not load the current warehouse plan.");
+      $("asofText").textContent = "BasketGuard is not answering (" + e.message + "). Check that the containers are running, then reload.";
+    }
   }
 })();

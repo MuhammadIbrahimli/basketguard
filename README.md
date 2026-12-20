@@ -43,7 +43,7 @@ Dollar figures are estimates from the contest data, and each option says what it
 
 ## Run it locally
 
-Three commands, the same on Windows, macOS and Linux. You need Docker (with Compose) and Git.
+You need Docker (with Compose) and Git. Clean-install CI runs on Linux (Ubuntu). The same Compose commands are documented for Docker Desktop on Windows and macOS, but those hosts are not covered by that CI.
 
 ```
 git clone https://github.com/MuhammadIbrahimli/basketguard

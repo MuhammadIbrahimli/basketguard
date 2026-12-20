@@ -89,20 +89,20 @@ def zone_case(plan):
         return sum(m["unitsToMove"] for m in ms)
 
     opts = [option(1, "Move %s to %s" % (count(units(moves), "unit"), _names(moves, "toZoneName")),
-                   "Move %s that fit in the dry zones, worst first: %s. Protects %s of stock%s."
+                   "Move %s that fit in the dry zones, worst first: %s. Moves %s of modeled stock exposure to dry zones%s; this is not measured spoilage avoided."
                    % ("the only item" if len({m["name"] for m in moves}) == 1 else "the %d items" % len({m["name"] for m in moves}),
                       "; ".join("%s %s %s to %s" % (format(m["unitsToMove"], ","), m["name"], m["fromZoneName"], m["toZoneName"]) for m in moves[:4])
                       + ("; and %d more" % (len(moves) - 4) if len(moves) > 4 else ""), usd(int(total + 0.5) - left(moves)),
-                      "; %s stays at risk because the dry zones are full" % usd(left(moves)) if left(moves) > 0.5 else ""),
+                      "; %s remains above the modeled limit because the dry zones are full" % usd(left(moves)) if left(moves) > 0.5 else ""),
                    left(moves), units(moves) / MOVE_UNITS_PER_HOUR, {"moves": "all"}, recommended=True)]
     if worst and len(worst) < len(moves):
         nworst = len({m["name"] for m in worst})
         opts.append(option(2, ("Move only the worst item" if nworst == 1 else "Move only the %d worst items" % nworst),
-                           "Move the items that will be 15 points or more above their limit (%s); leave the rest. Quicker, but %s of stock stays at risk."
+                           "Move the items that will be 15 points or more above their limit (%s); leave the rest. Quicker, but %s in stock still exceeds the modeled humidity limits."
                            % (_names(worst, "name"), usd(left(worst))),
                            left(worst), units(worst) / MOVE_UNITS_PER_HOUR, {"moves": "worst"}))
     opts.append(option(len(opts) + 1, "Leave the stock where it is",
-                       "Outside humidity peaks at %.0f%%. %s of stock in %s sits above its limit inside: %s."
+                       "Outside humidity peaks at %.0f%%. %s in stock in %s is forecast to exceed indoor humidity limits. Potential effects: %s."
                        % (peak, usd(total), _names(moves + plan["unmoved"], "fromZoneName"),
                           "; ".join(sorted({m["whatGoesWrong"].lower() for m in moves + plan["unmoved"]}))[:300]),
                        total, 0, {"moves": "none"}))
@@ -120,7 +120,7 @@ def zone_case(plan):
                        _damp_hour(plan),
                        _names(moves + plan["unmoved"], "fromZoneName"),
                        "go" if len({m["fromZoneName"] for m in moves + plan["unmoved"]}) > 1 else "goes"),
-            "impact": "%s across %s would go %s." % (usd(total), count(len({(m["productId"], m["fromZone"]) for m in moves + plan["unmoved"]}), "stock slot"),
+            "impact": "%s across %s is modeled at risk of going %s, not measured damaged stock." % (usd(total), count(len({(m["productId"], m["fromZone"]) for m in moves + plan["unmoved"]}), "stock slot"),
                                                      "soft, sticky or bloomed") + held_out,
             "recommendation": "Move %s to %s before the peak." % (count(units(moves), "unit"), _names(moves, "toZoneName")),
             "lead": "Move %s to %s before the damp peak (zone readings are sample data)." % (count(units(moves), "unit"), _names(moves, "toZoneName")),
