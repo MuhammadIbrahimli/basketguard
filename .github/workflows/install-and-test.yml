@@ -54,6 +54,9 @@ jobs:
           unzip -q /tmp/bg-ubl.zip 'xsd/*' -d /tmp/bg-ubl
           BASKETGUARD_UBL_SCHEMA=/tmp/bg-ubl/xsd/maindoc/UBL-DespatchAdvice-2.1.xsd python3 tests/test_partner_intake.py
 
+      - name: Bounded dashboard-read smoke test
+        run: node tests/loading_smoke.js
+
       - name: Dashboard smoke test
         run: node tests/dashboard_smoke.js
 
