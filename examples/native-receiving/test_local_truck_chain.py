@@ -291,7 +291,21 @@ def main(check_outbox=None, scheduled_apply=None):
         assert reported["native"]["actualArrivalUTC"] is None and reported["receiving"]["state"]=="no-linked-receiving-audit"
         before = inspect()
         assert before["truck"]["actualTimeOfArrival"] is None and before["auditCount"] == 0
-        assert record({**body, "lines": body["lines"][1:]})["state"] == "blocked" and inspect() == before
+        incomplete = {**body, "lines": body["lines"][1:]}
+        for attempt in range(4):
+            denied = record(incomplete)
+            after_denial = inspect()
+            changed = [field for field in sorted(before.keys() | after_denial.keys())
+                       if before.get(field) != after_denial.get(field)]
+            assert not changed, {"protectedSnapshotFieldsChanged": changed}
+            if denied.get("state") != "busy":
+                break
+            # A known zero-wait lock refusal exits before the receipt transaction.
+            # Retrying this negative fixture only verifies the actual manifest check.
+            print("Receipt fixture: pre-transaction busy; full snapshot unchanged", flush=True)
+            time.sleep(0.5)
+        assert denied.get("state") == "blocked", {"partialManifestState": denied.get("state")}
+        assert "Account for every native line" in denied.get("error", ""), "Missing manifest must be the refusal reason"
         received = record(body)
         assert received["state"] == "recorded", received
         receipt = received["receipt"]
