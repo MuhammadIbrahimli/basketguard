@@ -4,7 +4,7 @@ This is a receiving ledger for one known warehouse truck, not a carrier integrat
 
 ## Record an observed receipt
 
-1. Work in the local **SC** namespace. Ensure the native shortage Issue was closed by a **chase** and that the confirmed supplier response for the same native truck was already recorded using BasketGuard's separate local reply flow. A reply is not a receipt. Use current original line, SKU, and PO line IDs; the supported unit is whole native **Each**.
+1. Work in the local **SC** namespace. Ensure the native shortage Issue was closed by a **chase** and that the confirmed supplier response for the same native truck was already recorded using BasketGuard's separate local reply flow. A reply is not a receipt. The tool refuses a shipment configured for carrier notifications. Use current original line, SKU, and PO line IDs; the supported unit is whole native **Each**.
 2. Prepare bounded JSON using the format in [receipt-format.json](receipt-format.json). Replace every placeholder with the operator-observed values. Include **every** shipment line. On each line: observed = accepted + rejected; originally dispatched = observed + short. Give separate reasons for rejected and short amounts. Enter a real lot label and exact UTC expiry only when accepting stock. Near-expiry, unknown/changed identities, duplicate lots and unsupported units are not released by this command.
 3. Explicitly enable the local operation. In the authenticated IRIS terminal, paste your receipt JSON as one ObjectScript string (double each inner quote; limit 12,000 characters). This command does not read files:
 

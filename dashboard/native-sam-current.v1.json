@@ -3,21 +3,21 @@
   "cases": [
     {
       "evidence": {
-        "commit": "2f1cc40a60a5125c4e44f646abbe99b00f68ea80",
+        "commit": "e038983d288575d5ef48e9405a0ef280b6c8c75a",
         "container": "containers.intersystems.com/intersystems/supplychainorchestrator-community@sha256:b3f81d4a530251b9ed937125599b5f9c1fbde8f9b965b1a9f2098ec1febf6197",
-        "elapsedSeconds": 11.52,
-        "nativeEnd": "2026-12-20T11:40:07.42Z",
-        "nativeRunId": "152DA3B9-FC6A-11F1-8E38-AA85A96D6D9F",
-        "nativeStart": "2026-12-20T11:40:01.087Z",
-        "observedWaitSeconds": 10.23,
-        "run": "50620151801"
+        "elapsedSeconds": 35.59,
+        "nativeEnd": "2026-12-20T14:18:05.942Z",
+        "nativeRunId": "18A974E9-FC80-11F1-8D0D-0697C2E316DF",
+        "nativeStart": "2026-12-20T14:17:59.911Z",
+        "observedWaitSeconds": 34.32,
+        "run": "50635748859"
       },
       "model": {
         "asOf": "2026-12-14 08:00:00",
         "buyArrival": "2026-12-15 08:00:00",
         "buyUnits": 50,
         "caseKey": "b8265a5ce8ee3b81",
-        "inputDigest": "8108f2664e44536216786d6402a4ef28480d65ecc1889c2c14e80d789854970a",
+        "inputDigest": "d1ab51756b8283d0c5ea3c24a5c93acefc1e7ff25f6fee5100d39c8a4506382a",
         "orderWindowDays": 14,
         "partId": "PART001",
         "partName": "Candy Canes (12 ct)",
@@ -30,19 +30,19 @@
           "key": "wait",
           "purchaseCostUsd": "0.00",
           "ready": 36,
-          "snapshotId": "17401AB9-FC6A-11F1-8E38-AA85A96D6D9F"
+          "snapshotId": "290F4AD7-FC80-11F1-8D0D-0697C2E316DF"
         },
         {
           "key": "early",
           "purchaseCostUsd": "0.00",
           "ready": 203,
-          "snapshotId": "17F061F2-FC6A-11F1-8E38-AA85A96D6D9F"
+          "snapshotId": "29B90206-FC80-11F1-8D0D-0697C2E316DF"
         },
         {
           "key": "buy",
           "purchaseCostUsd": "125.00",
           "ready": 36,
-          "snapshotId": "193ABC48-FC6A-11F1-8E38-AA85A96D6D9F"
+          "snapshotId": "2AF565EC-FC80-11F1-8D0D-0697C2E316DF"
         }
       ],
       "recommended": "early",

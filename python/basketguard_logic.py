@@ -59,6 +59,7 @@ def receipt_to_chase(inbound, short, now):
 
 
 PULLED, LOCAL = "BG-Pulled", "BG-LocalSale"   # ProductInventory.status after a decision on expiring stock
+DISPOSED_FROM_STORE_PICK = frozenset((PULLED, LOCAL))  # exact BasketGuard-owned statuses only
 
 
 def usd(x):
@@ -162,7 +163,9 @@ def _ledger(q, now, horizon, window_days, as_of, project_receipts=None):
         # Whole calendar days, the same rule as the lot API and the KPI.
         days = (e.date() - now.date()).days if e else None
         if days is None or days >= window_days:
-            stock[item] += float(qty)
+            # A planning-date replay does not undo a real disposition in the current warehouse.
+            if status not in DISPOSED_FROM_STORE_PICK:
+                stock[item] += float(qty)
         else:
             state = ("pulled" if status == PULLED else "sent to local sales" if status == LOCAL and days > 0
                      else "expired" if days <= 0 else "expires within %d days" % window_days)

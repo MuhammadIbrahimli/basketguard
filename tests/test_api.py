@@ -474,6 +474,26 @@ check("spoiling stock: the workflow logs changed lot statuses", code == 202 and 
 code, m = call(A + "/monday")
 states = Counter(e["state"] for e in m["expiringLots"])
 check("the Monday plan shows the lots as pulled and sent to local sales", states["pulled"] > 0 and states["sent to local sales"] > 0, states)
+# A planning rewind changes shelf-life eligibility, not the recorded SCO disposition.
+disposed = [next((x for x in m["expiringLots"] if x["state"] == state), None)
+            for state in ("pulled", "sent to local sales")]
+disposed = [t for t in disposed if t]
+rewind = (min(datetime.date.fromisoformat(t["expirationDate"][:10]) for t in disposed) - datetime.timedelta(days=22)).isoformat() if disposed else "2026-10-01"
+def lots_for(item, date=None):
+    return call(A + "/lots/next/" + urllib.parse.quote(item, safe="") + ("?asOf=" + date if date else ""))[1]
+
+status, _ = call(A + "/asof", "PUT", {"asOf": rewind})
+live_lots = {t["lot"]: lots_for(t["item"]) for t in disposed}
+for removed in disposed:
+    result = live_lots[removed["lot"]]
+    match = next((row for row in result["skipped"] if (row["lot"] or row["inventoryId"]) == removed["lot"]), {})
+    check("rewind does not make the disposed " + removed["state"] + " lot pickable or change its quantity",
+          status == 200 and match.get("quantity") == removed["quantity"] and match.get("daysToExpiry", 0) >= 22
+          and "Already " in match.get("reason", "") and not any((row["lot"] or row["inventoryId"]) == removed["lot"] for row in result["shippable"]), match)
+check("normal stock stays eligible across the rewind", lots_for("PART003")["summary"]["shippableUnits"] > 0)
+status, _ = call(A + "/asof", "PUT", {"asOf": "2026-12-14"})
+check("return to the contest shift without resetting warehouse decisions", status == 200)
+
 code, d = call(A + "/decisions")
 check("done today lists both decisions with who and the dollars protected",
       len(d["done"]) == 2 and all(x["decidedBy"] and x["valueProtected"] > 0 for x in d["done"]) and "zone" not in {c["kind"] for c in d["open"]}, d.get("done"))
@@ -492,6 +512,11 @@ code, r = undo(exp)
 code2, m = call(A + "/monday")
 restored_states = Counter(e["state"] for e in m["expiringLots"])
 check("undo restores previous lot states", code == 200 and code2 == 200 and not restored_states["pulled"] and not restored_states["sent to local sales"], restored_states)
+for removed in disposed:
+    restored_lots = lots_for(removed["item"], rewind)["shippable"]
+    check("native Undo returns the " + removed["state"] + " lot to eligibility on the exact same rewound date",
+          any((row["lot"] or row["inventoryId"]) == removed["lot"] and row["quantity"] == removed["quantity"] and row["daysToExpiry"] >= 22
+              for row in restored_lots), restored_lots[:2])
 if os.environ.get("CI") == "true" and r.get("reopenedIssue"):
     import subprocess
     inbox = find_ready(r["reopenedIssue"])

@@ -192,6 +192,7 @@ def execute(iris, body, operator, recorded_at):
         before_ship=clean_ship(q,ship)
         if (chase.get("uid")!=ship or reply.get("shipment")!=ship or reply.get("outcome")!="confirmed" or reply.get("sample")
             or before_ship["status"]!="Shipped" or before_ship["destinationLocationId"]!=LOCATION
+            or before_ship["notifyCarrier"] not in (None, False, 0)
             or before_ship["actualTimeOfArrival"] or not before_ship["actualShipDate"]
             or actual<time_utc(before_ship["actualShipDate"])):
             raise ValueError("Require the exact still-in-transit chased truck and a confirmed local supplier response.")
@@ -249,6 +250,8 @@ def execute(iris, body, operator, recorded_at):
                "recordedAtUTC":now.strftime(UTC),"actualUTC":req["actualUTC"],"inputDigest":digest,
                "status":"not sent / local reconciliation","lines":req["lines"],"nativeAcceptedLots":lots,
                "unchangedPOBalances":before_balances,"plan":plan,"replacementCreated":False}
+        if str(util.AsOf())!=asof or int(util._GetParameter("SHIPWINDOWDAYS"))!=window:
+            raise ValueError("The plan or shelf-life policy changed during reconciliation.")
         packed=canon(proof)
         if len(packed)>28000:
             raise ValueError("Audit artifact exceeds its immutable record bound.")

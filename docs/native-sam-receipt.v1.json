@@ -18,23 +18,23 @@
       "key": "wait",
       "purchaseCostUsd": "0.00",
       "readyByDay": 36,
-      "snapshotId": "8A238402-FC4E-11F1-A235-EEC2DC5BAA88"
+      "snapshotId": "7CBC5E45-FC7D-11F1-8746-5E83F987E60C"
     },
     {
       "key": "early",
       "purchaseCostUsd": "0.00",
       "readyByDay": 105,
-      "snapshotId": "8A98FEE4-FC4E-11F1-A235-EEC2DC5BAA88"
+      "snapshotId": "7D28BE3F-FC7D-11F1-8746-5E83F987E60C"
     },
     {
       "key": "buy",
       "purchaseCostUsd": "125.00",
       "readyByDay": 36,
-      "snapshotId": "8B6F6E1C-FC4E-11F1-A235-EEC2DC5BAA88"
+      "snapshotId": "7DECDC5B-FC7D-11F1-8746-5E83F987E60C"
     }
   ],
   "provenance": {
-    "checkedOutCommit": "a49d6e5e855704124bdfe148ab56ce002992abab",
+    "checkedOutCommit": "4fbd1460bb80b0dd66234c24e899f5916969efc3",
     "containerDigest": "containers.intersystems.com/intersystems/supplychainorchestrator-community@sha256:b3f81d4a530251b9ed937125599b5f9c1fbde8f9b965b1a9f2098ec1febf6197",
     "containerTag": "supplychainorchestrator-community:2026.1-1.7.3",
     "engine": "Native InterSystems SCO Scenario Analysis",
@@ -66,13 +66,13 @@
       "examples/native-sam/Shortage.cls": "d49f8d2e26122eb81e73b6de54c3f7398f584c07c9e88cbf3d3a432ce7811f57",
       "examples/native-sam/replay.py": "e7963a1b719b948bf391c54da7e3fbb11649fda9a68272fdc7ad9fda2ed259ab",
       "python/basketguard_action_chain_plan.py": "74c01f7f17562fbfece40b7b26cf8c5f4422c2c667c88dce4f1c159ea08b41fa",
-      "python/basketguard_logic.py": "9bb3657a981788d01281ad058c232bbb7fb821c2f0b577b464dbfa9c7461c436"
+      "python/basketguard_logic.py": "b6376e5c5e25586f00626915f107041eb6308928a696e1b02324c5fc40bc31cd"
     },
-    "nativeEnd": "2026-12-20T08:22:52.161Z",
-    "nativeRunId": "80C13689-FC4E-11F1-A235-EEC2DC5BAA88",
-    "nativeStart": "2026-12-20T08:22:47.972Z",
-    "observedWaitSeconds": 20.22,
-    "run": "https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50601235996",
+    "nativeEnd": "2026-12-20T13:58:55.683Z",
+    "nativeRunId": "71EB2F9A-FC7D-11F1-8746-5E83F987E60C",
+    "nativeStart": "2026-12-20T13:58:51.821Z",
+    "observedWaitSeconds": 22.23,
+    "run": "https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50634185546",
     "templateName": "BasketGuardCIShortageHypothesis"
   },
   "recommendation": "early",
