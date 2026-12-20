@@ -18,7 +18,7 @@ SCO shows the options and records the chosen action. **Undo** puts the changed f
 2. Under **Done today**, open **Changed fields** to see what SCO recorded, then press **Undo**.
 3. Press **Check everything** to run every self-check, then **Reset demo**.
 
-If all three warehouse copies are busy, visit the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/). No write seat needed: [see the native SCO verification in CI](https://github.com/MuhammadIbrahimli/basketguard/actions/workflows/install-and-test.yml?query=branch%3Amain+is%3Asuccess) and open the latest green run’s **Summary**. It shows the tested commit and the native arrival field before the chase, after it, and after Undo. That receipt is from a fresh CI install, not a claim about which commit Developer Cloud is running.
+If all three warehouse copies are busy, visit the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/). No write seat needed: [see the read-only SCO decision and Undo proof](docs/native-decision-proof.md). It shows the tested commit and actual native field values from a fresh CI install, not the Developer Cloud deployment's revision.
 
 **Preview a sample supplier despatch** shows a separate shipment, not a reply to your chase request. Preview writes nothing and the demo sends nothing to a supplier.
 
