@@ -140,8 +140,37 @@ function shiftTaskEvidence(task, isStatic) {
   const work = task.workOrder ? `Saved in SCO as <code>${esc(task.workOrder)}</code> · planned, not executed` : "Proposed work · not saved or executed";
   return `<small class="muted" style="overflow-wrap:anywhere">${work}${issue ? "<br>" + issue + (status ? " · " + status : "") + review : "<br>No open SCO issue linked yet"}</small>`;
 }
+function shiftConfirmPanel(d, isStatic) {
+  if (isStatic || !d.confirmation?.enabled) return "";
+  const info = d.confirmation;
+  const rec = info.eligible.find(r => d.today.some(t => t.workOrder === r.uid));
+  const prior = info.history.map(r => `<li>${esc(r.task)} · ${esc(r.uid)} — recorded done by ${esc(r.confirmedBy)} at ${esc(r.confirmedAtUtc)}. ${esc(r.note)}</li>`).join("");
+  const form = rec ? `<form id="callConfirmForm" data-uid="${esc(rec.uid)}" data-proof="${esc(rec.proof)}"><h3>Record a call already made</h3><p>${esc(rec.task)} · ${esc(rec.uid)}</p><p>This records your report on the SCO work order only. It does not call the supplier, change an ETA, receive goods, close a case or move stock.</p><label><input type="checkbox" id="callPerformed" required> I made this supplier call</label><br><label>Call note <input type="text" id="callNote" maxlength="200" required></label><button type="submit" id="callSubmit">Record call as done</button><p id="callStatus" role="status"></p></form>` : "";
+  return form + (prior ? `<h3>Call history · reported by the operator</h3><ul>${prior}</ul>` : "");
+}
+function bindShiftConfirm() {
+  const form = $("callConfirmForm");
+  if (!form?.dataset.uid) return;
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const button = $("callSubmit"), status = $("callStatus");
+    const note = $("callNote").value.trim();
+    if (!$("callPerformed").checked || !note || button.disabled) return;
+    button.disabled = true;
+    status.textContent = "Recording the call completed by you…";
+    try {
+      await get("/shift/" + encodeURIComponent(form.dataset.uid) + "/confirm-call", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({performed:true, proof:form.dataset.proof, note})});
+      await loadShift();
+    } catch (err) {
+      status.textContent = err.message + " Reload the schedule to confirm its current state.";
+    }
+  };
+}
 async function loadShift() {
   const fresh = latestOnly("shift");
+  $("saveShift").disabled = true;
+  $("removeShift").disabled = true;
+  $("shift").innerHTML = 'Checking the crew plan…';
   try {
     const crew = STATIC ? 6 : (+$("crew").value || 6), hrs = STATIC ? 8 : (+$("shiftHours").value || 8);
     if (STATIC) ["crew", "shiftHours", "planShift", "saveShift", "removeShift"].forEach(id => $(id).disabled = true);
@@ -159,7 +188,12 @@ async function loadShift() {
     $("shift").className = "";
     $("shift").innerHTML = `<p class="lead">${esc(d.headline)}</p><p class="muted">${usd(d.protectedToday)} in estimated stock and order value addressed by today’s plan, ${d.shiftStart} to ${d.shiftEnd}, ${esc(d.timesAre)}. ${d.lateTasks ? d.lateTasks + " task" + (d.lateTasks === 1 ? "" : "s") + " finish after their deadline; add people or hours. " : "All scheduled tasks fit before their deadlines. "}Tasks run in order of deadline, then estimated value per crew-hour.</p>${leadTask}${saved}` +
       (d.today.length ? `<details><summary>Today: ${d.today.length} timed tasks</summary>${head}${d.today.map(row).join("")}</table></details>` + kinds : `<p>No open problem needs crew time today.</p>`) +
-      later + `<p class="muted" style="font-size:12.5px">${esc(d.assumptions)}</p>`;
+      later + shiftConfirmPanel(d, STATIC) + `<p class="muted" style="font-size:12.5px">${esc(d.assumptions)}</p>`;
+    if (!STATIC && !demoBusy) {
+      $("saveShift").disabled = false;
+      $("removeShift").disabled = false;
+      bindShiftConfirm();
+    }
   } catch (e) { if (fresh()) $("shift").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 // Display existing SCO decisions and the matching Monday totals. No new shift history or planning rules.

@@ -112,6 +112,9 @@ halt
 A, B, C, D, E = visitor(), visitor(), visitor(), visitor(), visitor()
 code, loc, html = call(A, "/api/basketguard/")
 check("A opens the first warehouse", code == 200, (code, loc))
+denied, _, _ = call(A, "/api/basketguard/shift/WO-2026-12-14-001/confirm-call", "POST",
+                    {"performed": True, "proof": "untrusted", "note": "not accepted"})
+check("public warehouse cannot record a supplier call", denied == 403, denied)
 check("first HTML has a labeled saved brief and publicly readable proof",
       'id="briefSnapshot"' in html and "Saved contest example" in html and "Not current warehouse state" in html and
       "SCO decision and Undo test evidence" in html and "native-decision-proof.md" in html)
