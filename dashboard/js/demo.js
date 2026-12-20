@@ -9,6 +9,7 @@ function ageLabel(seconds) {
 }
 function showDemoWait(d) {
   demoBusy = true;
+  syncPartnerReplayLink();
   $("judgePath").hidden = true;
   $("sharedDemo").hidden = false;
   $("demoWaitLinks").hidden = false;
@@ -56,6 +57,10 @@ async function loadDemoState() {
   } catch (_) { if (!demoBusy) { box.hidden = true; fresh.hidden = true; } }
 }
 // A separate replay; the ordinary December 14 tour does not change unless you click it.
+let partnerReplayReady = false;
+function syncPartnerReplayLink() {
+  $("partnerReplayLink").hidden = STATIC || demoBusy || !partnerReplayReady || $("inboundDemo").hidden;
+}
 async function loadInbound() {
   if (STATIC || demoBusy) return;
   try {
@@ -71,6 +76,7 @@ async function loadInbound() {
         "<li>" + esc(o.store) + " · " + esc(o.order) + ": " + esc(o.readyBefore || "not covered") + " → " + esc(o.readyAfter || "not covered") +
         " (ship by " + esc(o.shipBy) + ")</li>").join("") + "</ul></details>";
   } catch (_) { $("inboundDemo").hidden = true; }
+  syncPartnerReplayLink();
 }
 let sampleProof = "", ownProof = "", ownSent = "";
 function showPartnerSample(d) {
@@ -96,8 +102,9 @@ function showPartnerSample(d) {
 async function loadPartnerSample() {
   if (STATIC || demoBusy) return;
   $("ownDespatch").hidden = false;
-  try { showPartnerSample(await get("/demo/partner-sample")); }
-  catch (_) { $("previewPartnerSample").hidden = true; $("ownDespatch").hidden = true; }
+  try { showPartnerSample(await get("/demo/partner-sample")); partnerReplayReady = true; }
+  catch (_) { partnerReplayReady = false; $("previewPartnerSample").hidden = true; $("ownDespatch").hidden = true; }
+  syncPartnerReplayLink();
 }
 async function loadAll() { wireSources(); await Promise.all([loadChristmas(), loadTiles(), loadDecisions(), loadMonday(), loadHumidity(), loadRevenue(), loadZones(), loadShift(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
 $("findLot").onclick = findLot;
