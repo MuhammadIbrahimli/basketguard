@@ -35,7 +35,9 @@ jobs:
         run: python3 tests/test_oracle.py
 
       - name: README test command 1 (end-to-end API tests inside the container)
-        run: docker compose exec -T sco /usr/irissys/bin/irispython /opt/basketguard/tests/test_api.py http://localhost:52773
+        run: |
+          set -o pipefail
+          docker compose exec -T sco /usr/irissys/bin/irispython /opt/basketguard/tests/test_api.py http://localhost:52773 | tee "$RUNNER_TEMP/basketguard-api-test.log"
 
       - name: README test command 2 (%UnitTest inside the container)
         run: docker compose exec -T sco bash /opt/basketguard/scripts/unit_tests.sh
@@ -56,6 +58,9 @@ jobs:
 
       - name: API docs smoke test
         run: node tests/docs_smoke.js
+
+      - name: Publish native SCO decision and Undo proof
+        run: python3 scripts/render_judge_receipt.py "$RUNNER_TEMP/basketguard-api-test.log" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Container logs on failure
         if: failure()
