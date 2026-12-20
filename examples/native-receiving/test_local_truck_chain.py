@@ -7,11 +7,15 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
-from test_local_receiving import A, T, inspect, invoke, payload, read, waitfor
+from test_local_receiving import A, T, inspect, invoke, payload, read, shell, waitfor, r as core
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
@@ -132,7 +136,18 @@ def record(body):
     return invoke("##class(BasketGuard.Receiving).ReceiveJSON", json.dumps(body, separators=(",", ":")))
 
 
-def main():
+def timeline(issue, shipment=T, notice="", state="verified"):
+    cmd = [sys.executable, str(ROOT/"scripts/truck_timeline.py"), shipment, "--issue", issue]
+    if notice:
+        cmd += ["--ubl-key", notice]
+    output = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True, timeout=140)
+    assert bool(output.returncode) == (state != "verified"), (output.returncode, output.stdout, output.stderr)
+    value = json.loads(output.stdout)
+    assert value["state"] == state, value
+    return value
+
+
+def main(check_outbox=None, scheduled_apply=None):
     assert os.environ.get("GITHUB_ACTIONS") == "true", "Run only in the disposable workflow"
     assert_compile("/opt/basketguard/tests/fixtures/partner/ProductionFacts.cls")
     assert_compile("/opt/basketguard/examples/native-receiving/ReceivingFault.cls")
@@ -152,6 +167,32 @@ def main():
     counts = {table: sql_count("SC_Data." + table) for table in ("SupplyShipment", "SupplyShipmentLine", "PurchaseOrder", "PurchaseOrderLine")}
     original = waitfor(ready_shortage)
     before_issue = original["uid"]
+    assert timeline(before_issue,state="unmatched")["state"] == "unmatched"
+    for headers,codes in (({"Authorization":core.AUTH},(404,)),({},(401,403,404))):
+        try:
+            with urlopen(Request(core.BASE+A+"/truck-timeline",headers=headers),timeout=20):
+                raise AssertionError("Local history must not have an HTTP route")
+        except HTTPError as exc:
+            assert exc.code in codes, exc.code
+    account="BasketGuardTimelineReader"
+    password="Z1!"+secrets.token_urlsafe(16)
+    created=shell('zn "%SYS" set sc=##class(Security.Users).Create("'+account+'","%Developer","'+password+
+                  '","Disposable timeline check","SC","","",0,1) write !,"BG-CREATE:",+sc,!')
+    assert "BG-CREATE:1" in created, "Could not create disposable low-privilege account"
+    try:
+        target='##class(BasketGuard.TruckTimeline).Read("'+T+'","'+before_issue+'","")'
+        limited=shell('new $roles set sc=$SYSTEM.Security.Login("'+account+'") '
+                      'write !,"BG-ROLE:",+sc,"|",$username,"|",$listfind($listfromstring($roles),"%All"),! '
+                      'if sc set r='+target+' write !,"BG-RESULT:",r.state,!')
+        assert "BG-ROLE:1|"+account+"|0" in limited and ("BG-RESULT:blocked" in limited or "<PROTECT>" in limited)
+    finally:
+        deleted=shell('zn "%SYS" set sc=##class(Security.Users).Delete("'+account+'") write !,"BG-DELETE:",+sc,!')
+        assert "BG-DELETE:1" in deleted, "Could not remove disposable low-privilege account"
+    iris('set ^BasketGuard("demo")=1')
+    try:
+        assert timeline(before_issue,state="blocked")["state"] == "blocked"
+    finally:
+        iris('kill ^BasketGuard("demo")')
     before_option = selected_truck(chase(original))
     # Bind the supported chase to this exact truck before submitting any notice.
     set_hosts(True)
@@ -160,17 +201,22 @@ def main():
         with TemporaryDirectory() as tmp:
             doc = Path(tmp) / "synthetic-cocoa.xml"
             write_notice(doc, truck, manifest)
-            doc_sha = sha256(doc.read_bytes()).hexdigest()
+            original_doc = doc.read_bytes()
+            doc_sha = sha256(original_doc).hexdigest()
             preview = run_cli("preview", doc)
             assert preview["mode"] == "update" and preview["proposed"]["uid"] == T
             assert native() == (truck, manifest)
-            applied = run_cli("apply", doc, preview["confirmation"], production=True)
+            applied = (scheduled_apply(doc, preview) if scheduled_apply is not None
+                       else run_cli("apply", doc, preview["confirmation"], production=True))
             assert applied["state"] == "applied" and applied["key"] == preview["key"], applied
         updated, same_lines = native()
         assert updated == {**truck, ETA:REVISED} and same_lines == manifest
         saved = run_cli("show", applied["key"])
         assert saved["documentSha256"] == doc_sha and saved["after"]["uid"] == T
-        assert "not sent" in applied["acknowledgment"] and "not a physical receipt" in applied["acknowledgment"]
+        if scheduled_apply is None:
+            assert "not sent" in applied["acknowledgment"] and "not a physical receipt" in applied["acknowledgment"]
+        else:
+            assert "no partner delivery or physical receipt" in applied["acknowledgment"]
         session = str(applied["session"])
         assert re.fullmatch("[0-9]+", session)
         trace = reply(f"set r=##class({TEST_CLASS}).Trace({session})")
@@ -190,6 +236,49 @@ def main():
         read(road, "POST", {"option": str(option["number"]), "why": "Synthetic CI chase after exact local ETA amendment"}, 202)
         decision = waitfor(lambda state: next((x for x in state["done"] if x["issue"] == uid), None))
         assert decision["path"] == "workflow" and decision["truckResponse"]["shipment"] == T
+        pre=timeline(uid,notice=applied["key"])
+        assert pre["native"]["actualArrivalUTC"] is None and pre["receiving"]["state"]=="no-linked-receiving-audit"
+        assert pre["supplierReply"]["state"]=="no-operator-reply" and pre["ubl"]["state"]=="applied"
+        assert timeline(uid,shipment="BG-NONEXISTENT",state="unmatched")["state"]=="unmatched"
+        assert timeline("BG-NONEXISTENT",state="unmatched")["state"]=="unmatched"
+        assert timeline(uid,notice="0"*64)["ubl"]=={"state":"unmatched"}
+        # Deliberately scoped negative fixture: a real stored audit key whose
+        # receipt identifies a different existing native shipment. Never ingest it.
+        other_ship="99571a54-2447-4517-bc51-04cd31d803c3"
+        assert len(iris('set s=##class(%SQL.Statement).%ExecDirect(,"SELECT uid FROM SC_Data.SupplyShipment WHERE %EXACT(uid)=?","'+other_ship+'") if s.%Next() write !,"BG-OTHER:",s.%GetData(1),!',"BG-OTHER:"))==1
+        other_key=sha256(b"timeline-other-shipment-test-only").hexdigest()
+        other={"key":other_key,"state":"applied","proposed":{"uid":other_ship},
+               "after":{"uid":other_ship,"estimatedTimeOfArrival":REVISED},"appliedAt":saved["appliedAt"]}
+        escaped=json.dumps(other,separators=(",",":")).replace('"','""')
+        audit_slot='^BasketGuard("partnerIntake","'+other_key+'")'
+        iris('set '+audit_slot+'="'+escaped+'"')
+        try:
+            assert run_cli("show",other_key)==other and timeline(uid,notice=other_key)["ubl"]=={"state":"unmatched"}
+        finally:
+            iris('kill '+audit_slot)
+        duplicates=iris('set d=##class(BasketGuard.Data.Decision).%New(),d.issueUid="'+uid+'" '
+                        'set s=d.%Save() write !,"BG-DUP:",+s,"|",d.%Id(),!',"BG-DUP:")
+        assert len(duplicates)==1 and re.fullmatch(r"1\|[0-9]+",duplicates[0])
+        copied = duplicates[0].split("|",1)[1]
+        try:
+            assert timeline(uid,state="blocked")["state"]=="blocked"
+        finally:
+            assert iris('set s=##class(BasketGuard.Data.Decision).%DeleteId('+copied+') write !,"BG-DEL:",+s,!','BG-DEL:')==["1"]
+        # Verify the exact recorded link, not a guessed continuation of a replaced Issue.
+        replaced = read(road+"/undo","POST",{"why":"Synthetic timeline replacement verification"})
+        replacement = replaced["reopenedIssue"]
+        old_uid = uid
+        old = timeline(old_uid)
+        assert old["decision"]["state"]=="undone" and old["decision"]["replacementIssue"]==replacement
+        assert timeline(replacement,state="unmatched")["state"]=="unmatched"
+        current=waitfor(lambda st: next((c for c in st["open"] if c["uid"]==replacement and
+                        c["analysis"]["status"]=="ready" and c["workflow"]["status"]=="waiting"),None))
+        option=chase(current)
+        selected_truck(option)
+        uid=replacement
+        road=A+"/decisions/"+uid
+        read(road,"POST",{"option":str(option["number"]),"why":"Synthetic replacement chase"},202)
+        waitfor(lambda st: next((d for d in st["done"] if d["issue"]==uid),None))
         chased, _ = native()
         assert chased[ETA] == REVISED and chased["requestedTimeOfArrival"] == AS_OF and not chased["actualTimeOfArrival"]
         body = payload(uid)
@@ -197,6 +286,9 @@ def main():
         response = invoke("##class(BasketGuard.Decisions).RecordSupplierResponse",uid,"confirmed","2026-12-14T08:00:00Z",
                           "Synthetic CI operator-observed reply only",object_result=True)
         assert response.get("outcome") == "confirmed" and response.get("shipment") == T and not response.get("sample")
+        reported=timeline(uid)
+        assert reported["supplierReply"]["state"]=="operator-reported-confirmed"
+        assert reported["native"]["actualArrivalUTC"] is None and reported["receiving"]["state"]=="no-linked-receiving-audit"
         before = inspect()
         assert before["truck"]["actualTimeOfArrival"] is None and before["auditCount"] == 0
         assert record({**body, "lines": body["lines"][1:]})["state"] == "blocked" and inspect() == before
@@ -212,7 +304,15 @@ def main():
         assert receipt["issueUid"] == uid and receipt["shipmentUid"] == T
         assert receipt["plan"]["PART001"] == {"eligibleStockBefore":70,"eligibleStockAfter":490,"removedInTransit":440,"thisTruckFutureInbound":0}
         assert not receipt["replacementCreated"] and all(x["remainingUndispatched"] == 0 for x in receipt["unchangedPOBalances"].values())
+        view=timeline(uid,notice=applied["key"])
+        good=next(line for line in view["receiving"]["lines"] if line["partId"]=="PART001")
+        assert view["receiving"]["state"]=="local-receipt-recorded" and view["native"]["actualArrivalUTC"]==body["actualUTC"]
+        assert (good["shipped"],good["observed"],good["accepted"],good["rejected"],good["short"])==(440,430,420,10,10)
+        assert timeline(old_uid)["receiving"]=={"state":"receipt-audited-under-another-issue"}
+        assert not any(banned in json.dumps(view) for banned in (applied["key"],receipt["receiptId"],"operator-observed reply","localReplyKey","documentSha256"))
         assert record(body) == {"state":"replayed","receipt":receipt}
+        assert timeline(uid,notice=applied["key"])==view
+        print("PASS local timeline: exact joins, missing/ambiguous identities, old Issue, partial/duplicate receipt and access boundary",flush=True)
         assert run_cli("undo",applied["key"],error=True)["state"] == "refused"
         assert read(road + "/undo", "POST", {"why":"Synthetic chain arrived; old chase cannot undo stock"}, 409).get("error")
         assert inspect() == after and run_cli("show",applied["key"]) == saved
@@ -227,6 +327,10 @@ def main():
             "receipt":receipt,"unchangedNativeTableCounts":counts,"bothEarlierUndosRefused":True,
             "crossCheck":"These IDs are independently joined in this test artifact, not persisted as a new product workflow record",
         }
+        if check_outbox is not None:
+            output["localReceiptAdvice"] = check_outbox(receipt, after, applied["key"], original_doc)
+        if scheduled_apply is not None:
+            output["scheduledInbound"] = applied["scheduledProof"]
         Path(os.environ["CHAIN_PROOF_OUTPUT"]).write_text(json.dumps(output,indent=2,sort_keys=True)+"\n",encoding="utf-8")
     finally:
         assert run_cli("production-disable")["state"] == "disabled"

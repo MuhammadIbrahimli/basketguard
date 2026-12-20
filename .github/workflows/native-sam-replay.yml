@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      # Verify that archived native scenario comparisons still replay after decision changes.
+      - "src/BasketGuard/Decisions.cls"
       - ".github/workflows/native-sam-replay.yml"
       - "examples/native-sam/**"
       - "docs/native-sam-receipt.v1.json"

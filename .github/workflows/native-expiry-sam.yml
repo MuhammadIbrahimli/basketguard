@@ -2,6 +2,8 @@ name: Native expiry Issue match (disposable)
 on:
   pull_request:
     paths:
+      # Native replay finishes a real decision and Undo; verify changes to that path.
+      - "src/BasketGuard/Decisions.cls"
       - ".github/workflows/native-expiry-sam.yml"
       - "examples/native-sam/Expiry*.cls"
       - "examples/native-sam/replay_expiry.py"

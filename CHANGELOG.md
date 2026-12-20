@@ -2,6 +2,13 @@
 
 What changed in BasketGuard, newest first. The README describes the current `main`.
 
+## 1.6.1
+
+- An authorized local operator can stage an approved despatch notice for a scheduled IRIS task to apply through SCO Production. The route is opt-in; it applies an estimate, not a physical receipt.
+- An explicit local request can create one schema-checked ReceiptAdvice draft from the exact despatch and recorded receipt. A retry returns the existing draft. Nothing is sent.
+- The local read-only truck timeline shows the selected audited Issue, operator-reported reply, native shipment and any matching receiving audit. It does not infer missing links or expose a public endpoint.
+- A trusted native Workflow response can finish a linked decision when SCO closes the issue first. Retired analysis and missing task links still cannot change stock.
+
 ## 1.6.0 (Dec 20)
 
 - **A clearer opening shift.** The demo first renders a dated, labeled saved example, then replaces it with a matching live decision and warehouse plan. The requested arrival and the estimate are separate. Stalled reads time out; stale decision and Undo controls are removed until a valid response returns.
