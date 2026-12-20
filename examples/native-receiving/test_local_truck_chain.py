@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -14,7 +15,7 @@ from xml.etree import ElementTree as ET
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from test_local_receiving import A, T, inspect, invoke, payload, read, waitfor, r as core
+from test_local_receiving import A, T, inspect, invoke, payload, read, shell, waitfor, r as core
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
@@ -173,8 +174,20 @@ def main():
                 raise AssertionError("Local history must not have an HTTP route")
         except HTTPError as exc:
             assert exc.code in codes, exc.code
-    target='set r=##class(BasketGuard.TruckTimeline).Read("'+T+'","'+before_issue+'","")'
-    assert reply('new $roles set $roles="%Developer" '+target,allow_permission_refusal=True)["state"] in ("blocked","refused")
+    account="BasketGuardTimelineReader"
+    password="Z1!"+secrets.token_urlsafe(16)
+    created=shell('zn "%SYS" set sc=##class(Security.Users).Create("'+account+'","%Developer","'+password+
+                  '","Disposable timeline check","SC","","",0,1) write !,"BG-CREATE:",+sc,!')
+    assert "BG-CREATE:1" in created, "Could not create disposable low-privilege account"
+    try:
+        target='##class(BasketGuard.TruckTimeline).Read("'+T+'","'+before_issue+'","")'
+        limited=shell('new $roles set sc=$SYSTEM.Security.Login("'+account+'") '
+                      'write !,"BG-ROLE:",+sc,"|",$username,"|",$listfind($listfromstring($roles),"%All"),! '
+                      'if sc set r='+target+' write !,"BG-RESULT:",r.state,!')
+        assert "BG-ROLE:1|"+account+"|0" in limited and ("BG-RESULT:blocked" in limited or "<PROTECT>" in limited)
+    finally:
+        deleted=shell('zn "%SYS" set sc=##class(Security.Users).Delete("'+account+'") write !,"BG-DELETE:",+sc,!')
+        assert "BG-DELETE:1" in deleted, "Could not remove disposable low-privilege account"
     iris('set ^BasketGuard("demo")=1')
     try:
         assert timeline(before_issue,state="blocked")["state"] == "blocked"
