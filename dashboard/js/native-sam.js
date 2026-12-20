@@ -11,7 +11,7 @@
     const rows = section.querySelector("tbody");
     const scope = section.querySelector("[data-scope]");
     const verify = section.querySelector("button");
-    let seq = 0, expiry, request;
+    let seq = 0, expiry, request, ready;
     const invalid = msg => {
       ++seq;
       request?.abort();
@@ -29,22 +29,34 @@
       if (e.target.closest("#warehouse button, #applyAsof, #resetDemo, #freshDemo, #pollWeather"))
         invalid("Warehouse may have changed. Check again before using this comparison.");
     }, true);
-    document.addEventListener("basketguard:decision-refresh", () =>
-      invalid("Warehouse plan is refreshing. Check again before using this comparison."));
+    document.addEventListener("basketguard:decision-refresh", () => {
+      ready = undefined;
+      invalid(demoBusy ? "This warehouse is not available. Use the read-only snapshot." :
+        "Warehouse plan is refreshing. Check again after the first decision is ready.");
+    });
+    document.addEventListener("basketguard:decision-ready", event => {
+      ready = event.detail;
+      if (shortcut) shortcut.hidden = !ready?.issue;
+      invalid(ready?.issue ? "Check whether a saved SCO run matches this shortage." :
+        "There is no current first shortage decision to check.");
+    });
     const check = async () => {
       if (verify.disabled || demoBusy) return;
+      const expected = ready;
+      if (!expected?.issue || document.querySelector("#firstDecision[data-issue]")?.dataset.issue !== expected.issue) {
+        invalid("The first shortage decision is not ready. Check again when its card appears.");
+        return;
+      }
       invalid("Checking the current warehouse inputs…");
       verify.disabled = true;
       const token = seq, ctrl = request = new AbortController();
-      const timeout = setTimeout(() => ctrl.abort(), 1600);
       try {
-        const res = await fetch(API + "/native-sam-case", {cache: "no-store", redirect: "error", signal: ctrl.signal});
-        if (!res.ok) throw Error("No case status");
-        const reply = await res.json();
-        if (token !== seq || demoBusy) return;
+        const reply = await get("/native-sam-case", {redirect: "error", signal: ctrl.signal});
+        if (token !== seq || demoBusy || ready !== expected) return;
         if (reply.status === "stale") return invalid("No native run matches this plan. The saved example below is not current.");
         const p = reply.result, current = document.querySelector("#firstDecision[data-issue]");
-        if (reply.status !== "matched" || !p || !current || current.dataset.issue !== reply.issueUid)
+        if (reply.status !== "matched" || !p || !current || current.dataset.issue !== expected.issue ||
+            reply.issueUid !== expected.issue || p.model?.asOf !== expected.asOf)
           return invalid("No verified comparison for the currently displayed decision. Try again when its card is ready.");
         if (p.model.caseKey !== reply.caseKey || p.model.inputDigest !== reply.inputDigest ||
             !/^\d+$/.test(p.evidence.run) || p.outcomes.length !== 3 ||
@@ -67,7 +79,6 @@
       } catch (_) {
         if (token === seq) invalid("Couldn’t verify the current case. The saved example below is not current.");
       } finally {
-        clearTimeout(timeout);
         if (token === seq) {
           request = undefined;
           verify.disabled = false;
@@ -76,9 +87,10 @@
     };
     verify.addEventListener("click", check);
     if (shortcut?.addEventListener) {
-      shortcut.hidden = false;
-      shortcut.addEventListener("click", () => {
+      shortcut.addEventListener("click", event => {
+        event.preventDefault();
         details.open = true;
+        section.scrollIntoView({block: "start"});
         return check();
       });
     }

@@ -2,6 +2,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
+const core = fs.readFileSync("dashboard/js/core.js", "utf8");
 const source = fs.readFileSync("dashboard/js/native-sam.js", "utf8");
 const html = fs.readFileSync("dashboard/index.html", "utf8");
 assert.match(html, /id="currentSam" hidden/);
@@ -16,28 +17,45 @@ function mocked() {
   const caseCard = {dataset:{issue:"issue-1"}};
   const els = {details, "[role=status]":feedback,"[data-results]":results,"[data-evidence]":judgeLink,
     tbody:rows, "[data-scope]":scope, button:verify};
-  const section = {hidden:true,querySelector:k=>els[k]};
-  const bag = {calls:0, section, rows, verify, details, shortcut, feedback, results, docEvents:{}, judgeLink, caseCard};
+  const section = {hidden:true,scrollIntoView:()=>{},querySelector:k=>els[k]};
+  const bag = {calls:0,status:200, section, rows, verify, details, shortcut, feedback, results, docEvents:{}, judgeLink, caseCard};
+  let tick = 0, nextTimer = 1;
+  const timers = new Map(), event = {preventDefault() {this.prevented = true;}};
+  bag.click = () => shortcut.listeners.click(event);
+  bag.event = event;
+  bag.advance = ms => {
+    tick += ms;
+    for (const [id,t] of timers) if (t.when <= tick) { timers.delete(id); t.fn(); }
+  };
+  bag.ready = (issue="issue-1", asOf="2026-12-14 08:00:00") =>
+    bag.docEvents["basketguard:decision-ready"]({detail:{issue,asOf}});
   const context = vm.createContext({
-    STATIC:null, demoBusy:false, API:"/api/basketguard-2", AbortController,
-    clearTimeout:()=>{}, setTimeout:()=>1,
-    document: {getElementById:id=>id==="openCurrentSam"?shortcut:section, querySelector:()=>caseCard, addEventListener:(n,f)=>bag.docEvents[n]=f },
+    location:{pathname:"/api/basketguard-2/"}, window:{}, AbortController,
+    clearTimeout:id=>timers.delete(id),
+    setTimeout:(fn,ms)=>{const id=nextTimer++;timers.set(id,{fn,when:tick+ms});return id;},
+    document: {getElementById:id=>id==="openCurrentSam"?shortcut:section, querySelector:()=>caseCard, addEventListener:(n,f)=>bag.docEvents[n]=f},
     fetch: async (url, options)=>{
       assert.equal(url,"/api/basketguard-2/native-sam-case");
       assert.equal(options.redirect,"error");
       assert.equal(options.cache,"no-store");
       bag.calls++;
       if (bag.pending) await bag.pending(options.signal);
-      return {ok:true,json:async()=>bag.reply};
+      return {status:bag.status,ok:bag.status===200,json:async()=>bag.reply};
     }
   });
-  vm.runInContext(source, context);
+  vm.runInContext(core + "\nfunction showDemoWait() { demoBusy=true; blocked(); }\n" + source, Object.assign(context,{blocked:()=>bag.docEvents["basketguard:decision-refresh"]()}));
   return bag;
 }
 (async ()=>{
   let m = mocked();
   assert.equal(m.section.hidden,false);
   assert.equal(m.calls,0,"does not query or block first paint");
+  await m.click();
+  assert.ok(m.details.open && m.event.prevented);
+  assert.equal(m.calls,0,"an explicit click during refresh opens the panel but does not query an unready Issue");
+  assert.match(m.feedback.textContent,/not ready/);
+  m.ready();
+  assert.match(m.feedback.textContent,/Check whether/,"status recovers as soon as the new Issue is ready");
   m.reply={status:"stale"};
   await m.verify.listeners.click();
   assert.equal(m.results.hidden,true);
@@ -49,7 +67,7 @@ function mocked() {
       {key:"early",ready:90,purchaseCostUsd:"0.00"},
       {key:"buy",ready:50,purchaseCostUsd:"120.00"}]}};
   const beforeClick = m.calls;
-  await m.shortcut.listeners.click();
+  await m.click();
   assert.equal(m.details.open,true);
   assert.equal(m.calls,beforeClick+1,"one shortcut click initiates exactly one GET");
   assert.equal(m.results.hidden,false);
@@ -66,11 +84,34 @@ function mocked() {
   assert.equal(m.results.hidden,true,"potential warehouse change hides the match");
   let signal, resolve;
   m.pending = s => new Promise(r => { signal=s; resolve=r; });
-  const late = m.shortcut.listeners.click();
+  const late = m.click();
   m.docEvents["basketguard:decision-refresh"]();
   assert.equal(signal.aborted,true,"refresh aborts the old read");
   resolve();
   await late;
   assert.equal(m.results.hidden,true,"late verification cannot restore stale proof");
+  m.ready("issue-1","2026-12-15 08:00:00");
+  m.pending = null;
+  await m.click();
+  assert.equal(m.results.hidden,true,"matching Issue ID alone cannot prove a different plan date");
+
+  m.ready();
+  let slowSignal, completesSlow;
+  m.pending = s => new Promise(resolve => { slowSignal=s; completesSlow=resolve; });
+  const slower = m.click();
+  m.advance(6800);
+  assert.equal(slowSignal.aborted,false,"real shared deadline accommodates measured 6.8-second cloud latency");
+  completesSlow();
+  await slower;
+  assert.equal(m.results.hidden,false);
+
+  m.pending = null;
+  m.status=423;
+  await m.click();
+  assert.match(m.feedback.textContent,/not available/);
+  assert.equal(m.results.hidden,true);
+  const leasedCalls=m.calls;
+  await m.click();
+  assert.equal(m.calls,leasedCalls,"reserved warehouse does not issue a comparison GET");
   console.log("PASS read-only matching widget: no startup request; stale/different issues hidden; action invalidation");
 })().catch(e=>{console.error(e);process.exitCode=1});
