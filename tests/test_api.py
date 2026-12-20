@@ -453,6 +453,9 @@ def find_ready(uid):
 code, before = call(A + "/zones")
 code, fixed_before = call(A + "/zones?outdoorPeak=95")
 check("the zone issue is waiting in native SCO Workflow", zone["workflow"]["status"] == "waiting", zone["workflow"])
+if os.environ.get("BASKETGUARD_TEST_REQUIRED_WORKFLOW") == "1":
+    from test_required_workflow import required_workflow_suite
+    required_workflow_suite(BASE, A, call, check, zone)
 code, r = pick(zone, "1", "Mezzanine C has room")
 check("Sam's pick completes native SCO Workflow and records stock changes", code == 202 and r.get("path") == "workflow" and len(r.get("changes", [])) > 0, (code, str(r)[:350]))
 code, after = call(A + "/zones")

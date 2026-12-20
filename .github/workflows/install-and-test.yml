@@ -38,7 +38,7 @@ jobs:
       - name: README test command 1 (end-to-end API tests inside the container)
         run: |
           set -o pipefail
-          docker compose exec -T sco /usr/irissys/bin/irispython /opt/basketguard/tests/test_api.py http://localhost:52773 | tee "$RUNNER_TEMP/basketguard-api-test.log"
+          docker compose exec -T -e BASKETGUARD_TEST_REQUIRED_WORKFLOW=1 sco /usr/irissys/bin/irispython /opt/basketguard/tests/test_api.py http://localhost:52773 | tee "$RUNNER_TEMP/basketguard-api-test.log"
 
       - name: README test command 2 (%UnitTest inside the container)
         run: docker compose exec -T sco bash /opt/basketguard/scripts/unit_tests.sh

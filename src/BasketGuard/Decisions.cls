@@ -458,7 +458,8 @@ ClassMethod DecideLocked(uid As %String, optionNumber As %String, why As %String
         kill ^BasketGuard("workflowDiagnostic", uid)
         quit {"submitWorkflow": true, "why": (why)}
     }
-    if a.status '= "completed" quit {"httpStatus": 409, "error": "Wait for SCO to open the workflow task."}
+    set gate = ##class(BasketGuard.Workflow).WithoutTask(issue, a)
+    if gate.status '= "fallback" quit {"httpStatus": 409, "error": (gate.message)}
     quit ..RecordDecision(uid, c, a, opt, nothing, why, user, "fallback")
 }
 
