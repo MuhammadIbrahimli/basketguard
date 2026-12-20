@@ -4,6 +4,11 @@
   if (section && !STATIC && typeof section.querySelector === "function") {
     section.hidden = false;
     const details = section.querySelector("details");
+    const shortcut = document.getElementById("openCurrentSam");
+    if (shortcut?.addEventListener) {
+      shortcut.hidden = false;
+      shortcut.addEventListener("click", () => { details.open = true; });
+    }
     const feedback = section.querySelector("[role=status]");
     const results = section.querySelector("[data-results]");
     const judgeLink = section.querySelector("[data-evidence]");

@@ -5,6 +5,7 @@ const read = p => fs.readFileSync(p,"utf8");
 const source = read("dashboard/js/native-expiry-sam.js");
 const html = read("dashboard/index.html");
 assert.match(html,/id="expirySam" hidden/);
+assert.match(html,/id="openCurrentSam" href="#currentSam" hidden/);
 assert.match(html,/BG_FILE:js\/native-expiry-sam\.js/);
 assert.ok(html.indexOf('id="expirySam"')<html.indexOf('<main id="warehouse">'));
 const ipm=read("module.xml");
