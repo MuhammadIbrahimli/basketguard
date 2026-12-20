@@ -15,9 +15,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Start clean seeded warehouse at 2 GiB
         run: |
-          docker compose up -d --wait
+          cat > /tmp/bg-native-sam-resources.yml <<'YAML'
+          services:
+            sco:
+              mem_limit: 2g
+              memswap_limit: 2g
+          YAML
+          docker compose -f docker-compose.yml -f /tmp/bg-native-sam-resources.yml up -d --wait
           box=$(docker compose ps -q sco)
-          docker update --memory 2g --memory-swap 2g "$box"
           stat=$(docker inspect -f '{{.HostConfig.Memory}}' "$box")
           test "$stat" = 2147483648
       - name: Compile isolated test-only SAM rules
@@ -30,9 +35,10 @@ jobs:
           OS
           grep -q SAM-COMPARE-OK:1 /tmp/bg-sam-compile
           grep -q SAM-SHORTAGE-OK:1 /tmp/bg-sam-compile
-      - name: Run isolated SAM shortage experiment and ordinary native decision/Undo
+      - name: Run isolated SAM shortage experiment
+        run: python3 tests/spikes/native-sam/probe.py
+      - name: Run ordinary native decision and Undo after SAM
         run: |
-          python3 tests/spikes/native-sam/probe.py
           docker compose exec -T sco /usr/irissys/bin/irispython /opt/basketguard/tests/test_api.py http://localhost:52773
       - name: Inspect resources and discard disposable database
         if: always()

@@ -25,7 +25,7 @@ ClassMethod Buy(asOf As %String, part As %String, supplier As %String, units As 
     set priced = snapshot.Query("SELECT l.unitOfMeasure, l.valueCurrency, l.value, l.quantity FROM SC_Data.PurchaseOrderLine l JOIN SC_Data.PurchaseOrder o ON o.uid=l.purchaseOrderId WHERE o.supplierId=? AND l.productId=? AND l.quantity>0 AND l.value>0 AND l.unitOfMeasure IS NOT NULL AND l.valueCurrency IS NOT NULL ORDER BY o.orderPlacedDate DESC,l.ID DESC",p)
     if priced.%SQLCODE < 0 quit $$$ERROR($$$GeneralError,priced.%Message)
     if 'priced.%Next() quit $$$ERROR($$$GeneralError,"No native purchase history for chosen SKU/supplier")
-    set unit=priced.%GetData(1), currency=priced.%GetData(2), price=$fnumeric(priced.%GetData(3)/priced.%GetData(4)*units,"",2)
+    set unit=priced.%GetData(1), currency=priced.%GetData(2), price=$fnumber(priced.%GetData(3)/priced.%GetData(4)*units,"",2)
     if currency'="USD" quit $$$ERROR($$$GeneralError,"Expected USD pricing in contest fixture")
     set id="BG-PO-SAM-"_$system.Util.CreateGUID(), lineId=id_"-10"
     set p = [(id),(supplier),(asOf),(currency),(price),(arrives),(arrives)]
