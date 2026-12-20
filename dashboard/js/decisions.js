@@ -6,10 +6,18 @@ const KINDS = {zone: ["bad", "Damp air (next 48 h; sample zone sensors)"], short
 function costMeaning(kind, o) {
   if (kind === "zone") return ["modeled at risk", "Value of stock forecast to remain above its humidity limit if you choose this option; not measured damage"];
   if (kind === "expiry") return ["lost", "Stock value lost to expiry after this option (local sales assumed to bring back about half of cost)"];
-  if (/^Buy /.test(o.name)) return ["spent", "Money spent on the extra units, at what CrunchCo usually pays"];
+  if (/^Buy /.test(o.name)) return ["estimated cost", "Estimated cost of the extra units at what CrunchCo usually pays; not a payment"];
   return o.costImpact > 0 ? ["of orders lost", "Store orders that stay unpacked after this option"] : ["spent", "No money spent; the work time is beside it"];
 }
 const hours = h => h == null || h === "" ? "" : h < 1 ? "under 1 h" : Math.round(h) + " h";
+function optionTiming(kind, o) {
+  if (kind === "shortage" && /^Buy /.test(o.name)) {
+    return o.timeImpact == null || o.timeImpact === "" ?
+      ["Lead time unknown", "Confirm the supplier ETA. Meeting the deadline is unverified."] :
+      [o.timeImpact === 0 ? "0 h" : hours(o.timeImpact), "Product lead-time estimate, not supplier confirmation"];
+  }
+  return [hours(o.timeImpact), "Work time"];
+}
 function workflowNote(w) {
   if (!w || !w.message) return "";
   return `<p class="muted">${esc(w.message)}</p>`;
@@ -400,7 +408,7 @@ async function loadDecisions(response) {
       if (a.status !== "ready" && !preview) return `<div class="case"${firstId}>${issueAnchor}${head}${fu}${workflowNote(c.workflow)}<p class="${a.status === "failed" ? "err" : "muted"}">${esc(a.message)}</p></div>`;
       const off = preview ? " disabled" : "";
       const opts = a.options.map(o => `<label class="opt${o.recommended ? " rec" : ""}"><input type="radio" name="opt-${esc(c.uid)}" value="${esc(o.number)}"${o.recommended ? " checked" : ""}${off}>` +
-        `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="${esc(costMeaning(c.kind, o)[1])}">${usd(o.costImpact)} ${costMeaning(c.kind, o)[0]}</span><span class="t" title="Work time">${hours(o.timeImpact)}</span><span class="ds">${esc(c.kind === "zone" ? o.description.replace(/Protects (\$[\d,.]+) of stock/, "Moves $1 of modeled stock exposure to dry zones") : o.description)}</span></label>`).join("");
+        `<span class="nm">${esc(o.name)}${o.recommended ? " " + tag("good", "recommended") : ""}</span><span class="c" title="${esc(costMeaning(c.kind, o)[1])}">${usd(o.costImpact)} ${costMeaning(c.kind, o)[0]}</span><span class="t" title="${esc(optionTiming(c.kind, o)[1])}">${esc(optionTiming(c.kind, o)[0])}</span><span class="ds">${esc(c.kind === "zone" ? o.description.replace(/Protects (\$[\d,.]+) of stock/, "Moves $1 of modeled stock exposure to dry zones") : o.description)}</span></label>`).join("");
       const handoff = c.kind === "zone"
         ? '<p class="muted">The outside forecast is not an indoor reading. These are modeled exposure estimates from synthetic indoor logger data, not confirmed spoilage. Check the named zone before moving stock.</p>'
         : "";

@@ -6,6 +6,34 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 from basketguard_action_chain_plan import advances
 from basketguard_logic import _ledger, ship_dates
+from basketguard_supplier_lead import annotate, apply
+
+
+class SupplierLeadTimeTest(unittest.TestCase):
+    def fixture(self, time):
+        return {"kind": "shortage", "objectId": "part", "lead": "Buy extra.",
+                "options": [{"action": {"type": "buy", "arrives": "2026-12-15"}, "recommended": True,
+                             "description": "The purchase costs $125; the usual lead time is not on file.",
+                             "timeImpact": time}, {"action": {"type": "wait"}, "timeImpact": 0}]}
+
+    def test_unknown_is_null_without_replanning_or_relabeling_other_options(self):
+        missing = self.fixture(0)
+        annotate([missing], lambda sql, part: [])
+        buy, wait = missing["options"]
+        self.assertIsNone(buy["timeImpact"])
+        self.assertEqual(buy["deadlineFeasibility"], "unverified")
+        self.assertEqual(buy["action"], {"type": "buy", "arrives": "2026-12-15"})
+        self.assertEqual(wait["timeImpact"], 0)
+        self.assertIn("Confirm the ETA", buy["description"])
+        self.assertIn("planning only", buy["description"])
+
+    def test_known_values_including_explicit_zero_are_preserved(self):
+        for value in (0, 48):
+            with self.subTest(value=value):
+                known = self.fixture(value)
+                apply(known, value)
+                self.assertEqual(known["options"][0]["timeImpact"], value)
+                self.assertNotIn("deadlineFeasibility", known["options"][0])
 
 
 class ActionChainPlanTest(unittest.TestCase):

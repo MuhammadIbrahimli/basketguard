@@ -94,7 +94,7 @@ The same steps run on every push in [CI](https://github.com/MuhammadIbrahimli/ba
 
 ### Install with IPM
 
-The source manifest and the [public IPM registry](https://pm.community.intersystems.com/packages/basketguard) can differ until a release is published. See [CHANGELOG.md](../CHANGELOG.md) for the source version. `GET /openapi.json` reports the version actually installed; the [live build record](https://basketguard.developer.iris-cloud.app/api/basketguard/build-info) identifies the demo’s packaged inputs.
+As checked on December 20, 2026, the [public IPM registry](https://pm.community.intersystems.com/packages/basketguard) serves **1.5.0**; the GitHub source and the Compose path tested in CI are **1.6.0**. An Open Exchange release and publishing an IPM package are separate. To reproduce the 1.6.0 checks, use the GitHub/Compose instructions above. See [CHANGELOG.md](../CHANGELOG.md) for the source changes. `GET /openapi.json` reports the version actually installed; the [live build record](https://basketguard.developer.iris-cloud.app/api/basketguard/build-info) identifies the demo’s packaged inputs.
 
 On an SCO instance: `zpm "install basketguard"` from the [public IPM registry](https://pm.community.intersystems.com/packages/basketguard) (it installs into namespace `SC`; plain IRIS lacks SCO's tables and KPI API). Steps for a fresh SCO container and how to check it worked: [docs/install-ipm.md](https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/install-ipm.md).
 
