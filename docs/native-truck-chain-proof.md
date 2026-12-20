@@ -6,8 +6,8 @@
 | --- | --- |
 | 1. Revise expected arrival | A synthetic, schema-checked UBL notice went through local SCO Production (session `15`). `estimatedTimeOfArrival` moved **Dec 8 → Dec 9, 09:00 UTC**. The three shipment lines stayed unchanged; there was no actual arrival yet. |
 | 2. Request, then record a reply | Refreshed Issue `3BB7BDBE-FC86-11F1-A69A-1A73DBA17F31` selected option **1** through SCO Workflow. `requestedTimeOfArrival` became **Dec 14, 08:00 UTC** while the estimate stayed **Dec 9, 09:00 UTC**. The operator then recorded a **synthetic confirmation** for Dec 14, 08:00 UTC. That was not a physical receipt. |
-| 3. Reconcile partial receipt | The test recorded `actualTimeOfArrival` at **Dec 14, 08:00 UTC** from a simulated dock observation. Of **440 Candy Canes dispatched**, **430 were observed**, **420 accepted** into one native lot, **10 rejected**, and **10 short**. Eligible stock went **70 → 490**; this truck contributed **zero** future inbound. |
-| 4. Protect received stock | The identical receipt retry added nothing. After receiving, both the earlier ETA Undo and the Workflow chase Undo were refused; the arrival and accepted stock stayed intact. No new PO or replacement shipment was created. |
+| 3. Reconcile partial receipt | Receipt `LAB-DEC14-CANDY`: the test recorded `actualTimeOfArrival` at **Dec 14, 08:00 UTC** from a simulated dock observation. Of **440 Candy Canes dispatched**, **430 were observed**, **420 accepted** into one native lot, **10 rejected**, and **10 short**. Eligible stock went **70 → 490**; this truck contributed **zero** future inbound. |
+| 4. Protect received stock | Receiving before confirmation or with a missing manifest line was refused without changing state. An identical receipt retry added nothing. After receiving, both the earlier ETA Undo and the Workflow chase Undo were refused; the arrival and accepted stock stayed intact. No new PO or replacement shipment was created. |
 
 ## All three shipment lines
 
