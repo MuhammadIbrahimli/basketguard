@@ -121,6 +121,56 @@ function pairFixture(blocked = false) {
   assert.equal(busy.drawn.length, 0, "blocked warehouses must stay on the sample");
 })().catch(e => { console.error(e); process.exitCode = 1; });
 console.log("SHIFT BRIEF OK");
+const startupCode = script.slice(script.indexOf("let loadAllGeneration ="), script.indexOf('$("findLot").onclick'));
+function loadingFixture(demoBusy = false) {
+  const events = [], pairs = [], batches = [];
+  const queue = kind => new Promise((resolve, reject) => {
+    events.push(kind);
+    (kind === "decision pair" ? pairs : batches).push({resolve, reject});
+  });
+  const names = ["loadShift","loadChristmas","loadItems","findLot","loadHumidity","loadRevenue","loadTiles","loadZones","loadInbound","loadPartnerSample"];
+  const load = new Function("wireSources", "loadDecisionPair", "loadDemoState", "demoBusy", ...names,
+    startupCode + "\nreturn loadAll;")(() => {}, () => queue("decision pair"), () => { events.push("lease"); }, demoBusy,
+    ...names.map(n => () => n === "loadShift" ? queue(n) : events.push(n)));
+  return {events, pairs, batches, load};
+}
+(async () => {
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const startup = loadingFixture();
+  const first = startup.load({initial:true});
+  assert.deepEqual(startup.events, ["decision pair"], "fresh navigation already checked lease; no optional panel competes with the first action");
+  startup.pairs[0].resolve();
+  await flush();
+  assert.deepEqual(startup.events, ["decision pair","loadShift","loadChristmas"]);
+  startup.batches[0].reject(new Error("optional panel failed"));
+  await first;
+  assert.equal(startup.events.filter(n => n === "loadItems" || n === "findLot").length, 2);
+  assert.ok(startup.events.includes("loadPartnerSample"), "a failed optional panel does not block later reads");
+
+  const overlap = loadingFixture();
+  const old = overlap.load({initial:true});
+  overlap.pairs[0].resolve();
+  await flush();
+  const current = overlap.load();
+  assert.deepEqual(overlap.events.slice(-2), ["decision pair","lease"], "a new decision and lease read do not wait for an older optional panel");
+  overlap.pairs[1].resolve();
+  await flush();
+  assert.equal(overlap.batches.length, 1, "only one optional queue drains at a time");
+  overlap.batches[0].resolve();
+  await flush();
+  assert.equal(overlap.batches.length, 2);
+  overlap.batches[1].resolve();
+  await Promise.all([old, current]);
+  assert.equal(overlap.events.filter(n => n === "loadTiles").length, 1, "superseded batches are skipped");
+
+  const blocked = loadingFixture(true);
+  const work = blocked.load();
+  blocked.pairs[0].resolve();
+  await work;
+  assert.deepEqual(blocked.events, ["decision pair","lease"], "blocked warehouse stops optional reads");
+  console.log("STARTUP ORDER OK");
+})().catch(e => { console.error(e); process.exitCode = 1; });
+
 // Two overlapping refreshes: only the newer one may draw its panel.
 const seqHelpers = script.slice(script.indexOf("const loadSeq = {};"), script.indexOf("async function loadTiles()"));
 const latestOnlyFixture = new Function(seqHelpers + "\nreturn latestOnly;")();
