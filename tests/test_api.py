@@ -256,7 +256,8 @@ check("every UrlMap route is documented, including the shift confirmation", len(
        ("post", "/demo/inbound-notice/undo"), ("get", "/decisions/{uid}/documents/{docId}"),
        ("get", "/demo/state"), ("get", "/zones/accuracy"), ("post", "/decisions/{uid}/undo"),
        ("get", "/bi/supplier-shipments"), ("get", "/shortages/whatif"),
-       ("get", "/shift"), ("post", "/shift"), ("delete", "/shift"), ("post", "/shift/{uid}/confirm-call")} <= set(ops), (len(ops), route_count))
+       ("get", "/shift"), ("post", "/shift"), ("delete", "/shift"), ("post", "/shift/{uid}/confirm-call"),
+       ("post", "/decisions/{uid}/sample-truck-response/{outcome}")} <= set(ops), (len(ops), route_count))
 check("path parameters come from the route", any(x["name"] == "item" and x["in"] == "path" for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]), "")
 check("query parameters come from the doc comment", {"location", "asOf", "windowDays"} <= {x["name"] for x in spec["paths"]["/lots/next/{item}"]["get"]["parameters"]}, "")
 documented = {"/lots/next/{item}": "/lots/next/PART003", "/suppliers/ontime": "/suppliers/ontime", "/humidity": "/humidity",

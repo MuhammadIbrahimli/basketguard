@@ -1,0 +1,9 @@
+# Follow a truck request through the supplier's reply
+
+When the Cocoa Ridge chase is saved in native SCO Workflow, the Done card shows the exact shipment, requested date and current estimate separately. No supplier is contacted by the app. In the isolated demo, replay either of the two explicitly fictional outcomes; the same truck and already-closed SCO Issue must match. The demo takes only its opaque decision receipt key, not an uploaded document, date or note and works only on the pinned contest shipment and shift.
+
+A reported agreement updates only the native estimated arrival, not the contractual committed date, actual arrival, inventory, or outbound dispatch. A refusal records the outcome without changing a native date. The estimate is reallocated through the existing planning model; counts cover the focal shortage item, not all other cargo on the same truck; readiness is not a promise or a shipment. Undo checks the current native after-image, then restores the original request and estimate together when safe. If the shipment arrived, or another change intervened, it refuses to overwrite it.
+
+Authenticated local SCO administrators can deliberately enable manual recording: from the local IRIS terminal in namespace SC, set `^BasketGuard("supplierResponsesEnabled")=1`, then call `##class(BasketGuard.Decisions).RecordSupplierResponse(issue,"confirmed",etaUTC,reference)` or `RecordSupplierResponse(issue,"refused","",reference)`. The reference identifies the reply you independently obtained; it is retained with the operator and never presented as a carrier-authenticated message. Use an exact UTC timestamp, e.g. `2026-12-14T08:00:00Z`. No arbitrary incoming route is exposed on the public demo.
+
+Disposable warehouse CI exercises the same native requested/estimated/actual/committed readback, rejection of a payload/cross-visitor mutation, and native Undo. No live visitor shared data is changed in the test.

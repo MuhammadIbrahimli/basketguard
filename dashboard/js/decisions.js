@@ -42,6 +42,42 @@ function plannedDispatchProof(changes, undone) {
     <ul>${[...orders].map(([order, shipments]) =>
       `<li>Store order <b>${esc(order)}</b> · SCO shipment ${[...shipments].map(esc).join(", ")}</li>`).join("")}</ul></details>`;
 }
+function truckResponseRecord(r, issue) {
+  if (!r?.state) return "";
+  const action = (outcome, label) => '<button type="button" class="ghost truckResponseBtn" data-issue="' +
+    esc(issue) + '" data-outcome="' + outcome + '" data-proof="' + esc(r.sampleProof ?? "") + '">' + label + '</button>';
+  const fields = '<p>Truck ' + esc(r.shipment) + ' · Requested: ' + esc(r.requested ?? "not recorded") +
+    ' · Current estimate in this receipt: ' + esc(r.estimatedAfter ?? "not recorded") +
+    ' · SCO commitment: ' + esc(r.committed ?? "not recorded") + ' · Actual receipt: ' +
+    esc(r.actual ?? "not received") + '.</p>';
+  if (r.state === "awaiting") {
+    if (r.undone) return "";
+    return '<div><p><b>Waiting for a supplier or carrier reply on this truck.</b> BasketGuard has not made contact.</p>' +
+      fields + (!STATIC && r.sampleAvailable ? '<p>Try a fixed fictional reply in this demo warehouse only. ' +
+        action("confirmed", "Replay supplier agrees") + " " + action("refused", "Replay supplier declines") + "</p>" : "") + "</div>";
+  }
+  const label = r.sample ? "Fictional reply, test data" : "Operator-reported reply (not a carrier integration)";
+  const summary = r.outcome === "confirmed" ? "Agreed to the reported ETA" : "Declined; estimated arrival did not change";
+  return '<div><p><b>' + esc(label) + ' · ' + esc(summary) + (r.undone ? " · undone" : "") + '</b></p>' +
+    fields + '<p>Previous estimate: ' + esc(r.estimatedBefore ?? "unknown") +
+    '. Effect on orders using the item in this Issue (not all cargo on the truck): ' + esc(r.modeledOrdersEarlier) + ' modeled ready earlier, ' +
+    esc(r.modeledOrdersLater) + ' later. No message sent, stock received, or store shipment made. ' +
+    (r.undone ? "These figures describe the original response." : "Undo reverses this response and the original request together.") + "</p></div>";
+}
+async function saveSampleTruckResponse(b) {
+  const msg = $("undoStatus");
+  const outcome = b.dataset.outcome;
+  if (!window.confirm("Replay this fictional reply for the same truck? No supplier will be contacted.")) return;
+  b.disabled = true;
+  try {
+    const r = await get("/decisions/" + encodeURIComponent(b.dataset.issue) + "/sample-truck-response/" +
+      encodeURIComponent(outcome), {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({proof: b.dataset.proof})});
+    if (r?.state !== "recorded") throw new Error(r?.error || "The response was not recorded.");
+    await loadAll(); findLot();
+    msg.className = "muted"; msg.textContent = "Fictional reply saved on the same truck and SCO Issue.";
+  } catch (e) { msg.className = "err"; msg.textContent = e.message; b.disabled = false; }
+}
 function decisionRecord(x) {
   const title = x.path === "workflow" ? "Completed in SCO by " : x.path === "fallback" ? "Direct SCO fallback by " : "Decided by ";
   const when = x.decidedAt ? x.decidedAt.slice(11, 16) + " UTC" : "";
@@ -86,7 +122,7 @@ function decisionRecord(x) {
     (ck.detail ? ` <b>${esc(ck.detail)}</b>` : "") + (ck.followUpIssue ? ` SCO raised follow-up issue <span class="id">${esc(ck.followUpIssue)}</span> above.` : "") +
     (ck.state === "waiting" && !STATIC ? ` <button type="button" class="ghost checkBtn" data-asof="${esc(String(ck.dueAsOf).slice(0, 10))}">Move the plan date to ${esc(fmtDay(ck.dueAsOf))} and check</button>` : "") + "</p>";
   return `<li>${tag("good", (KINDS[x.kind] || ["", x.kind])[1])} <b>${esc(x.optionName)}</b>: ${esc(x.summary || "")}
-    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.${x.lateCallback ? " SCO accepted this choice but its workflow callback was late, so BasketGuard carried out the accepted choice itself." : ""}</span>${checkLine}${plannedDispatchProof(changes, !!x.undoneAt)}${detail}${exposureNote}${docLinks}${undo}</li>`;
+    <span class="muted">${esc(title + (x.decidedBy ?? ""))} at ${esc(when)}${x.why ? ", “" + esc(x.why) + "”" : ""}. SCO issue ${esc(x.issue)}.${x.lateCallback ? " SCO accepted this choice but its workflow callback was late, so BasketGuard carried out the accepted choice itself." : ""}</span>${checkLine}${truckResponseRecord(x.truckResponse, x.issue)}${plannedDispatchProof(changes, !!x.undoneAt)}${detail}${exposureNote}${docLinks}${undo}</li>`;
 }
 async function undoDecision(b) {
   const msg = $("undoStatus");
@@ -310,6 +346,7 @@ async function loadDecisions(response) {
     if (doneHtml !== $("done").dataset.drawn) {
       $("done").innerHTML = doneHtml; $("done").dataset.drawn = doneHtml;
       document.querySelectorAll(".undoBtn").forEach(b => b.onclick = () => undoDecision(b));
+      document.querySelectorAll(".truckResponseBtn").forEach(b => b.onclick = () => saveSampleTruckResponse(b));
       document.querySelectorAll(".checkBtn").forEach(b => b.onclick = async () => {
         b.disabled = true;
         try {

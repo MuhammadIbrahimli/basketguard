@@ -47,6 +47,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/decisions" Method="GET" Call="DecisionsState"/>
   <Route Url="/decisions/:uid/documents/:docId" Method="GET" Call="DecisionDocument"/>
   <Route Url="/decisions/:uid/undo" Method="POST" Call="UndoDecision"/>
+  <Route Url="/decisions/:uid/sample-truck-response/:outcome" Method="POST" Call="SampleTruckResponse"/>
   <Route Url="/decisions/:uid" Method="POST" Call="Decide"/>
   <Route Url="/demo/state" Method="GET" Call="DemoState"/>
   <Route Url="/demo/reset" Method="POST" Call="DemoReset"/>
@@ -581,6 +582,36 @@ ClassMethod LiveUndoDecision(uid As %String) As %Status [ Private ]
         if body.%GetTypeOf("why") = "string" set why = body.why
     }
     set r = ##class(BasketGuard.Decisions).Undo(uid, why)
+    set %response.Status = r.httpStatus
+    do r.%Remove("httpStatus")
+    write r.%ToJSON()
+    quit $$$OK
+}
+
+/// POST /decisions/{uid}/sample-truck-response/{outcome} {"proof":"<opaque receipt key>"} — replay only a fixed confirmed/refused example for the exact chased truck.
+/// Requires an isolated demo warehouse and an active prior chase for the seeded truck. The only body field allowed is the exact response key. No external message or stock receipt.
+ClassMethod SampleTruckResponse(uid As %String, outcome As %String) As %Status
+{
+    if '$match(uid, "[a-zA-Z0-9-]{1,256}") quit ..BadRequest("Use the exact Issue identifier.")
+    if (outcome '= "confirmed") && (outcome '= "refused") quit ..BadRequest("Use confirmed or refused.")
+    quit ..LeaseRoute("LiveSampleTruckResponse", "write", uid_"|"_outcome)
+}
+
+ClassMethod LiveSampleTruckResponse(key As %String) As %Status [ Private ]
+{
+    set uid = $piece(key, "|", 1), outcome = $piece(key, "|", 2)
+    set invalid = "Reload the exact decision receipt; send only its response key."
+    if '$isobject(%request.Content) || (%request.Content.Size = 0) || (%request.Content.Size > 128) quit ..BadRequest(invalid)
+    set body = ""
+    try { set body = {}.%FromJSON(%request.Content) } catch { }
+    if '$isobject(body) || 'body.%IsA("%Library.DynamicObject") quit ..BadRequest(invalid)
+    set it = body.%GetIterator(), n = 0, proof = ""
+    while it.%GetNext(.field, .value) {
+        set n = n+1
+        if (field = "proof") && (body.%GetTypeOf("proof") = "string") set proof = value
+    }
+    if (n '= 1) || '$match(proof, "[a-f0-9]{32}") quit ..BadRequest(invalid)
+    set r = ##class(BasketGuard.Decisions).RecordSampleTruckResponse(uid, outcome, proof)
     set %response.Status = r.httpStatus
     do r.%Remove("httpStatus")
     write r.%ToJSON()
