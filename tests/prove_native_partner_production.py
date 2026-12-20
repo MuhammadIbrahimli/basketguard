@@ -183,6 +183,7 @@ def main():
     spec.loader.exec_module(cli)
     with tempfile.TemporaryDirectory(prefix=".proof-despatch-", dir=ROOT) as tmp:
         folder = Path(tmp)
+        folder.chmod(0o755)  # The mounted SCO container uses its own Unix UID.
         for name, cls in CLASSES.items():
             (folder / (name + ".cls")).write_text(cls.strip() + "\n", encoding="utf-8")
         import_path = "/opt/basketguard/" + folder.name
