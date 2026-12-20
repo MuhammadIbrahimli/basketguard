@@ -219,7 +219,8 @@
         <dl>
           <div><dt>What changed</dt><dd id="briefChange"></dd></div>
           <div><dt>Do now</dt><dd><span id="briefAction"></span>
-            <a class="brief-button" id="briefReview" href="#firstDecision" hidden>Review first decision</a></dd></div>
+            <a class="brief-button" id="briefReview" href="#firstDecision" hidden>Review first decision</a>
+            <a id="openCurrentSam" href="#currentSam" hidden>Check the SCO comparison for this truck</a></dd></div>
           <div><dt>Store orders affected</dt><dd id="briefOrders"></dd></div>
         </dl>
       </div>
@@ -241,6 +242,16 @@
         </div>
       </details>
     </section>
+    <section class="judgepath" id="expirySam" hidden>
+      <details><summary><b>Compare options for spoiling stock</b> · verify against an actual SCO run</summary>
+        <p><button type="button" class="ghost">Check expiry decision</button></p>
+        <p role="status">Check whether a saved native SCO run matches the expiry Issue and current lots.</p>
+        <div data-expiry-result hidden>
+          <table><thead><tr><th scope="col">Warehouse choice</th><th scope="col">Expired lots removed from picking</th><th scope="col">Near-expiry lots marked for local sale</th></tr></thead><tbody></tbody></table>
+          <p class="src">Modeled lot-status changes in the contest sample’s existing 21-day window. Not sales, dispatches, or revenue. <a data-expiry-evidence>Native snapshot and Workflow/Undo test</a></p>
+        </div>
+      </details>
+    </section>
     <!-- NATIVE_SAM_EXAMPLE_BEGIN -->
     <section class="judgepath" id="scoSamExample">
       <details><summary><b>Archived native SCO run</b> · different Candy Canes truck</summary>
@@ -255,7 +266,7 @@
           </tbody>
         </table>
         <p><b>SCO ranked first:</b> Existing truck arrives early. This assumes the supplier brings the truck in that day. It is not a confirmation.</p>
-        <p class="src">Saved from a clean test. No purchase was committed or sent, and the source warehouse did not change. <a href="https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50601235996">Test run</a> · <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/native-sam-receipt.v1.json">Machine-readable results</a> · <a href="https://github.com/MuhammadIbrahimli/basketguard/tree/main/examples/native-sam">Reproduce the comparison</a></p>
+        <p class="src">Saved from a clean test. No purchase was committed or sent, and the source warehouse did not change. <a href="https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50634185546">Test run</a> · <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/native-sam-receipt.v1.json">Machine-readable results</a> · <a href="https://github.com/MuhammadIbrahimli/basketguard/tree/main/examples/native-sam">Reproduce the comparison</a></p>
       </details>
     </section>
     <!-- NATIVE_SAM_EXAMPLE_END -->
@@ -648,7 +659,7 @@ async function findLot() {
     let h = d.found
       ? `<div class="lotpick">Pick lot <b class="id" style="word-break:break-all">${esc(d.nextLot.lot)}</b>: ${num(d.nextLot.quantity)} ${esc(d.nextLot.uom)}, expires ${fmtDay(d.nextLot.expirationDate)} (${Math.floor(d.nextLot.daysToExpiry)} days left)${d.nextLot.lastShipDate ? `; it can ship to stores until ${fmtDay(d.nextLot.lastShipDate)}` : ""}.${d.pickZones && d.pickZones.length ? ` Item-level stock by zone: ${d.pickZones.map(z => `${esc(z.name)} (${esc(z.sharePct)}%)`).join(", ")}.` : ""} SCO does not identify this lot’s exact bin; verify the lot label before picking.</div>`
       : `<div class="lotpick err">${esc(d.message)}</div>`;
-    h += `<p class="muted">${d.summary.shippableLots} shippable lots (${num(d.summary.shippableUnits)} units). Skipped ${d.summary.expiredLots} expired and ${d.summary.tooSoonLots} expiring within ${d.shipWindowDays} days.</p>`;
+    h += `<p class="muted">${d.summary.shippableLots} shippable lots (${num(d.summary.shippableUnits)} units). Skipped ${d.summary.expiredLots} expired and ${d.summary.tooSoonLots} expiring within ${d.shipWindowDays} days.${d.summary.disposedLots ? " " + num(d.summary.disposedLots) + " already pulled or assigned to local sales." : ""}</p>`;
     if (d.skipped.length) h += `<table><tr><th>Skipped lot</th><th class="n">Units</th><th>Expires</th><th>Why</th></tr>` + d.skipped.slice(0, 6).map(s => `<tr><td class="id" style="word-break:break-all;font-size:12px">${esc(s.lot)}</td><td class="n">${num(s.quantity)}</td><td>${fmtDay(s.expirationDate)}</td><td>${esc(s.reason)}</td></tr>`).join("") + "</table>";
     h += `<p class="muted">API: GET ${esc(API)}/lots/next/${esc(id)}</p>`;
     $("lot").innerHTML = h;
@@ -767,9 +778,16 @@ function truckResponseRecord(r, issue) {
     esc(r.actual ?? "not received") + '.</p>';
   if (r.state === "awaiting") {
     if (r.undone) return "";
+    const local = !STATIC && r.localReplyKey ? `<form class="localTruckReply" data-issue="${esc(issue)}" data-shipment="${esc(r.shipment)}" data-proof="${esc(r.localReplyKey)}">
+      <h3>Record a reply you already received</h3><p>For this exact truck and SCO Issue. Use only an arrival time the supplier or carrier gave you. BasketGuard sends nothing, does not receive stock, and does not record a commitment.</p>
+      <label><input type="checkbox" name="alreadyReceived" required> I received and verified this reply</label><br>
+      <label>Reply <select name="outcome"><option value="">Choose…</option><option value="confirmed">Agreed to an arrival time</option><option value="refused">Declined the request</option></select></label><br>
+      <label>Reported UTC arrival (agreed replies only) <input name="etaUTC" type="datetime-local" step="1"></label><br>
+      <label>Short reference <input name="reference" type="text" maxlength="120" required></label>
+      <button type="submit">Record received reply</button><p role="status"></p></form>` : "";
     return '<div><p><b>Waiting for a supplier or carrier reply on this truck.</b> BasketGuard has not made contact.</p>' +
       fields + (!STATIC && r.sampleAvailable ? '<p>Try a fixed fictional reply in this demo warehouse only. ' +
-        action("confirmed", "Replay supplier agrees") + " " + action("refused", "Replay supplier declines") + "</p>" : "") + "</div>";
+        action("confirmed", "Replay supplier agrees") + " " + action("refused", "Replay supplier declines") + "</p>" : "") + local + "</div>";
   }
   const label = r.sample ? "Fictional reply, test data" : "Operator-reported reply (not a carrier integration)";
   const summary = r.outcome === "confirmed" ? "Agreed to the reported ETA" : "Declined; estimated arrival did not change";
@@ -792,6 +810,33 @@ async function saveSampleTruckResponse(b) {
     await loadAll(); findLot();
     msg.className = "muted"; msg.textContent = "Fictional reply saved on the same truck and SCO Issue.";
   } catch (e) { msg.className = "err"; msg.textContent = e.message; b.disabled = false; }
+}
+async function recordLocalTruckReply(event, form) {
+  event.preventDefault();
+  const outcome = form.elements.outcome.value;
+  const reference = form.elements.reference.value.trim();
+  const eta = form.elements.etaUTC.value;
+  const status = form.querySelector("[role=status]"), button = form.querySelector("button");
+  if (button.disabled) return;
+  if (!form.elements.alreadyReceived.checked || !reference ||
+      (outcome !== "confirmed" && outcome !== "refused") || (outcome === "confirmed" && !eta) || (outcome === "refused" && eta)) {
+    status.textContent = "Confirm this is a reply you already received. Enter a UTC arrival only when they agreed to it.";
+    return;
+  }
+  const etaUTC = eta ? eta + (eta.length === 16 ? ":00Z" : "Z") : "";
+  button.disabled = true;
+  status.textContent = "Recording the operator-reported reply…";
+  try {
+    const r = await get("/decisions/" + encodeURIComponent(form.dataset.issue) + "/supplier-response/" +
+        encodeURIComponent(outcome), {method:"POST", mode:"same-origin", headers:{"Content-Type":"application/json", "X-BasketGuard-Reply":form.dataset.proof},
+      body:JSON.stringify({shipment:form.dataset.shipment, etaUTC, reference})});
+    if (r?.state !== "recorded") throw new Error(r?.error || "The reply was not recorded.");
+    await loadAll();
+    const msg = $("undoStatus");
+    msg.textContent = "Operator-reported reply recorded on this truck. BasketGuard sent nothing and received no stock.";
+  } catch (err) {
+    status.textContent = err.message + " Reload the receipt before retrying.";
+  }
 }
 function decisionRecord(x) {
   const title = x.path === "workflow" ? "Completed in SCO by " : x.path === "fallback" ? "Direct SCO fallback by " : "Decided by ";
@@ -931,13 +976,13 @@ async function loadShift() {
     if (!fresh()) return;
     const row = t => `<tr><td class="when">${esc(t.start)}–${esc(t.end.replace(/^\w+ /, ""))}</td><td>${esc(t.task)}${t.lot ? `<br><span class="muted id" style="font-size:12px;word-break:break-all">lot ${esc(t.lot)}</span>` : ""}<br><span class="muted">${esc(t.why)}</span><br>${shiftTaskEvidence(t, STATIC)}</td><td class="n">${t.hours < 0.1 ? "under 0.1" : t.hours} h</td><td class="when">${esc(t.deadline)}${t.late ? " " + tag("bad", "late") : ""}</td><td class="n">${t.protects ? usd(t.protects) : "–"}</td></tr>`;
     const head = `<table><tr><th>When</th><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th class="n">Estimated value</th></tr>`;
-    const kinds = (d.byKind || []).length ? `<table><tr><th>Work today</th><th class="n">Tasks</th><th class="n">Crew-hours</th><th class="n" title="Crew-hours divided by the shift length">People for the shift</th><th>Must finish by</th><th class="n">Estimated value</th></tr>` +
-      d.byKind.map(g => `<tr><td>${esc(g.work)}</td><td class="n">${g.tasks}</td><td class="n">${g.hours} h</td><td class="n">${g.people}</td><td class="when">${esc(g.finishBy)}</td><td class="n">${g.protects ? usd(g.protects) : "–"}</td></tr>`).join("") + "</table>" : "";
-    const later = d.nextShift.length ? `<details><summary>Does not fit today: ${d.nextShift.length} tasks, ${d.nextShiftHours} crew-hours${d.waitCost >= 1 ? `, waiting costs about ${usd(d.waitCost)}` : ", none loses money by waiting a day"}</summary><table><tr><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th>If it waits</th></tr>` +
-      d.nextShift.map(t => `<tr><td>${esc(t.task)}<br>${shiftTaskEvidence(t, STATIC)}</td><td class="n">${t.hours} h</td><td class="when">${esc(t.deadline)}</td><td>${t.waitCost >= 1 ? usd(t.waitCost) + " lost: " : ""}${esc(t.waitWhy)}</td></tr>`).join("") + "</table></details>" : "";
+    const kinds = (d.byKind || []).length ? `<table><tr><th>Work today</th><th class="n">Tasks</th><th class="n">Crew-hours</th><th class="n" title="Average staffing for divisible work; a call reserves one person">Staffing</th><th>Must finish by</th><th class="n">Estimated value</th></tr>` +
+      d.byKind.map(g => `<tr><td>${esc(g.work)}</td><td class="n">${g.tasks}</td><td class="n">${g.hours} h</td><td class="n">${g.reservedWorkers === 1 ? `1 person for the call` : g.people}</td><td class="when">${esc(g.finishBy)}</td><td class="n">${g.protects ? usd(g.protects) : "–"}</td></tr>`).join("") + "</table>" : "";
+    const later = d.nextShift.length ? `<details><summary>Does not fit today: ${d.nextShift.length} tasks, ${d.nextShiftHours} crew-hours${d.waitCost >= 1 ? `, ${usd(d.waitCost)} modeled order or stock value exposed (not a loss)` : ", no modeled value exposure added"}</summary><table><tr><th>Task</th><th class="n">Crew-hours</th><th>Finish by</th><th>If it waits</th></tr>` +
+      d.nextShift.map(t => `<tr><td>${esc(t.task)}<br>${shiftTaskEvidence(t, STATIC)}</td><td class="n">${t.hours} h</td><td class="when">${esc(t.deadline)}</td><td>${t.waitCost >= 1 ? usd(t.waitCost) + " modeled value exposed: " : ""}${esc(t.waitWhy)}</td></tr>`).join("") + "</table></details>" : "";
     const saved = d.saved && d.saved.length ? `<p>${tag("good", d.saved.length + " work orders saved in SCO")} <a href="${STATIC ? staticFile("/shift?crew=6&hours=8") : API + "/sco/bgworkorders"}" target="_blank" rel="noopener">see them as SCO records</a>. Saving records work to do. It does not approve a decision, call a supplier, move stock or mark anything complete.</p>` : "";
     const next = d.today.find(t => t.workOrderState !== "done");
-    const leadTask = next ? `<div><h3>Start here · ${esc(next.deadline)} deadline</h3><p><b>${esc(next.task)}</b><br>${shiftTaskEvidence(next, STATIC)}</p></div>` : "";
+    const leadTask = next ? `<div><h3>Start here · ${esc(next.deadline)} deadline</h3><p><b>${esc(next.task)}</b><br>${next.reservedWorkers === 1 ? `${esc(next.reservedRole)}: one person, ${esc(next.start)}–${esc(next.end)} (warehouse time).<br>` : ""}${shiftTaskEvidence(next, STATIC)}</p></div>` : "";
     $("shift").className = "";
     $("shift").innerHTML = `<p class="lead">${esc(d.headline)}</p><p class="muted">${usd(d.protectedToday)} in estimated stock and order value addressed by today’s plan, ${d.shiftStart} to ${d.shiftEnd}, ${esc(d.timesAre)}. ${d.lateTasks ? d.lateTasks + " task" + (d.lateTasks === 1 ? "" : "s") + " finish after their deadline; add people or hours. " : "All scheduled tasks fit before their deadlines. "}Tasks run in order of deadline, then estimated value per crew-hour.</p>${leadTask}${saved}` +
       (d.today.length ? `<details><summary>Today: ${d.today.length} timed tasks</summary>${head}${d.today.map(row).join("")}</table></details>` + kinds : `<p>No open problem needs crew time today.</p>`) +
@@ -1062,6 +1107,7 @@ async function loadDecisions(response) {
       $("done").innerHTML = doneHtml; $("done").dataset.drawn = doneHtml;
       document.querySelectorAll(".undoBtn").forEach(b => b.onclick = () => undoDecision(b));
       document.querySelectorAll(".truckResponseBtn").forEach(b => b.onclick = () => saveSampleTruckResponse(b));
+      if (!STATIC) document.querySelectorAll(".localTruckReply").forEach(form => form.onsubmit = event => recordLocalTruckReply(event, form));
       document.querySelectorAll(".checkBtn").forEach(b => b.onclick = async () => {
         b.disabled = true;
         try {
@@ -1153,9 +1199,11 @@ function showDemoWait(d) {
 }
 async function loadDemoState() {
   if (STATIC || demoBusy) return;
+  const isLatest = latestOnly("demo-state");
   const box = $("sharedDemo"), fresh = $("freshDemo");
   try {
     const d = await get("/demo/state");
+    if (!isLatest() || demoBusy) return;
     if (d.blocked) { showDemoWait(d); return; }
     box.hidden = d.shared !== true;
     fresh.hidden = !d.shared || !d.used;
@@ -1176,7 +1224,7 @@ async function loadDemoState() {
       msg += " Last change: none since the last reset.";
     }
     $("sharedDemoText").textContent = msg;
-  } catch (_) { if (!demoBusy) { box.hidden = true; fresh.hidden = true; } }
+  } catch (_) { if (isLatest() && !demoBusy) { box.hidden = true; fresh.hidden = true; } }
 }
 // A separate replay; the ordinary December 14 tour does not change unless you click it.
 let partnerReplayReady = false;
@@ -1228,7 +1276,53 @@ async function loadPartnerSample() {
   catch (_) { partnerReplayReady = false; $("previewPartnerSample").hidden = true; $("ownDespatch").hidden = true; }
   syncPartnerReplayLink();
 }
-async function loadAll() { wireSources(); await Promise.all([loadChristmas(), loadTiles(), loadDecisionPair().then(loadShift), loadHumidity(), loadRevenue(), loadZones(), loadDemoState(), loadInbound(), loadPartnerSample()]); }
+let loadAllGeneration = 0;
+let secondaryTail = Promise.resolve();
+let catalogReady = false;
+
+async function loadAll({initial = false} = {}) {
+  const generation = ++loadAllGeneration;
+  // Invalidate an in-flight crew plan and retire its controls before any new read.
+  latestOnly("shift");
+  $("saveShift").disabled = $("removeShift").disabled = true;
+  $("shift").textContent = "Checking the crew plan…";
+  wireSources();
+  // The entry point has already checked its lease before reading the warehouse.
+  // On a refresh, check it alongside the first decision, not behind optional reads.
+  await Promise.all([loadDecisionPair(), initial ? Promise.resolve() : loadDemoState()]);
+  if (generation !== loadAllGeneration || demoBusy) return;
+
+  // Only the latest refresh may start additional batches. Share the queue across
+  // refreshes so an overlapping mutation does not stack two sets of optional reads.
+  const stillCurrent = () => generation === loadAllGeneration && !demoBusy;
+  const readItems = async () => {
+    if (catalogReady) return;
+    try {
+      await loadItems();
+      if (stillCurrent()) {
+        await findLot();
+        if (stillCurrent()) catalogReady = true;
+      }
+    } catch (e) {
+      if (stillCurrent()) $("lot").innerHTML = `<p class="err">${esc(e.message)}</p>`;
+    }
+  };
+  const batches = [
+    [loadShift, loadChristmas],
+    [readItems, loadHumidity],
+    [loadTiles], // Tiles already fan out to five parallel SCO KPI GETs.
+    [loadRevenue, loadZones],
+    [loadInbound, loadPartnerSample],
+  ];
+  const drain = secondaryTail.then(async () => {
+    for (const batch of batches) {
+      if (!stillCurrent()) break;
+      await Promise.allSettled(batch.map(load => Promise.resolve().then(load)));
+    }
+  });
+  secondaryTail = drain.catch(() => {});
+  await drain;
+}
 $("findLot").onclick = findLot;
 $("planShift").onclick = () => run("planShift", loadShift, why => $("shift").innerHTML = `<p class="err">${esc(why)}</p>`);
 $("saveShift").onclick = () => run("saveShift", async () => {
@@ -1329,7 +1423,7 @@ $("freshDemo").onclick = () => resetWarehouse("freshDemo");
     if (demoBusy) return;
     const a = await get("/asof"); $("asof").value = a.asOf.slice(0, 10);
     if (location.hash === "#check") $("selftest").click();
-    await Promise.all([loadItems().then(findLot).catch(e => $("lot").innerHTML = `<p class="err">${esc(e.message)}</p>`), loadAll()]);
+    await loadAll({initial: true});
   } catch (e) {
     if (!demoBusy) {
       showBriefUnavailable("Could not load the current warehouse plan.");
@@ -1344,6 +1438,11 @@ $("freshDemo").onclick = () => resetWarehouse("freshDemo");
   if (section && !STATIC && typeof section.querySelector === "function") {
     section.hidden = false;
     const details = section.querySelector("details");
+    const shortcut = document.getElementById("openCurrentSam");
+    if (shortcut?.addEventListener) {
+      shortcut.hidden = false;
+      shortcut.addEventListener("click", () => { details.open = true; });
+    }
     const feedback = section.querySelector("[role=status]");
     const results = section.querySelector("[data-results]");
     const judgeLink = section.querySelector("[data-evidence]");
@@ -1403,6 +1502,75 @@ $("freshDemo").onclick = () => resetWarehouse("freshDemo");
       } finally {
         clearTimeout(timeout);
         if (token === seq) verify.disabled = false;
+      }
+    });
+  }
+}
+
+/* One read-only matching check for the existing expiry decision; no automatic request. */
+{
+  const panel = document.getElementById("expirySam");
+  if (panel && !STATIC && typeof panel.querySelector === "function") {
+    panel.hidden = false;
+    const details = panel.querySelector("details");
+    const notice = panel.querySelector("[role=status]");
+    const button = panel.querySelector("button");
+    const answer = panel.querySelector("[data-expiry-result]");
+    const rows = panel.querySelector("tbody");
+    const evidence = panel.querySelector("[data-expiry-evidence]");
+    let generation = 0, expiration;
+    const clear = message => {
+      ++generation;
+      clearTimeout(expiration);
+      answer.hidden = true;
+      rows.replaceChildren();
+      notice.textContent = message;
+      button.disabled = false;
+    };
+
+    details.addEventListener("toggle", () => {
+      if (!details.open) clear("Check again before using this comparison.");
+    });
+    document.addEventListener("click", e => {
+      if (e.target.closest("#warehouse button, #applyAsof, #resetDemo, #freshDemo, #pollWeather"))
+        clear("Warehouse may have changed. Check again before using this comparison.");
+    }, true);
+
+    button.addEventListener("click", async () => {
+      clear("Checking the current expiry decision and lots…");
+      button.disabled = true;
+      const request = generation, ctrl = new AbortController();
+      const timeout = setTimeout(() => ctrl.abort(), 1600);
+      try {
+        const wire = await fetch(API + "/native-sam-expiry", {cache:"no-store",redirect:"error",signal:ctrl.signal});
+        if (!wire.ok) throw Error("No expiry comparison");
+        const r = await wire.json();
+        if (request !== generation) return;
+        if (r.status === "stale") return clear("No recorded native run matches these lots or plan date.");
+        const p = r.result;
+        if (r.status !== "matched" || !p || !/^[A-Fa-f0-9-]{36}$/.test(r.issueUid) ||
+            !document.querySelector("#warehouse .case[data-issue='" + r.issueUid + "']") ||
+            p.model.caseKey !== r.caseKey || p.model.kind !== "expiry" ||
+            !/^\d+$/.test(p.evidence.run) || p.outcomes.length !== 3 ||
+            p.outcomes.some((o,i) => o.key !== ["pull-route","pull-expired","leave"][i] ||
+                !Number.isInteger(o.expiredPulled) || !Number.isInteger(o.nearExpiryRouted)))
+          return clear("No verified comparison for the expiry decision shown. Try again when its card is ready.");
+        const labels = {"pull-route":"Pull expired and mark eligible lots for local sale",
+                        "pull-expired":"Pull only the expired lots",leave:"Leave in the racks"};
+        for (const o of p.outcomes) {
+          const tr = rows.insertRow();
+          const name = labels[o.key] + (o.key === p.nativeRecommendation ? " · SCO ranked first" : "");
+          for (const cell of [name, o.expiredPulled, o.nearExpiryRouted]) tr.insertCell().textContent = cell;
+        }
+        evidence.href = "https://github.com/MuhammadIbrahimli/basketguard/actions/runs/" + p.evidence.run;
+        notice.textContent = "Current expiry lots and Issue matched the saved Dec 14 SCO run at the time of this check. No new calculation.";
+        answer.hidden = false;
+        expiration = setTimeout(() => clear("Check again before using the comparison; the warehouse may have changed."), 20000);
+      } catch (_) {
+        if (request === generation) clear("The expiry comparison couldn’t be verified.");
+      } finally {
+        clearTimeout(timeout);
+        if (request === generation) button.disabled = false;
       }
     });
   }

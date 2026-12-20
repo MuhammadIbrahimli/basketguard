@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 from basketguard_action_chain_plan import advances
-from basketguard_logic import ship_dates
+from basketguard_logic import _ledger, ship_dates
 
 
 class ActionChainPlanTest(unittest.TestCase):
@@ -28,6 +28,26 @@ class ActionChainPlanTest(unittest.TestCase):
         self.assertIsNone(after[1]["B"][0])
         self.assertIsNone(after[1]["C"][0])
         self.assertEqual(after[1]["D"][0], now)
+
+    def test_sco_dispositions_survive_a_rewind_without_changing_other_statuses(self):
+        now = datetime(2026, 11, 1)
+        asof = now.isoformat()
+        rows = [
+            ("1", "pulled", "part", 11, "2026-12-14", "BG-Pulled"),
+            ("2", "outlet", "part", 13, "2026-12-14", "BG-LocalSale"),
+            ("3", "clear", "part", 3, "2026-12-14", None),
+            ("4", "other-native-state", "part", 5, "2026-12-14", "Inspection"),
+            ("5", "too-soon", "part", 7, "2026-11-21", None),
+            ("6", "boundary", "part", 1, "2026-11-22", None),
+        ]
+        q = lambda sql, *args: rows if "FROM SC_Data.ProductInventory" in sql else []
+        live = _ledger(q, now, now + timedelta(days=14), 21, asof)
+        self.assertEqual(live["stock"]["part"], 9)  # clear + unchanged native state + exact 21-day boundary
+        self.assertEqual([r["lot"] for r in live["expiring"]], ["too-soon"])
+        rows[0] = (*rows[0][:-1], None)  # Undo restores the original state, not the quantity.
+        rows[1] = (*rows[1][:-1], None)
+        restored = _ledger(q, now, now + timedelta(days=14), 21, asof)
+        self.assertEqual(restored["stock"]["part"], 33)
 
     def test_future_purchase_advances_date_without_making_it_ready_today(self):
         now = datetime(2026, 12, 14)

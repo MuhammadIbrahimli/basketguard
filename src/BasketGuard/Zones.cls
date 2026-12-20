@@ -76,6 +76,7 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
     if path not in sys.path:
         sys.path.insert(0, path)
     from basketguard_humidity_accuracy import dew_point_c, fit, fit_zone, from_sql, move_confidence, predict, predict_zone, zone_temp
+    from basketguard_logic import DISPOSED_FROM_STORE_PICK
     accuracy = from_sql(q, loc)
     audited = {z["zoneId"]: z for z in accuracy["zones"]}
 
@@ -147,9 +148,10 @@ ClassMethod PlanJSON(outdoorPeak As %String = "") As %String [ Language = python
         return datetime.strptime(v, "%Y-%m-%d %H:%M:%S") if len(v) == 19 else datetime.strptime(v[:10], "%Y-%m-%d")
     now = ts(asof)
     stock, unshippable = {}, {}
-    for pid, qty, exp in q("SELECT %EXACT(productId), quantity, expirationDate FROM SC_Data.ProductInventory WHERE siteLocationId = ? AND quantity > 0", loc):
+    for pid, qty, exp, state in q("SELECT %EXACT(productId), quantity, expirationDate, status FROM SC_Data.ProductInventory WHERE siteLocationId = ? AND quantity > 0", loc):
         ok = exp in (None, "") or (ts(exp).date() - now.date()).days >= window
-        bucket = stock if ok else unshippable
+        # Do not plan a store-stock move for a lot already pulled or assigned to local sale.
+        bucket = stock if ok and state not in DISPOSED_FROM_STORE_PICK else unshippable
         bucket[pid] = bucket.get(pid, 0.0) + float(qty or 0)
     products = {p: (n, f) for p, n, f in q("SELECT %EXACT(uid), name, %EXACT(productFamily) FROM SC_Data.Product")}
     # What CrunchCo pays per unit, from its own purchase orders: puts a dollar figure on each move.
