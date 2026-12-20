@@ -32,9 +32,11 @@ function showDemoWait(d) {
 }
 async function loadDemoState() {
   if (STATIC || demoBusy) return;
+  const isLatest = latestOnly("demo-state");
   const box = $("sharedDemo"), fresh = $("freshDemo");
   try {
     const d = await get("/demo/state");
+    if (!isLatest() || demoBusy) return;
     if (d.blocked) { showDemoWait(d); return; }
     box.hidden = d.shared !== true;
     fresh.hidden = !d.shared || !d.used;
@@ -55,7 +57,7 @@ async function loadDemoState() {
       msg += " Last change: none since the last reset.";
     }
     $("sharedDemoText").textContent = msg;
-  } catch (_) { if (!demoBusy) { box.hidden = true; fresh.hidden = true; } }
+  } catch (_) { if (isLatest() && !demoBusy) { box.hidden = true; fresh.hidden = true; } }
 }
 // A separate replay; the ordinary December 14 tour does not change unless you click it.
 let partnerReplayReady = false;
@@ -109,9 +111,14 @@ async function loadPartnerSample() {
 }
 let loadAllGeneration = 0;
 let secondaryTail = Promise.resolve();
+let catalogReady = false;
 
 async function loadAll({initial = false} = {}) {
   const generation = ++loadAllGeneration;
+  // Invalidate an in-flight crew plan and retire its controls before any new read.
+  latestOnly("shift");
+  $("saveShift").disabled = $("removeShift").disabled = true;
+  $("shift").textContent = "Checking the crew plan…";
   wireSources();
   // The entry point has already checked its lease before reading the warehouse.
   // On a refresh, check it alongside the first decision, not behind optional reads.
@@ -122,18 +129,22 @@ async function loadAll({initial = false} = {}) {
   // refreshes so an overlapping mutation does not stack two sets of optional reads.
   const stillCurrent = () => generation === loadAllGeneration && !demoBusy;
   const readItems = async () => {
+    if (catalogReady) return;
     try {
       await loadItems();
-      if (stillCurrent()) await findLot();
+      if (stillCurrent()) {
+        await findLot();
+        if (stillCurrent()) catalogReady = true;
+      }
     } catch (e) {
       if (stillCurrent()) $("lot").innerHTML = `<p class="err">${esc(e.message)}</p>`;
     }
   };
   const batches = [
     [loadShift, loadChristmas],
-    ...(initial ? [[readItems, loadHumidity]] : [[loadHumidity, loadRevenue]]),
+    [readItems, loadHumidity],
     [loadTiles], // Tiles already fan out to five parallel SCO KPI GETs.
-    ...(initial ? [[loadRevenue, loadZones]] : [[loadZones]]),
+    [loadRevenue, loadZones],
     [loadInbound, loadPartnerSample],
   ];
   const drain = secondaryTail.then(async () => {
