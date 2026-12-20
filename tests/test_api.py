@@ -224,6 +224,20 @@ check("reload reads native done state and one authenticated audit entry",
       and history[0]["confirmedAtUtc"].endswith("Z") and history[0]["note"] == payload["note"]
       and not after["confirmation"]["eligible"]
       and any(t.get("workOrder") == new_call["uid"] and t.get("workOrderState") == "done" for t in after["today"]), (done, history))
+for query in ("crew=2&hours=4", "crew=6&hours=8"):
+    rejected, reason = call(A + "/shift?" + query, "POST")
+    check("saving the same or a changed plan cannot replace completed native work",
+          rejected == 409 and "completed work" in reason.get("error", ""), (rejected, reason))
+native_status, native_after_rejection = call("/api/SC/scdata/v1/bgworkorders")
+plan_status, still_saved = call(A + "/shift?crew=2&hours=4")
+preview_status, preview = call(A + "/shift?crew=6&hours=8")
+repeat_status, _ = call(path_call, "POST", payload)
+check("refused saves preserve native rows, order UIDs, the audit and non-repeatable completion",
+      native_status == plan_status == preview_status == 200 and native_after_rejection == native
+      and still_saved["saved"] == after["saved"]
+      and still_saved["confirmation"] == after["confirmation"]
+      and not preview["confirmation"]["eligible"]
+      and preview["today"] and repeat_status == 409)
 get_after, shipment_after = call(A + "/sco/supplyshipments")
 _, after_call_issue = call(A + "/decisions")
 check("reporting the call did not change shipments or record an issue decision",
