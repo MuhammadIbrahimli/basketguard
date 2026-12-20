@@ -6,6 +6,7 @@ const core = fs.readFileSync("dashboard/js/core.js", "utf8");
 const source = fs.readFileSync("dashboard/js/native-sam.js", "utf8");
 const html = fs.readFileSync("dashboard/index.html", "utf8");
 assert.match(html, /id="currentSam" hidden/);
+assert.match(html, /class="brief-button" id="openCurrentSam"/, "the shortcut is a single clickable fragment");
 assert.ok(html.indexOf('id="currentSam"') < html.indexOf('<main id="warehouse">'));
 assert.match(html, /BG_FILE:js\/native-sam\.js/);
 
