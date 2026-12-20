@@ -1,5 +1,8 @@
 """One actual native product receiving acceptance run, using explicitly synthetic dock observations."""
+from concurrent.futures import ThreadPoolExecutor
 import json
+import queue
+import threading
 from pathlib import Path
 import subprocess
 import sys
@@ -100,6 +103,40 @@ def main():
         assert receive(fixture)["state"]=="blocked"
     assert inspect()==before
     print("PASS missing line, false truck/PO, date, expired eligibility and incomplete evidence rejected before write")
+    runner = subprocess.Popen(r.IRI_COMMAND, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    signals = queue.Queue()
+    reader = threading.Thread(target=lambda:[signals.put(s) for s in runner.stdout], daemon=True)
+    reader.start()
+    runner.stdin.write("do ##class(BasketGuardSpike.ReceivingFault).HoldInventory()\nhalt\n")
+    runner.stdin.close()
+    while True:
+        line = signals.get(timeout=15)
+        if "NATIVE-INVENTORY-EXCLUSIVE" in line:
+            break
+    decoy_uid = "BG-CI-SAME-WAREHOUSE-LOT"
+    decoy = {"uid":decoy_uid,"productId":"PART001","siteLocationId":"LOC-WARE-001","lotNumber":"LAB-CANDY-DEC14-001",
+             "quantity":1,"quantityUom":"Each","expirationDate":"2027-01-18T00:00:00Z"}
+    decoy_json = json.dumps(decoy,separators=(",",":")).replace('"','""')
+    writer_cmd = 'set err=##class(BasketGuard.DataApi).Call("Create","ProductInventory","","'+decoy_json+'") write !,"RECEIVING:",{"error":(err)}.%ToJSON(),!'
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        write_job = pool.submit(shell,writer_cmd,True)
+        moment = time.monotonic()
+        got = receive(body)
+        assert got["state"]=="blocked" and time.monotonic()-moment<8,got
+        assert runner.poll() is None, "Fixture must still be holding the actual native table lock"
+        assert not write_job.done() or write_job.result()["error"], "Raw native Data API unexpectedly bypassed the inventory lock"
+        runner.wait(timeout=25)
+        result=write_job.result(timeout=35)
+    if result["error"]:
+        assert not shell(writer_cmd,True)["error"],result
+    try:
+        assert receive(body)["state"]=="blocked", "A separately committed duplicate-label native lot must be rejected"
+    finally:
+        delerr=shell('set err=##class(BasketGuard.DataApi).Call("Delete","ProductInventory","'+decoy_uid+'","") write !,"RECEIVING:",{"error":(err)}.%ToJSON(),!',True)
+        assert not delerr["error"],delerr
+    assert inspect()==before
+    print("PASS bounded native inventory contention, native Data API did not bypass lock, existing business lot refused")
+
     forced=invoke("##class(BasketGuardSpike.ReceivingFault).Forced",json.dumps(body,separators=(",",":")))
     assert forced["state"]=="blocked" and "FORCED_NATIVE_FAILURE" in forced["error"],forced
     assert inspect()==before

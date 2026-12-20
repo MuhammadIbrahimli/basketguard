@@ -6,32 +6,6 @@ ClassMethod Allowed() As %Boolean
     quit '$get(^BasketGuard("demo")) && '$data(^BasketGuard("cloudStart")) && $get(^BasketGuard("receivingEnabled")) && ($username'="") && ($zconvert($username,"U")'="UNKNOWNUSER") && $listfind($listfromstring($roles),"%All")
 }
 
-/// Read an operator-selected local file; native reconsideration remains entirely offline.
-ClassMethod ReceiveFile(path As %String) As %String
-{
-    if '..Allowed() quit {"state":"blocked","error":"Receiving is disabled or requires an authenticated local %All operator."}.%ToJSON()
-    try {
-        set body=..ReadLocalFile(path)
-    } catch ex {
-        set body=""
-    }
-    if body="" quit {"state":"blocked","error":"Read an explicit local UTF-8 JSON file up to 12000 bytes."}.%ToJSON()
-    quit ..ReceiveJSON(body)
-}
-
-ClassMethod ReadLocalFile(path As %String) As %String [ Private, Language = python ]
-{
-    from pathlib import Path
-    p=Path(path)
-    if not p.is_absolute() or path.startswith("//") or "://" in path or not p.is_file():
-        return ""
-    with p.open("rb") as file:
-        payload=file.read(12001)
-    if not payload or len(payload)>12000:
-        return ""
-    return payload.decode("utf-8")
-}
-
 /// Native terminal entry, not a REST or SQL procedure. Identity is from the IRIS session.
 ClassMethod ReceiveJSON(body As %String) As %String
 {
@@ -83,4 +57,5 @@ ClassMethod Append(shipment As %String, receipt As %String, issue As %String, di
     set item.artifact=##class(%Stream.GlobalCharacter).%New()
     do item.artifact.Write(text)
     $$$ThrowOnError(item.%Save())
+}
 }

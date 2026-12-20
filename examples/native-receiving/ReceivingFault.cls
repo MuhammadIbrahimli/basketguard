@@ -40,4 +40,17 @@ ClassMethod State(truck As %String, receipt As %String) As %String [ Language = 
     return receiving.canon({"truck":receiving.clean_ship(q,truck),"manifest":lines,
        "lot":[receiving.lot_read(q,uid_) for uid_ in uid],"auditCount":n,
        "stock":stock,"inbound": {part:[list(k)+[v] for k,v in sorted(c.items())] for part,c in entries.items()}})
+ClassMethod HoldInventory()
+{
+    tstart
+    &sql(LOCK TABLE SC_Data.ProductInventory IN EXCLUSIVE MODE WAIT 2)
+    if SQLCODE<0 {
+        trollback 1
+        quit
+    }
+    write !,"NATIVE-INVENTORY-EXCLUSIVE",!
+    hang 12
+    &sql(UNLOCK TABLE SC_Data.ProductInventory IN EXCLUSIVE MODE)
+    tcommit
+}
 }

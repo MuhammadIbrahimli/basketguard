@@ -1,5 +1,6 @@
 """Strictly local receipt reconciliation for one closed, confirmed native truck chase."""
 from collections import Counter
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from decimal import Decimal
 import hashlib
@@ -145,6 +146,17 @@ def lot_read(q, uid):
     return {k:api_value(v,k) for k,v in zip(columns,row)}
 
 
+@contextmanager
+def lock_inventory(run):
+    """Protect both the absent lot check and insert against supported native stock mutations."""
+    run("LOCK TABLE SC_Data.ProductInventory IN EXCLUSIVE MODE WAIT 2")
+    try:
+        yield
+    finally:
+        # Without IMMEDIATE, IRIS defers release to the outer commit or rollback.
+        run("UNLOCK TABLE SC_Data.ProductInventory IN EXCLUSIVE MODE")
+
+
 def execute(iris, body, operator, recorded_at):
     if not iris.cls("BasketGuard.Receiving").Allowed():
         raise ValueError("Receiving is not enabled in this local operator session.")
@@ -168,7 +180,7 @@ def execute(iris, body, operator, recorded_at):
     actual=time_utc(req["actualUTC"])
     if not planned or not now or actual>min(now,planned) or (planned.date()-actual.date()).days>1:
         raise ValueError("Arrival must have been observed no later than the active plan time and be within its receiving shift.")
-    with guard_native(run):
+    with guard_native(run), lock_inventory(run):
         kind,part,undone,decided,raw=just_one(q,"SELECT kind,objectId,undoneAt,decidedAt,done FROM "
                                             "BasketGuard_Data.Decision WHERE %EXACT(issueUid)=?",issue)
         status,=just_one(q,"SELECT status FROM SC_Data.Issue WHERE %EXACT(uid)=?",issue)
