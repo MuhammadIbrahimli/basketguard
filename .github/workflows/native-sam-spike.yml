@@ -23,8 +23,9 @@ jobs:
       - name: Compile isolated test-only SAM rules
         run: |
           docker compose exec -T sco iris session IRIS -U SC <<'OS' | tee /tmp/bg-sam-compile
-          set sc=$system.OBJ.Load("/opt/basketguard/tests/spikes/native-sam/Compare.cls","ck") write !,"SAM-COMPARE-OK:",$system.Status.IsOK(sc),! do:$system.Status.IsError(sc) $system.Status.DisplayError(sc)
           set sc=$system.OBJ.Load("/opt/basketguard/tests/spikes/native-sam/Shortage.cls","ck") write !,"SAM-SHORTAGE-OK:",$system.Status.IsOK(sc),! do:$system.Status.IsError(sc) $system.Status.DisplayError(sc)
+          set sc=$system.OBJ.Load("/opt/basketguard/tests/spikes/native-sam/Compare.cls","ck") write !,"SAM-COMPARE-OK:",$system.Status.IsOK(sc),! do:$system.Status.IsError(sc) $system.Status.DisplayError(sc)
+          set r=##class(%SQL.Statement).%ExecDirect(,"SELECT Name,Type FROM %Dictionary.CompiledProperty WHERE Parent = ?","SC.Core.BP.Message.ComparatorContext") do r.%Display()
           halt
           OS
           grep -q SAM-COMPARE-OK:1 /tmp/bg-sam-compile

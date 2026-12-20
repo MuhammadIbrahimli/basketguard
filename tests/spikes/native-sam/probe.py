@@ -13,11 +13,11 @@ import urllib.request
 BASE = "http://localhost:42773"
 APP = "/api/basketguard"
 SAM = "/api/SC/scsam/v1"
-NAME = "BasketGuard CI shortage hypothesis"
+NAME = "BasketGuardCIShortageHypothesis"
 CLASS = "##class(BasketGuardSpike.SAM.Shortage)."
-LABELS = ("Wait for scheduled receipts", "Early estimate hypothesis", "Buy the missing units")
-ORDERS = "Orders ready this shift"
-COST = "Modeled purchase cost USD"
+LABELS = ("WaitForScheduledReceipts", "EarlyEstimateHypothesis", "BuyMissingUnits")
+ORDERS = "OrdersReadyThisShift"
+COST = "ModeledPurchaseCostUSD"
 AUTH = "Basic " + base64.b64encode(os.environ.get("IRIS_AUTH", "superuser:SYS").encode()).decode()
 
 
@@ -45,19 +45,19 @@ def config():
     return {
         "name": NAME,
         "description": "CI only; compare projected shortage choices, never execute any",
-        "transformation": {"name": NAME + " transforms", "rules": [
+        "transformation": {"name": NAME + "Transforms", "rules": [
             rule(LABELS[0], "Wait", "asOf", "part"),
             rule(LABELS[1], "Early", "asOf", "part", "shipment"),
             rule(LABELS[2], "Buy", "asOf", "part", "supplier", "units", "buyArrival"),
         ]},
-        "validation": {"name": NAME + " validation", "rules": [rule("Product exists", "Valid", "part")]},
-        "impact": {"name": NAME + " impacts", "rules": [
+        "validation": {"name": NAME + "Validation", "rules": [rule("ProductExists", "Valid", "part")]},
+        "impact": {"name": NAME + "Impacts", "rules": [
             rule(ORDERS, "Ready", "asOf", "part"),
             rule(COST, "Cost", "part"),
         ]},
         "recommendation": "BasketGuardSpike.SAM.Compare",
         "transformationValidationRulesMapping": [
-            {"transformationRuleName": name, "validationRuleNames": ["Product exists"]} for name in LABELS
+            {"transformationRuleName": name, "validationRuleNames": ["ProductExists"]} for name in LABELS
         ],
     }
 

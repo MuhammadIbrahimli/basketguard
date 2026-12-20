@@ -11,7 +11,7 @@ ClassMethod Wait(asOf As %String, part As %String, ctx As %DynamicObject, snapsh
 
 ClassMethod Early(asOf As %String, part As %String, uid As %String, ctx As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %Status
 {
-    set p = [asOf, uid, part]
+    set p = [(asOf), (uid), (part)]
     // This is a hypothetical revised estimate ONLY inside the snapshot. Actual,
     // committed and requested arrival fields are not changed.
     set r = snapshot.Query("UPDATE SC_Data.SupplyShipment SET estimatedTimeOfArrival = ? WHERE uid = ? AND actualTimeOfArrival IS NULL AND uid IN (SELECT supplyShipmentId FROM SC_Data.SupplyShipmentLine WHERE productId = ?)", p)
@@ -23,18 +23,18 @@ ClassMethod Early(asOf As %String, part As %String, uid As %String, ctx As %Dyna
 ClassMethod Buy(asOf As %String, part As %String, supplier As %String, units As %String, arrives As %String, ctx As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %Status
 {
     if +units'>0 quit $$$ERROR($$$GeneralError,"Missing positive quantity for hypothetical purchase")
-    set p = [supplier,part]
-    set priced = snapshot.Query("SELECT TOP 1 l.unitOfMeasure, l.valueCurrency, l.value, l.quantity FROM SC_Data.PurchaseOrderLine l JOIN SC_Data.PurchaseOrder o ON o.uid=l.purchaseOrderId WHERE o.supplierId=? AND l.productId=? AND l.quantity>0 AND l.value>0 AND l.unitOfMeasure IS NOT NULL AND l.valueCurrency IS NOT NULL ORDER BY o.orderPlacedDate DESC,l.ID DESC",p)
+    set p = [(supplier),(part)]
+    set priced = snapshot.Query("SELECT l.unitOfMeasure, l.valueCurrency, l.value, l.quantity FROM SC_Data.PurchaseOrderLine l JOIN SC_Data.PurchaseOrder o ON o.uid=l.purchaseOrderId WHERE o.supplierId=? AND l.productId=? AND l.quantity>0 AND l.value>0 AND l.unitOfMeasure IS NOT NULL AND l.valueCurrency IS NOT NULL ORDER BY o.orderPlacedDate DESC,l.ID DESC",p)
     if priced.%SQLCODE < 0 quit $$$ERROR($$$GeneralError,priced.%Message)
     if 'priced.%Next() quit $$$ERROR($$$GeneralError,"No native purchase history for chosen SKU/supplier")
     set unit=priced.%GetData(1), currency=priced.%GetData(2), price=$fnumeric(priced.%GetData(3)/priced.%GetData(4)*units,"",2)
     if currency'="USD" quit $$$ERROR($$$GeneralError,"Expected USD pricing in contest fixture")
     set id="BG-PO-SAM-"_$system.Util.CreateGUID(), lineId=id_"-10"
-    set p = [id,supplier,asOf,currency,price,arrives,arrives]
+    set p = [(id),(supplier),(asOf),(currency),(price),(arrives),(arrives)]
     set r = snapshot.Query("INSERT INTO SC_Data.PurchaseOrder(uid,supplierId,orderStatus,shipToLocationId,orderPlacedDate,orderCurrency,orderValue,requestedShipDate,requestedDeliveryDate) VALUES (?,?,'Open','LOC-WARE-001',?,?,?,?,?)",p)
     if r.%SQLCODE < 0 quit $$$ERROR($$$GeneralError,r.%Message)
     if r.%ROWCOUNT '= 1 quit $$$ERROR($$$GeneralError,"Expected one hypothetical purchase")
-    set p=[lineId,id,part,units,unit,currency,price]
+    set p=[(lineId),(id),(part),(units),(unit),(currency),(price)]
     set r=snapshot.Query("INSERT INTO SC_Data.PurchaseOrderLine(uid,purchaseOrderId,lineNumber,productId,quantity,unitOfMeasure,status,valueCurrency,value) VALUES (?,?,10,?,?,?,'Active',?,?)",p)
     if r.%SQLCODE < 0 quit $$$ERROR($$$GeneralError,r.%Message)
     if r.%ROWCOUNT '= 1 quit $$$ERROR($$$GeneralError,"Expected one hypothetical purchase line")
@@ -43,13 +43,13 @@ ClassMethod Buy(asOf As %String, part As %String, supplier As %String, units As 
 
 ClassMethod Valid(part As %String, ctx As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %Boolean
 {
-    set r=snapshot.Query("SELECT uid FROM SC_Data.Product WHERE uid = ?",[part])
+    set r=snapshot.Query("SELECT uid FROM SC_Data.Product WHERE uid = ?",[(part)])
     quit (r.%SQLCODE=0)&&r.%Next()
 }
 
 ClassMethod Cost(part As %String, ctx As %DynamicObject, snapshot As SC.Core.Analytics.SAM.Data.Internal.Snapshot) As %String
 {
-    set r=snapshot.Query("SELECT COALESCE(SUM(value),0) AS cost FROM SC_Data.PurchaseOrderLine WHERE purchaseOrderId LIKE 'BG-PO-SAM-%' AND productId=?",[part])
+    set r=snapshot.Query("SELECT COALESCE(SUM(value),0) AS cost FROM SC_Data.PurchaseOrderLine WHERE purchaseOrderId LIKE 'BG-PO-SAM-%' AND productId=?",[(part)])
     if (r.%SQLCODE<0)||'r.%Next() throw ##class(%Exception.General).%New("SAM can’t read snapshot purchase costs")
     quit +r.%GetData(1)
 }
@@ -82,9 +82,9 @@ ClassMethod Ready(asOf As %String, part As %String, ctx As %DynamicObject, snaps
 ClassMethod Compare(a, b) As %String
 {
     // Use the native report values, not fixture constants.
-    set ar = +a.GetImpactResult("Orders ready this shift"), br = +b.GetImpactResult("Orders ready this shift")
+    set ar = +a.OrdersReadyThisShift, br = +b.OrdersReadyThisShift
     if ar'=br quit $select(ar>br:"A",1:"B")
-    set ac = +a.GetImpactResult("Modeled purchase cost USD"), bc = +b.GetImpactResult("Modeled purchase cost USD")
+    set ac = +a.ModeledPurchaseCostUSD, bc = +b.ModeledPurchaseCostUSD
     quit $select(ac<bc:"A",ac>bc:"B",1:"equal")
 }
 
