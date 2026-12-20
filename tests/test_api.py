@@ -1,7 +1,7 @@
 """End-to-end checks against a running BasketGuard (after scripts/install.sh).
 Usage: python3 tests/test_api.py [base_url]   (stdlib only)"""
 from collections import Counter
-import base64, datetime, json, os, re, sys, urllib.request
+import base64, datetime, json, os, re, sys, urllib.parse, urllib.request
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:" + os.environ.get("BASKETGUARD_PORT", "42773")).rstrip("/")
 from decimal import Decimal
@@ -440,11 +440,28 @@ query = A + f"/shortages/whatif?part={short['part']}&units=20"
 if expedite and expedite["name"].startswith("Chase"):
     # A late truck: chasing records CrunchCo's requested arrival only; nothing is planned until the supplier confirms.
     _, before_supply = call(query)
+    def native_truck(shipment):
+        return call(A + "/sco/supplyshipments/" + urllib.parse.quote(shipment, safe=""))
+
+    # Read the candidate native rows before the decision tells us which truck was changed.
+    candidate_shipments = {row["shipment"] for row in before_supply.get("baselineInbound", []) if row.get("shipment")}
+    before_rows = {shipment: native_truck(shipment) for shipment in sorted(candidate_shipments)}
     code, rec = pick(shortage, expedite["number"], "Truck is 55 km away; chase it before buying")
     changes = rec.get("changes", [])
     check("chase records only the requested arrival on the truck, no estimate change, no dispatch, no purchase",
           code == 202 and len(changes) == 1 and changes[0]["table"] == "SC_Data.SupplyShipment" and changes[0]["field"] == "requestedTimeOfArrival"
           and changes[0]["new"].startswith("2026-12-14"), (code, changes))
+    shipment = changes[0]["id"] if len(changes) == 1 else ""
+    status_before, native_before = before_rows.get(shipment, (0, {}))
+    status_after, native_after = native_truck(shipment) if shipment else (0, {})
+    requested = "requestedTimeOfArrival"
+    unchanged_fields = ("estimatedTimeOfArrival", "actualTimeOfArrival", "status")
+    native_chase_ok = (status_before == status_after == 200
+                       and native_before.get("uid") == native_after.get("uid") == shipment
+                       and str(native_after.get(requested, "")).startswith("2026-12-14")
+                       and native_after.get(requested) != native_before.get(requested)
+                       and all(native_before.get(k) == native_after.get(k) for k in unchanged_fields))
+    check("native SCO readback confirms the requested date changed, not the estimate or receipt status", native_chase_ok)
     check("chase says it waits for the supplier to confirm", "until the supplier confirms" in rec.get("summary", "") and not rec.get("documents"), rec.get("summary"))
     _, after_supply = call(query)
     check("chase changes no planned arrival until the supplier confirms", after_supply.get("baselineInbound") == before_supply.get("baselineInbound"), after_supply.get("baselineInbound"))
@@ -453,6 +470,17 @@ if expedite and expedite["name"].startswith("Chase"):
     status, restored = undo(shortage)
     _, restored_supply = call(query)
     check("undo removes the requested arrival", status == 200 and restored.get("undone") and restored_supply.get("baselineInbound") == before_supply.get("baselineInbound"), (status, restored))
+    status_undone, native_undone = native_truck(shipment) if shipment else (0, {})
+    native_undo_ok = (status_undone == 200 and native_undone.get("uid") == shipment
+                      and all(native_before.get(k) == native_undone.get(k) for k in (requested,) + unchanged_fields))
+    check("native SCO readback confirms Undo restored the original requested date", native_undo_ok)
+    if native_chase_ok and native_undo_ok and rec.get("path") == "workflow" and restored.get("undone"):
+        # Small allowlist: no raw response, comments, credentials, locations, or generated issue IDs.
+        print("BASKETGUARD_JUDGE_RECEIPT " + json.dumps({
+            "shipment": shipment,
+            "requested": [row.get(requested) for row in (native_before, native_after, native_undone)],
+            "estimated": [row.get("estimatedTimeOfArrival") for row in (native_before, native_after, native_undone)],
+        }, separators=(",", ":")))
     if restored.get("reopenedIssue"):
         shortage = find_ready(restored["reopenedIssue"])
 elif expedite:
