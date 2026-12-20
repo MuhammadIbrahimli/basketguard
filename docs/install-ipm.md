@@ -21,7 +21,7 @@ The package compiles the classes, copies the data, KPI and dashboard files to `<
 
 To check that it worked:
 
-1. `zpm "list"` shows `basketguard` (1.5.0, the version in `module.xml`), and the install log ends with `[SC|basketguard] Activate SUCCESS` after eight `KPI BG_...: ok` lines (five business KPIs, three issue KPIs).
+1. `zpm "list"` shows `basketguard` and the installed version (from the registry for `install`, or from the checkout’s `module.xml` for `load`), and the install log ends with `[SC|basketguard] Activate SUCCESS` after eight `KPI BG_...: ok` lines (five business KPIs, three issue KPIs).
 2. `curl -u superuser:SYS http://localhost:52773/api/basketguard/health` (your SCO's own web port, 52773 in the contest image) answers 200 with `"status":"ok"`.
 3. `curl -u superuser:SYS http://localhost:52773/api/SC/scbi/v1/kpi/values/BG_SupplierOnTime` returns a value (60% on the contest data).
 4. http://localhost:52773/api/basketguard/ opens the dashboard.

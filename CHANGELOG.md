@@ -2,7 +2,14 @@
 
 What changed in BasketGuard, newest first. The README describes the current `main`.
 
-## Since 1.5.0 (on `main` and the live demo)
+## 1.6.0 (Dec 20)
+
+- **A clearer opening shift.** The demo first renders a dated, labeled saved example, then replaces it with a matching live decision and warehouse plan. The requested arrival and the estimate are separate. Stalled reads time out; stale decision and Undo controls are removed until a valid response returns.
+- **One verified native SCO comparison.** Match the current Candy Canes decision and planning inputs to a recorded Scenario Analysis run: wait, earlier arrival of the same truck, or buy extra. SCO ran the alternatives in separate snapshots. Values are estimates and the check starts no live calculation, makes no purchase, and writes nothing.
+- **Shift tasks and the exact truck.** The shift queue links to native records; an operator can record a call they already made. The isolated demo can replay a clearly fictional reply on the chased truck and show the native field changes. Undo restores the original request and estimate when the current record still matches the saved state.
+- **Read-only proof.** The static replay keeps its original data and capture timestamp. Read the native Workflow/Undo evidence without a writable demo copy, and compare the published build inputs where available. Humidity figures are modeled exposure, not confirmed spoilage or savings.
+
+### Other changes carried forward from 1.5.0
 
 - `GET /suppliers/ontime` ranks the suppliers best first and rates each against the average of all six (every supplier misses its own promise often, so a fixed bar called them all "poor"); its definition explains `expectedSlipDays`. The dashboard shows the rank.
 - The damp-air card leads with when and how many items go above their limit; its first option says it moves the items that fit in the dry zones, and the protected and at-risk dollars add up to the headline. The spoiling-stock card gives one total and what selling locally would win back.
