@@ -51,6 +51,26 @@ assert.doesNotMatch(shiftBrief(current, {...plan, shortages:[{name:"Other part",
 assert.equal(shiftBrief({open:[]}, plan).review, false);
 assert.match(shiftBrief({open:[]}, plan).change, /No previous-shift comparison/);
 assert.match(html, /href="#firstDecision" hidden>Review first decision/);
+assert.match(html, /href="#shiftSec">Open the shift queue/);
+assert.match(html, /Read the crew plan as JSON/);
+const evidenceCode = script.slice(script.indexOf("function shiftTaskEvidence("), script.indexOf("async function loadShift("));
+const taskEvidence = new Function("esc", evidenceCode + "\nreturn shiftTaskEvidence;")(s => String(s).replace(/</g, "&lt;"));
+const taskRecord = {native:{issue:"SCO-issue-123", workflow:"waiting"}, workOrder:"WO-sample-001"};
+assert.match(taskEvidence(taskRecord, false), /WO-sample-001.*planned, not executed/);
+assert.match(taskEvidence(taskRecord, false), /SCO-issue-123.*SCO Workflow waiting.*href="#issue-SCO-issue-123"/);
+assert.doesNotMatch(taskEvidence(taskRecord, true), /href=/);
+assert.match(taskEvidence({}, false), /Proposed work.*not saved or executed.*No open SCO issue linked/);
+assert.match(taskEvidence({native:{issue:"i", workflow:"fallback"}}, false), /No active Workflow Inbox task/);
+assert.match(script, /SCO changes the truck’s requested arrival date only.*Undo restores the prior requested date/);
+const lotCode = script.slice(script.indexOf("async function findLot("), script.indexOf("async function whatIf("));
+(async () => {
+  const nodes = {item:{value:"PARTX"}, asof:{value:""}, lot:{}};
+  const lot = new Function("$", "get", "STATIC", "num", "esc", "fmtDay", "API", lotCode + "\nreturn findLot;")(
+    id => nodes[id], async () => ({found:true, nextLot:{lot:"L1", quantity:50, uom:"EA", expirationDate:"2027-01-11", daysToExpiry:28}, pickZones:[{name:"Dock A",sharePct:60},{name:"Mezzanine C",sharePct:40}], summary:{shippableLots:1,shippableUnits:50,expiredLots:0,tooSoonLots:0}, shipWindowDays:21, skipped:[]}),
+    false, String, String, String, "/api/basketguard");
+  await lot();
+  assert.match(nodes.lot.innerHTML, /Item-level.*Dock A \(60%\), Mezzanine C \(40%\).*does not identify this lot’s exact bin/);
+})().catch(error => { console.error(error); process.exitCode = 1; });
 // The HTML-first example is generated from the saved evidence, rather than a second set of numbers.
 const {execFileSync} = require("node:child_process");
 execFileSync("python3", [dir + "../scripts/build_shift_brief.py", "--check"]);

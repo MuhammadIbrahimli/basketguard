@@ -177,6 +177,23 @@ check("Save writes one SCO work order (custom object BGWorkOrder) per task throu
       code == 200 and saved["saved"] == len(sh["today"]) and code2 == 200 and len(orders) == saved["saved"] and all(o["state"] == "planned" and o["startAt"].endswith("Z") for o in orders), (code, saved, code2, len(orders) if isinstance(orders, list) else orders))
 code, again = call(A + "/shift?crew=6&hours=8")
 check("the plan shows the saved work orders", len(again.get("saved", [])) == saved.get("saved"), len(again.get("saved", [])))
+planned_uids = {o["uid"] for o in orders}
+check("queue links scheduled tasks to exact planned native work orders (not an execution)",
+      code == 200 and {t.get("workOrder") for t in again["today"]} == planned_uids
+      and len(planned_uids) == len(again["today"]) and not any(t.get("workOrder") for t in again["nextShift"]),
+      [t.get("workOrder") for t in again["today"][:4]])
+code, replanned = call(A + "/shift?crew=2&hours=4")
+check("re-planning does not relabel the earlier schedule's differently timed first task as saved",
+      code == 200 and replanned["today"] and not replanned["today"][0].get("workOrder") and len(replanned["saved"]) == len(planned_uids),
+      replanned["today"][:1])
+code, issue_state = call(A + "/decisions")
+issues = {i["kind"]: i["uid"] for i in issue_state.get("open", [])}
+code, linked = call(A + "/shift?crew=6&hours=8")
+check("queue references the same native SCO Issues as decision cards and never decides them",
+      code == 200 and bool(issues) and all(t["native"].get("issue") == issues[t["kind"]]
+           and t["native"].get("workflow") in ("waiting", "pending", "fallback", "error")
+           for t in linked["today"] + linked["nextShift"] if t["kind"] in issues)
+      and any(t["kind"] in issues for t in linked["today"]), linked["today"][:1])
 code, gone = call(A + "/shift", "DELETE")
 code2, orders = call("/api/SC/scdata/v1/bgworkorders")
 check("Remove deletes the saved work orders from SCO", code == 200 and gone["removed"] == saved.get("saved") and orders == [], (gone, orders))

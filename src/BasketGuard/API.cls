@@ -155,6 +155,7 @@ ClassMethod LiveZoneAccuracy() As %Status [ Private ]
 }
 
 /// GET /shift?crew=6&hours=8 - the recommended decisions fitted into today's crew and clock.
+/// Each task can include native.issue and native.workflow for an existing SCO issue. A workOrder UID means this exact task and timing were saved as planned; it never means completed. This GET does not create an Issue or save a plan.
 /// Response: {"asOf": "2026-12-14 08:00:00", "crew": 6, "hoursPerPerson": 8, "crewHours": 48, "shiftStart": "Mon 8 AM", "shiftEnd": "Mon 4 PM", "timesAre": "warehouse time (America/New_York)", "workNeededHours": 74.2, "headline": "Your crew of 6 for 8 hours (48 crew-hours) fits 44 of 75 tasks...", "today": [{"kind": "shortage", "task": "Call Cocoa Ridge Chocolatiers about the late truck (requested arrival today)", "hours": 0.5, "start": "Mon 8 AM", "end": "Mon 8:05 AM", "deadline": "Mon 9 AM", "protects": 1994.58, "why": "23 store orders are already late", "waitCost": 1994.58, "late": false}], "nextShift": [], "protectedToday": 136893.83, "waitCost": 0, "lateTasks": 0, "assumptions": "Crew, shift length and work rates are assumptions you can change...", "saved": []}
 ClassMethod ShiftPlan() As %Status
 {

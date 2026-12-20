@@ -20,9 +20,43 @@ ClassMethod PlanJSON(crew As %Integer = 6, hours As %Numeric = 8) As %String [ L
     q = lambda sql, *args: [tuple(r) for r in iris.sql.exec(sql, *args)]
     cases = bd.cases(q, brief, plan, asof, window)["cases"]
     out = bs.plan_shift(q, brief, plan, cases, asof, window, crew, hours)
+    # Link a proposed task to the exact current case, without opening an issue or running analysis from this endpoint.
+    refs = {c["kind"]: json.loads(iris.cls("BasketGuard.Shift").NativeTaskJSON(c["kind"], c["category"], c["objectId"])) for c in cases}
+    for task in out["today"] + out["nextShift"]:
+        task["native"] = refs.get(task["kind"], {})
     rows = q("SELECT uid, kind, task, crewHours, startAt, endAt, state FROM SC_Data.BGWorkOrder WHERE planDay = ? ORDER BY startAt, uid", str(asof)[:10]) if iris.cls("%Dictionary.CompiledClass")._ExistsId("SC.Data.BGWorkOrder") else []
     out["saved"] = [{"uid": r[0], "kind": r[1], "task": r[2], "crewHours": float(r[3] or 0), "startAt": str(r[4]), "endAt": str(r[5]), "state": r[6]} for r in rows]
+    # Match the actual saved work order, not simply another record with the same kind or position.
+    from datetime import datetime, timezone
+    def instant(value):
+        try:
+            t = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return t.replace(tzinfo=timezone.utc) if t.tzinfo is None else t.astimezone(timezone.utc)
+        except (AttributeError, ValueError):
+            return None
+    saved = {r["uid"]: r for r in out["saved"]}
+    for i, task in enumerate(out["today"], 1):
+        record = saved.get(f"WO-{str(asof)[:10]}-{i:03d}")
+        label = (task["task"] + (f' (lot {task["lot"]})' if task.get("lot") else ""))[:256]
+        if (record and record["state"] == "planned" and record["kind"] == task["kind"] and record["task"] == label
+                and record["crewHours"] == task["hours"]
+                and instant(record["startAt"]) == instant(task["startUtc"])
+                and instant(record["endAt"]) == instant(task["endUtc"])):
+            task["workOrder"] = record["uid"]
     return json.dumps(out, default=str)
+}
+
+/// Read references for this exact case. Never opens an issue or submits Workflow.
+ClassMethod NativeTaskJSON(kind As %String, category As %String, objectId As %String) As %String
+{
+    set id = ##class(BasketGuard.Decisions).OpenIssueId(kind, category, objectId)
+    if id = "" quit "{}"
+    set issue = ##class(SC.Data.Issue).%OpenId(id)
+    if '$isobject(issue) quit "{}"
+    set a = ##class(BasketGuard.Decisions).LatestAnalysis(issue)
+    set workflow = ##class(BasketGuard.Workflow).Status(issue, a)
+    set ref = {"issue": (issue.uid), "workflow": (workflow.status)}
+    quit ref.%ToJSON()
 }
 
 ClassMethod Plan(crew As %Integer = 6, hours As %Numeric = 8) As %DynamicObject
