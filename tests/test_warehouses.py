@@ -5,6 +5,9 @@ Run against the Developer Cloud image (see the cloud-warehouses CI job):
 """
 import http.cookiejar
 import json
+import os
+import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -59,6 +62,34 @@ def decide(op, app, kind, reason, option="1"):
     else:
         return None, "the issue never reached the Workflow Inbox"
     uid = issues[0]["uid"]
+    if app == "/api/basketguard" and os.environ.get("BG_TEST_LEGACY_WORKFLOW_FLAG") == "bgc":
+        # Reproduce the contradictory old timeout marker on a genuinely linked
+        # Inbox task. CI container only; normal HTTP tests never access IRIS this way.
+        aid = int(issues[0]["analysis"]["analysisId"])
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", uid):
+            raise RuntimeError("Unexpected native issue UID")
+        command = f'''set uid="{uid}", aid={aid}, sc=0
+set r=##class(%SQL.Statement).%ExecDirect(,"SELECT ID FROM SC_Data.Issue WHERE uid = ?",uid)
+if r.%Next() {{ set i=##class(SC.Data.Issue).%OpenId(r.ID), a=##class(BasketGuard.Decisions).LatestAnalysis(i), sc=(a.%Id()=aid) }}
+if sc set saved=$get(^BasketGuard("workflowLinked",uid,aid)), id=a.workflowId
+if sc kill ^BasketGuard("workflowLinked",uid,aid)
+if sc set right=##class(BasketGuard.Workflow).HasLinkedTask(uid,a), wrongIssue=##class(BasketGuard.Workflow).HasLinkedTask(uid_"-not-this-issue",a)
+if sc set a.workflowId=999999999, wrongTask=##class(BasketGuard.Workflow).HasLinkedTask(uid,a), a.workflowId=id
+if sc,(saved'="") set ^BasketGuard("workflowLinked",uid,aid)=saved
+if sc set old=##class(BasketGuard.Decisions).FinalizeWorkflow(uid,aid+100000,"1","superuser","CI intentionally stale")
+if sc set sc=right&&'wrongIssue&&'wrongTask&&($system.Status.GetErrorText(old)["A newer SCO analysis replaced")
+if sc set ^BasketGuard("workflowUnavailable",aid)=1
+if sc write !,"LEGACY MARKER AND NEGATIVE LINK CHECKS PASSED",!
+halt
+'''
+        result = subprocess.run(["docker", "exec", "-i", "bgc", "iris", "session", "IRIS", "-U", "SC"],
+                                input=command, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True, timeout=30)
+        if "LEGACY MARKER AND NEGATIVE LINK CHECKS PASSED" not in result.stdout:
+            raise RuntimeError("Disposable native link checks failed: " + result.stdout[-1800:])
+        wrong_code, _, wrong_body = call(op, app + "/decisions/" + uid, "POST", {"option": "999", "why": "Invalid CI fixture"})
+        check("an invalid or stale choice cannot create a native decision receipt",
+              wrong_code == 400 and not any(d.get("issue") == uid for d in decision_state(op, app).get("done", [])),
+              (wrong_code, wrong_body))
     code, _, body = call(op, app + "/decisions/" + uid, "POST", {"option": option, "why": reason})
     if code != 202:
         return None, f"expected native acceptance (202), got {code}: {body[:300]}"
@@ -66,6 +97,9 @@ def decide(op, app, kind, reason, option="1"):
     for _ in range(120):
         state = decision_state(op, app)
         receipt = next((d for d in state.get("done", []) if d.get("issue") == uid), None)
+        issue = next((i for i in state.get("open", []) if i.get("uid") == uid), {})
+        if issue.get("workflow", {}).get("status") == "error":
+            return None, (code, body[:300], "Workflow entered a terminal failure: " + str(issue.get("workflow"))[:300])
         if receipt is not None:
             if receipt.get("path") != "workflow" or receipt.get("why") != reason or not receipt.get("changes"):
                 return None, f"expected native workflow receipt with submitted reason and changes: {str(receipt)[:400]}"
