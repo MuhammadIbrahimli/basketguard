@@ -227,7 +227,7 @@ ClassMethod KindOf(category As %String) As %String
 
 /// GET /decisions: open SCO issues with SCO's options, the cost of doing nothing and what
 /// was decided today. Opens issues and asks SCO for a fresh analysis where needed.
-ClassMethod State() As %DynamicObject
+ClassMethod State(browserSupplierResponse As %Boolean = 0) As %DynamicObject
 {
     set cases = ..Cases(), open = [], pending = 0, seen = "", nothing = 0, protect = 0, lead = "", leadRank = 9, byRank = 0
     lock +^BasketGuard("decisions"):10
@@ -305,7 +305,7 @@ ClassMethod State() As %DynamicObject
           "estimateNote": "Dollar figures are estimates per option, not measured savings: a shortage option's figure is money spent, a damp-air option's is stock still at risk, a spoiling-stock option's is stock lost (it assumes local outlets pay back about 50% of cost for lots inside the ship window). The damp-air plan uses sample (synthetic) zone logger data.",
           "recommendedHours": (+$fnumber(+$get(hours), "", 0)), "open": (open), "pending": (pending),
           "pendingMeans": "open issues whose SCO analysis or Workflow step is still running; the others are ready for Sam",
-          "readyForSam": (open.%Size() - pending), "done": (..Done()), "lastFailure": (..LastFailure()),
+          "readyForSam": (open.%Size() - pending), "done": (..Done(browserSupplierResponse)), "lastFailure": (..LastFailure()),
           "how": "Each problem is an SCO Issue. The planner chooses one native scenario. The card shows whether SCO Workflow or the direct closing API handled the choice."}
 }
 
@@ -691,7 +691,7 @@ ClassMethod LastFailure() As %DynamicObject
     quit {"issue": (uid), "message": ($select(text '= "": text, 1: $listget(last, 2))), "secondsAgo": (##class(BasketGuard.Demo).Now() - $listget(last, 3))}
 }
 
-ClassMethod Done() As %DynamicArray
+ClassMethod Done(browserSupplierResponse As %Boolean = 0) As %DynamicArray
 {
     set out = [], since = ..UTCAgo(86400)
     set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM BasketGuard_Data.Decision WHERE decidedAt >= ? ORDER BY decidedAt DESC, ID DESC", since)
@@ -705,22 +705,40 @@ ClassMethod Done() As %DynamicArray
                       "undoneAt": (d.undoneAt), "undoneBy": (d.undoneBy), "reopenedIssue": (d.reopenedIssue),
                       "canUndo": ((json '= "") && (d.undoneAt = "")), "changes": (..FieldChanges(json)),
                       "documents": (..DocumentList(json, d.undoneAt '= "")), "check": (##class(BasketGuard.FollowUp).For(d.issueUid)),
-                      "truckResponse": (..TruckResponseView(d, done))})
+                      "truckResponse": (..TruckResponseView(d, done, browserSupplierResponse))})
     }
     quit out
 }
 
-/// Authenticated local terminal only; manual report, never an external notification.
-/// Enable deliberately with ^BasketGuard("supplierResponsesEnabled")=1.
+/// Disabled by default; only an authenticated local IRIS operator may enable/use this workflow.
+ClassMethod SupplierResponseAllowed() As %Boolean
+{
+    quit '$get(^BasketGuard("demo")) && '$data(^BasketGuard("cloudStart")) && $get(^BasketGuard("supplierResponsesEnabled")) && ($username '= "") && ($zconvert($username, "U") '= "UNKNOWNUSER") && $listfind($listfromstring($roles), "%All")
+}
+
+/// Existing privileged local IRIS terminal entry. It resolves the exact shipment from the native decision; it is not the browser entry.
 ClassMethod RecordSupplierResponse(uid As %String, outcome As %String, etaUTC As %String = "", reference As %String = "") As %DynamicObject
 {
-    set enabled = '$get(^BasketGuard("demo")) && $get(^BasketGuard("supplierResponsesEnabled"))
-    set operator = ($username '= "") && ($zconvert($username, "U") '= "UNKNOWNUSER") && $listfind($listfromstring($roles), "%All")
-    if 'enabled || 'operator || ##class(BasketGuard.Demo).Enabled() {
+    quit ..RecordAuthorizedSupplierResponse(uid, outcome, etaUTC, reference, "", "")
+}
+
+/// Local browser entry: unlike the privileged terminal method, exact posted receipt bindings are mandatory.
+ClassMethod RecordBrowserSupplierResponse(uid As %String, outcome As %String, etaUTC As %String, reference As %String, proof As %String, shipment As %String) As %DynamicObject
+{
+    if '$match(proof, "[a-f0-9]{32}") || '$match(shipment, "[a-zA-Z0-9-]{1,128}") {
+        quit {"httpStatus": 403, "error": "Open the exact truck and decision receipt in the local dashboard first."}
+    }
+    quit ..RecordAuthorizedSupplierResponse(uid, outcome, etaUTC, reference, proof, shipment)
+}
+
+ClassMethod RecordAuthorizedSupplierResponse(uid, outcome, etaUTC, reference, proof, shipment) As %DynamicObject [ Private ]
+{
+    if '..SupplierResponseAllowed() {
         quit {"httpStatus": 403, "error": "An explicitly enabled, authenticated local SCO operator is required."}
     }
+    set reference = $zstrip(reference, "<>W")
     if (reference = "") || ($length(reference) > 120) quit {"httpStatus": 400, "error": "Supply a short reference to the response you personally verified."}
-    quit ..RecordTruckResponse(uid, outcome, etaUTC, reference, 0, "")
+    quit ..RecordTruckResponse(uid, outcome, etaUTC, reference, 0, proof, shipment)
 }
 
 ClassMethod RecordSampleTruckResponse(uid As %String, outcome As %String, proof As %String) As %DynamicObject
@@ -729,7 +747,7 @@ ClassMethod RecordSampleTruckResponse(uid As %String, outcome As %String, proof 
     quit ..RecordTruckResponse(uid, outcome, "", "", 1, proof)
 }
 
-ClassMethod TruckResponseView(d, done As %DynamicObject) As %DynamicObject [ Private ]
+ClassMethod TruckResponseView(d, done As %DynamicObject, browserSupplierResponse As %Boolean = 0) As %DynamicObject [ Private ]
 {
     if '$isobject(done.truckChase) quit {}
     if $isobject(done.truckResponse) {
@@ -744,20 +762,24 @@ ClassMethod TruckResponseView(d, done As %DynamicObject) As %DynamicObject [ Pri
     set canSample = ##class(BasketGuard.Demo).Enabled() && (d.undoneAt = "") && '(..UTCAgo(86400) ] d.decidedAt)
     set canSample = canSample && (chase.uid = "d9882c88-e199-4d8b-a7c6-42243814230c") && (d.objectId = "PART001")
     set canSample = canSample && (##class(BasketGuard.Util).AsOf() = "2026-12-14 08:00:00") && $match(done.truckResponseKey, "[a-f0-9]{32}")
-    quit {"state":"awaiting", "shipment": (chase.uid), "requested": (chase.requestedTimeOfArrival),
-          "estimatedAfter": (chase.estimatedTimeOfArrival), "committed": (chase.committedTimeOfArrival),
-          "actual": (chase.actualTimeOfArrival), "undone": (d.undoneAt '= ""),
-          "sampleAvailable": (canSample), "sampleProof": ($select(canSample: done.truckResponseKey, 1: ""))}
+    set view = {"state":"awaiting", "shipment": (chase.uid), "requested": (chase.requestedTimeOfArrival),
+                "estimatedAfter": (chase.estimatedTimeOfArrival), "committed": (chase.committedTimeOfArrival),
+                "actual": (chase.actualTimeOfArrival), "undone": (d.undoneAt '= ""),
+                "sampleAvailable": (canSample), "sampleProof": ($select(canSample: done.truckResponseKey, 1: ""))}
+    if browserSupplierResponse && ..SupplierResponseAllowed() && (d.undoneAt = "") && '(..UTCAgo(86400) ] d.decidedAt) && $match(done.truckResponseKey, "[a-f0-9]{32}") {
+        set view.localReplyKey = done.truckResponseKey
+    }
+    quit view
 }
 
-ClassMethod RecordTruckResponse(uid As %String, outcome As %String, etaUTC As %String, reference As %String, sample As %Boolean, proof As %String) As %DynamicObject [ Private ]
+ClassMethod RecordTruckResponse(uid As %String, outcome As %String, etaUTC As %String, reference As %String, sample As %Boolean, proof As %String, shipment As %String = "") As %DynamicObject [ Private ]
 {
     lock +^BasketGuard("decisions"):10
     else  quit {"httpStatus":409, "error":"Another decision is being saved. Try again."}
     set level = $tlevel
     try {
         tstart
-        set out = ..RecordTruckResponseLocked(uid, outcome, etaUTC, reference, sample, proof)
+        set out = ..RecordTruckResponseLocked(uid, outcome, etaUTC, reference, sample, proof, shipment)
         if out.%IsDefined("error") {
             trollback 1
         } else {
@@ -771,7 +793,7 @@ ClassMethod RecordTruckResponse(uid As %String, outcome As %String, etaUTC As %S
     quit out
 }
 
-ClassMethod RecordTruckResponseLocked(uid, outcome, etaUTC, reference, sample, proof) As %DynamicObject [ Private ]
+ClassMethod RecordTruckResponseLocked(uid, outcome, etaUTC, reference, sample, proof, shipment) As %DynamicObject [ Private ]
 {
     &sql(SELECT TOP 1 ID INTO :id FROM BasketGuard_Data.Decision WHERE %EXACT(issueUid) = :uid ORDER BY ID DESC)
     if SQLCODE '= 0 quit {"httpStatus":404, "error":"No completed decision for this Issue."}
@@ -789,6 +811,11 @@ ClassMethod RecordTruckResponseLocked(uid, outcome, etaUTC, reference, sample, p
     }
     if sample && ('$match(proof, "[a-f0-9]{32}") || (proof '= done.truckResponseKey)) {
         quit {"httpStatus":409, "error":"This replay does not match the exact decision receipt in this demo warehouse."}
+    }
+    if 'sample && ((proof '= "") || (shipment '= "")) {
+        if '$match(proof, "[a-f0-9]{32}") || (proof '= done.truckResponseKey) || (shipment = "") || (shipment '= done.truckChase.uid) {
+            quit {"httpStatus":409, "error":"The reply does not match the exact truck and decision. Reload the receipt."}
+        }
     }
     set receipt = {}.%FromJSON(..TruckResponseJSON(uid, json, done.truckChase.%ToJSON(), d.objectId, outcome, etaUTC, sample))
     if receipt.%IsDefined("error") quit receipt
