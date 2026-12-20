@@ -181,12 +181,17 @@ code, gone = call(A + "/shift", "DELETE")
 code2, orders = call("/api/SC/scdata/v1/bgworkorders")
 check("Remove deletes the saved work orders from SCO", code == 200 and gone["removed"] == saved.get("saved") and orders == [], (gone, orders))
 
+# Ordinary local installs do not have a Developer Cloud build record.
+code, info = call(A + "/build-info")
+check("local install reports that cloud build fingerprints are unavailable",
+      code == 200 and info == {"status": "unavailable"}, (code, info))
+
 # Community Idea DPI-I-767: API docs generated from the compiled class
 code, spec = call(A + "/openapi.json")
 ops = [(m, p) for p, ms in spec.get("paths", {}).items() for m in ms]
 check("OpenAPI 3.0.3 spec is generated", code == 200 and spec.get("openapi") == "3.0.3", code)
-check("every UrlMap route is documented, including Undo and the inbound sample", len(ops) == 42 and
-      {("get", "/christmas"), ("get", "/demo/inbound-notice"), ("post", "/demo/inbound-notice"),
+check("every UrlMap route is documented, including build info, Undo, and the inbound sample", len(ops) == 43 and
+      {("get", "/build-info"), ("get", "/christmas"), ("get", "/demo/inbound-notice"), ("post", "/demo/inbound-notice"),
        ("get", "/demo/partner-sample"), ("get", "/demo/partner-sample/preview"),
        ("post", "/demo/partner-sample/apply/{proof}"), ("post", "/demo/partner-sample/undo"),
        ("get", "/demo/partner-despatch/sample"), ("post", "/demo/partner-despatch/preview"),
