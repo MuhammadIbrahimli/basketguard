@@ -1,5 +1,4 @@
 """Key and input fingerprint for read-only, published native SCO comparisons."""
-from datetime import datetime
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -43,7 +42,7 @@ def input_queries(asof, window):
     return list(dict.fromkeys(queries))
 
 
-def read_inputs(iris, asof, window, sources, models=()):
+def read_inputs(iris, asof, window, sources, limit=MAX_SECONDS):
     began = time.monotonic()
     memo, chars, rows = {}, 0, 0
     def query(sql, *params):
@@ -51,12 +50,12 @@ def read_inputs(iris, asof, window, sources, models=()):
         key = sql, params
         if key in memo:
             return memo[key][0]
-        if time.monotonic() - began > MAX_SECONDS:
-            raise TimeoutError()
+        if time.monotonic() - began > limit:
+            raise TimeoutError(f"rows={rows} bytes={chars} elapsed={time.monotonic()-began:.3f}")
         batch, encoded = [], []
         for row in iris.sql.exec(sql, *params):
-            if rows >= MAX_ROWS or chars >= MAX_CHARS or time.monotonic() - began > MAX_SECONDS:
-                raise TimeoutError()
+            if rows >= MAX_ROWS or chars >= MAX_CHARS or time.monotonic() - began > limit:
+                raise TimeoutError(f"rows={rows} bytes={chars} elapsed={time.monotonic()-began:.3f}")
             items = tuple(row)
             line = compact([str(x) if x is not None else None for x in items])
             rows += 1
@@ -79,8 +78,8 @@ def read_inputs(iris, asof, window, sources, models=()):
             bits.update(sha256((sources / p).read_bytes()).digest())
         for key in required + [extra]:
             bits.update(compact([key, memo[key][1]]).encode())
-        if time.monotonic() - began > MAX_SECONDS:
-            raise TimeoutError()
+        if time.monotonic() - began > limit:
+            raise TimeoutError(f"rows={rows} bytes={chars} elapsed={time.monotonic()-began:.3f}")
         return bits.hexdigest()
     return query, digest, began
 
@@ -89,7 +88,7 @@ def probe(iris):
     # Disposable operator/CI only. The public GET never calls this planner.
     asof, window, root = context(iris)
     try:
-        q, digest, began = read_inputs(iris, asof, window, root)
+        q, digest, began = read_inputs(iris, asof, window, root, 6)
         current = brief(q, asof, 14, window)
         case = shortage_case(current, unit_costs(q), {p: int(v) for p,v in q(LEAD)})
         if not case:
@@ -105,18 +104,18 @@ def probe(iris):
         model["inputDigest"] = digest(model)
         return compact({"eligible": True, "model": model, "milliseconds": round((time.monotonic() - began)*1000)})
     except Exception as e:
-        return compact({"eligible": False, "reason": type(e).__name__})
+        return compact({"eligible": False, "reason": type(e).__name__ + ": " + (str(e) if isinstance(e, TimeoutError) else "")})
 
 
 def status(iris):
     try:
         asof, window, root = context(iris)
-        path = root / "docs/native-sam-current.v1.json"
+        path = root / "dashboard/native-sam-current.v1.json"
         if not path.is_file() or path.stat().st_size > 24000:
             return compact({"status": "unavailable"})
         packaged = json.loads(path.read_text(encoding="utf8"))
         possible = [r for r in packaged["cases"] if r["model"]["asOf"] == asof and r["model"]["windowDays"] == window]
-        if not possible:
+        if packaged["schemaVersion"] != 1 or not possible:
             return compact({"status": "stale"})
         _, fingerprint, began = read_inputs(iris, asof, window, root)
         for saved in possible:
@@ -132,7 +131,8 @@ def status(iris):
             if not found or str(found[1]) not in ("open", "workflow"):
                 return compact({"status": "unavailable"})
             return compact({"status": "matched", "caseKey": m["caseKey"], "inputDigest": m["inputDigest"],
-                            "issueUid": str(found[0]), "milliseconds": round((time.monotonic() - began)*1000)})
+                            "issueUid": str(found[0]), "result": saved,
+                            "milliseconds": round((time.monotonic() - began)*1000)})
         return compact({"status": "stale"})
     except Exception:
         return compact({"status": "unavailable"})
