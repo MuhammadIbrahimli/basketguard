@@ -40,6 +40,11 @@ jobs:
           box=$(docker compose ps -q sco)
           docker exec "$box" sh -c 'echo BEFORE; grep -E "^(anon|file|shmem|kernel) " /sys/fs/cgroup/memory.stat; cat /sys/fs/cgroup/memory.events'
           python3 tests/spikes/native-sam/probe.py
+      - name: Capture memory pressure immediately after SAM
+        if: always()
+        run: |
+          box=$(docker compose ps -q sco)
+          if [ -n "$box" ]; then docker exec "$box" sh -c 'echo AFTER_SAM; cat /sys/fs/cgroup/memory.peak; grep -E "^(anon|file|shmem|kernel) " /sys/fs/cgroup/memory.stat; cat /sys/fs/cgroup/memory.events'; fi
       - name: Run ordinary native decision and Undo after SAM
         run: |
           docker compose exec -T sco /usr/irissys/bin/irispython /opt/basketguard/tests/test_api.py http://localhost:52773

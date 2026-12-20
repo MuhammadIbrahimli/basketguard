@@ -70,10 +70,22 @@ ClassMethod Ready(asOf As %String, part As %String, ctx As %DynamicObject, snaps
         # The contest's seeded identifiers and order-status enums are canonical;
         # the test compares untouched snapshot readiness with the exact live ledger.
         sql = re.sub(r"%EXACT\(([A-Za-z][A-Za-z0-9_.]*)\)", r"\1", sql)
-        rows = snapshot.Query(sql, list(params))
-        if rows._SQLCODE < 0:
-            raise RuntimeError(rows._Message)
-        return [tuple(row) for row in iris.cls("%SYS.Python.SQLResultSet")._New(rows)]
+        try:
+            rows = snapshot.Query(sql, list(params))
+            if rows._SQLCODE < 0:
+                raise RuntimeError(rows._Message)
+            # Extract native statement cells rather than converting a serialized
+            # IRIS result-list to Python through SQLResultSet.__iter__.
+            vendor = []
+            width = int(rows._ResultColumnCount)
+            while rows._Next():
+                row = [rows._GetData(i) for i in range(1, width + 1)]
+                if sql.endswith("FROM SC_Data.BOM"):
+                    row[3] = int(row[3] or 0)
+                vendor.append(tuple(row))
+            return vendor
+        except Exception as exc:
+            raise RuntimeError(f"{sql[:160]}: {exc}") from exc
 
     ledger, dates = plan(q, asOf, 21)
     use = {p for p, ingredients in ledger["bom"].items() if any(i == part for i, _ in ingredients)}
