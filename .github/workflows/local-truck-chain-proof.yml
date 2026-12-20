@@ -1,0 +1,54 @@
+# Local fixtures only; this workflow never targets the public demo.
+name: Complete local native truck chain
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/local-truck-chain-proof.yml"
+      - "examples/native-receiving/test_local_truck_chain.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Start unchanged clean image with a 2 GiB cap
+        run: |
+          cat > /tmp/bg-local-chain.yml <<'YAML'
+          services:
+            sco:
+              mem_limit: 2g
+              memswap_limit: 2g
+          YAML
+          docker compose -f docker-compose.yml -f /tmp/bg-local-chain.yml up -d --wait --wait-timeout 190
+          test "$(docker inspect -f '{{.HostConfig.Memory}}' "$(docker compose ps -q sco)")" = 2147483648
+      - name: Validate with official local OASIS schema
+        run: |
+          python3 -m pip install lxml
+          curl --fail --retry 3 --max-time 60 -sSL https://docs.oasis-open.org/ubl/os-UBL-2.1/UBL-2.1.zip -o /tmp/bg-proof-ubl.zip
+          unzip -q /tmp/bg-proof-ubl.zip 'xsd/*' -d /tmp/bg-proof-ubl
+      - name: Verify local synthetic same-truck trace, workflow and native receiving
+        env:
+          BASKETGUARD_UBL_SCHEMA: /tmp/bg-proof-ubl/xsd/maindoc/UBL-DespatchAdvice-2.1.xsd
+          CHAIN_PROOF_OUTPUT: ${{ runner.temp }}/basketguard-local-truck-chain.json
+        run: python3 examples/native-receiving/test_local_truck_chain.py
+      - name: Upload verified scope and exact cross-check
+        uses: actions/upload-artifact@v4
+        with:
+          name: basketguard-local-truck-chain
+          path: ${{ runner.temp }}/basketguard-local-truck-chain.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Dispose private warehouse
+        if: always()
+        run: |
+          docker compose logs --tail=120 sco
+          docker compose down -v

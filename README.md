@@ -24,7 +24,7 @@ If all three warehouse copies are busy, visit the [read-only snapshot](https://m
 
 The [shift queue](docs/live-demo.md#crew-and-supplier-follow-up) links each task to its SCO context. Recording a call confirms only that the operator reports making it; it does not send a message or change an ETA.
 
-**Preview a sample supplier despatch** shows a separate shipment, not a reply to your chase request. Preview writes nothing and the demo sends nothing to a supplier.
+**Preview a sample supplier despatch** shows a separate shipment, not a reply to your chase request. Preview writes nothing and the demo sends nothing to a supplier. A [separate local SCO test](docs/native-truck-chain-proof.md) follows one synthetic truck through an ETA amendment, Workflow and receiving.
 
 [Demo video](https://youtu.be/S-8VVTNGVic) · [Project page](https://muhammadibrahimli.github.io/basketguard/home/) · [Read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) · [API docs](https://basketguard.developer.iris-cloud.app/api/basketguard/docs) · [Run it locally](#run-it-locally)
 
