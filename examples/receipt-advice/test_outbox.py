@@ -4,12 +4,14 @@ from hashlib import sha256
 import os
 from pathlib import Path
 import re
+import secrets
 import sys
 
 from lxml import etree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native-receiving"))
 import test_local_truck_chain as chain
+from test_local_receiving import shell
 
 QUEUE = "##class(BasketGuard.ReceiptAdvice.Queue)."
 FACTS = "##class(BasketGuard.Tests.ReceiptAdviceFacts)"
@@ -36,6 +38,25 @@ def show(receipt, shipment):
     return chain.invoke(QUEUE+"Show", receipt, shipment, object_result=True)
 
 
+def prove_limited_operator(receipt, shipment, key, raw):
+    account="BasketGuardOutboxReader"
+    password="Z1!"+secrets.token_urlsafe(16)
+    setup=shell('zn "%SYS" set sc=##class(Security.Users).Create("'+account+'","%Developer","'+password+
+                '","Disposable local outbox check","SC","","",0,1) write !,"BG-LOW-CREATE:",+sc,!')
+    assert "BG-LOW-CREATE:1" in setup, "Could not create disposable non-%All user"
+    try:
+        args=",".join('"'+x+'"' for x in (receipt,shipment,key,base64.b64encode(raw).decode()))
+        target=QUEUE+"Enqueue("+args+")"
+        output=shell('new $roles set sc=$SYSTEM.Security.Login("'+account+'") '
+                     'write !,"BG-LOW-ROLE:",+sc,"|",$username,"|",$listfind($listfromstring($roles),"%All"),! '
+                     'if sc set r='+target+' write !,"BG-LOW-RESULT:",r.state,!')
+        assert "BG-LOW-ROLE:1|"+account+"|0" in output, "Low-privilege user was not authenticated"
+        assert "BG-LOW-RESULT:refused" in output or "<PROTECT>" in output, "Non-%All user was not refused"
+    finally:
+        removed=shell('zn "%SYS" set sc=##class(Security.Users).Delete("'+account+'") write !,"BG-LOW-DELETE:",+sc,!')
+        assert "BG-LOW-DELETE:1" in removed, "Could not delete disposable user"
+
+
 def verify(receipt, unchanged, key, original):
     rid, ship = receipt["receiptId"], receipt["shipmentUid"]
     count = lambda: chain.sql_count(TABLE)
@@ -48,7 +69,8 @@ def verify(receipt, unchanged, key, original):
     try:
         assert enqueue(rid,ship,key,original)["state"]=="refused" and count()=="0"
         assert configure(True)["state"]=="enabled"
-        assert enqueue(rid,ship,key,original,prefix='set $roles=""\n')["state"]=="refused"
+        prove_limited_operator(rid,ship,key,original)
+        assert count()=="0"
         for flag in ("demo","cloudStart"):
             try:
                 assert enqueue(rid,ship,key,original,prefix=f'set ^BasketGuard("{flag}")=1\n')["state"]=="refused"
