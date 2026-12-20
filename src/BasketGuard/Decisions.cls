@@ -60,8 +60,8 @@ ClassMethod ApplyJSON(kind As %String, actionJSON As %String, part As %String = 
     if kind == "zone":
         plan = json.loads(iris.cls("BasketGuard.Zones").PlanJSON(""))
         done = bd.apply_moves(q, journal, plan, action.get("moves"))
-        done["summary"] = ("Moved %s units (%s of stock) to dry zones." % (format(done["units"], ","), bd.usd(done["value"]))
-                           if done["units"] else "Stock left where it is.")
+        done["summary"] = ("Updated the modeled dry-zone allocation for %s units (%s modeled value). Physical movement not confirmed." % (format(done["units"], ","), bd.usd(done["value"]))
+                           if done["units"] else "Modeled zone allocation unchanged. Physical movement not confirmed.")
     elif kind == "expiry":
         lots = bd.expiry_lots(q, util.AsOf(), int(util._GetParameter("SHIPWINDOWDAYS")))
         done = bd.apply_expiry(journal, lots, action)
@@ -723,7 +723,7 @@ ClassMethod Done(browserSupplierResponse As %Boolean = 0) As %DynamicArray
         // Old receipts also recorded model changes, not a verified lot placement.
         set summary = done.summary
         if (d.kind = "zone") && ($extract(summary,1,6) = "Moved ") {
-            set summary = "Updated the modeled dry-zone allocation. Physical movement not confirmed."
+            set summary = "Updated the modeled dry-zone allocation for "_(+done.units)_" units ($"_$fnumber(+done.value,"",2)_" modeled value). Physical movement not confirmed."
         }
         set json = ..ReadJournal(d)
         do out.%Push({"issue": (d.issueUid), "kind": (d.kind), "title": (d.title), "option": (d.optionNumber), "optionName": (d.optionName),
