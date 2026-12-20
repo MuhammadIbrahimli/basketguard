@@ -27,6 +27,11 @@ const brief = shiftBrief(current, plan);
 assert.match(brief.change, /440 units.*Dec 8.*Dec 15/);
 assert.ok(brief.action.startsWith(current.open[0].analysis.options[0].name));
 assert.match(brief.action, /Follow up with the supplier yourself.*requested arrival, not a message or confirmation/);
+assert.doesNotMatch(brief.action, /ask for/, "no date is invented if the recommendation does not say");
+const dated = {...current, open:[{...current.open[0], analysis:{options:[
+  {...current.open[0].analysis.options[0], description:"In SCO this records the requested arrival (Mon, Dec 14) on the truck."}
+]}}]};
+assert.match(shiftBrief(dated, plan).action, /ask for Mon, Dec 14.*not a message or confirmation/);
 const buy = shiftBrief({asOf, open:[{...current.open[0], analysis:{options:[{name:"Buy 50 units", recommended:1, description:"Buy units from another supplier."}]}}]}, plan);
 assert.equal(buy.action, "Buy 50 units");
 assert.equal(shiftBrief({asOf, open:[{...current.open[0], kind:"zone"}]}, plan).action, current.open[0].analysis.options[0].name);
@@ -51,6 +56,7 @@ const {execFileSync} = require("node:child_process");
 execFileSync("python3", [dir + "../scripts/build_shift_brief.py", "--check"]);
 const initial = fs.readFileSync(dir + "brief-snapshot.html", "utf8");
 assert.match(initial, /Saved contest example · 2026-12-14 08:00.*Not current warehouse state/);
+assert.match(initial, /ask for Mon, Dec 14.*delivery is not confirmed/);
 assert.match(initial, /23 orders wait .*\$1,994.58/);
 assert.doesNotMatch(initial, /Review first decision/);
 assert.match(fs.readFileSync(dir + "brief-links.html", "utf8"), /native-decision-proof\.md/);
