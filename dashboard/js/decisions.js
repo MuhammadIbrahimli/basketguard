@@ -52,9 +52,16 @@ function truckResponseRecord(r, issue) {
     esc(r.actual ?? "not received") + '.</p>';
   if (r.state === "awaiting") {
     if (r.undone) return "";
+    const local = !STATIC && r.localReplyKey ? `<form class="localTruckReply" data-issue="${esc(issue)}" data-shipment="${esc(r.shipment)}" data-proof="${esc(r.localReplyKey)}">
+      <h3>Record a reply you already received</h3><p>For this exact truck and SCO Issue. Use only an arrival time the supplier or carrier gave you. BasketGuard sends nothing, does not receive stock, and does not record a commitment.</p>
+      <label><input type="checkbox" name="alreadyReceived" required> I received and verified this reply</label><br>
+      <label>Reply <select name="outcome"><option value="">Choose…</option><option value="confirmed">Agreed to an arrival time</option><option value="refused">Declined the request</option></select></label><br>
+      <label>Reported UTC arrival (agreed replies only) <input name="etaUTC" type="datetime-local" step="1"></label><br>
+      <label>Short reference <input name="reference" type="text" maxlength="120" required></label>
+      <button type="submit">Record received reply</button><p role="status"></p></form>` : "";
     return '<div><p><b>Waiting for a supplier or carrier reply on this truck.</b> BasketGuard has not made contact.</p>' +
       fields + (!STATIC && r.sampleAvailable ? '<p>Try a fixed fictional reply in this demo warehouse only. ' +
-        action("confirmed", "Replay supplier agrees") + " " + action("refused", "Replay supplier declines") + "</p>" : "") + "</div>";
+        action("confirmed", "Replay supplier agrees") + " " + action("refused", "Replay supplier declines") + "</p>" : "") + local + "</div>";
   }
   const label = r.sample ? "Fictional reply, test data" : "Operator-reported reply (not a carrier integration)";
   const summary = r.outcome === "confirmed" ? "Agreed to the reported ETA" : "Declined; estimated arrival did not change";
@@ -77,6 +84,33 @@ async function saveSampleTruckResponse(b) {
     await loadAll(); findLot();
     msg.className = "muted"; msg.textContent = "Fictional reply saved on the same truck and SCO Issue.";
   } catch (e) { msg.className = "err"; msg.textContent = e.message; b.disabled = false; }
+}
+async function recordLocalTruckReply(event, form) {
+  event.preventDefault();
+  const outcome = form.elements.outcome.value;
+  const reference = form.elements.reference.value.trim();
+  const eta = form.elements.etaUTC.value;
+  const status = form.querySelector("[role=status]"), button = form.querySelector("button");
+  if (button.disabled) return;
+  if (!form.elements.alreadyReceived.checked || !reference ||
+      (outcome !== "confirmed" && outcome !== "refused") || (outcome === "confirmed" && !eta) || (outcome === "refused" && eta)) {
+    status.textContent = "Confirm this is a reply you already received. Enter a UTC arrival only when they agreed to it.";
+    return;
+  }
+  const etaUTC = eta ? eta + (eta.length === 16 ? ":00Z" : "Z") : "";
+  button.disabled = true;
+  status.textContent = "Recording the operator-reported reply…";
+  try {
+    const r = await get("/decisions/" + encodeURIComponent(form.dataset.issue) + "/supplier-response/" +
+        encodeURIComponent(outcome), {method:"POST", mode:"same-origin", headers:{"Content-Type":"application/json", "X-BasketGuard-Reply":form.dataset.proof},
+      body:JSON.stringify({shipment:form.dataset.shipment, etaUTC, reference})});
+    if (r?.state !== "recorded") throw new Error(r?.error || "The reply was not recorded.");
+    await loadAll();
+    const msg = $("undoStatus");
+    msg.textContent = "Operator-reported reply recorded on this truck. BasketGuard sent nothing and received no stock.";
+  } catch (err) {
+    status.textContent = err.message + " Reload the receipt before retrying.";
+  }
 }
 function decisionRecord(x) {
   const title = x.path === "workflow" ? "Completed in SCO by " : x.path === "fallback" ? "Direct SCO fallback by " : "Decided by ";
@@ -347,6 +381,7 @@ async function loadDecisions(response) {
       $("done").innerHTML = doneHtml; $("done").dataset.drawn = doneHtml;
       document.querySelectorAll(".undoBtn").forEach(b => b.onclick = () => undoDecision(b));
       document.querySelectorAll(".truckResponseBtn").forEach(b => b.onclick = () => saveSampleTruckResponse(b));
+      if (!STATIC) document.querySelectorAll(".localTruckReply").forEach(form => form.onsubmit = event => recordLocalTruckReply(event, form));
       document.querySelectorAll(".checkBtn").forEach(b => b.onclick = async () => {
         b.disabled = true;
         try {
