@@ -1,0 +1,12 @@
+# One scheduled truck, through SCO to a local ReceiptAdvice
+
+**Synthetic clean-install test, not a live delivery.** The [CI job](https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50664576631/job/156334712021) ran on a disposable SCO warehouse limited to 2 GiB. It used [checkout `289476b`](https://github.com/MuhammadIbrahimli/basketguard/commit/289476b7e1445261728fcd56d97a858d0ef594bc) from [the exact candidate PR](https://github.com/MuhammadIbrahimli/basketguard/pull/109) and fixture clock **14 Dec 2026, 08:00 UTC**. This is separate from the [historical 1.6.0 manual-route test](native-truck-chain-proof.md) and the [live build-input check](native-decision-proof.md).
+
+| Stage | What the test actually verified |
+| --- | --- |
+| Schedule approved despatch | The explicitly staged, schema-valid UBL notice for truck `d9882c88-e199-4d8b-a7c6-42243814230c` was applied by native IRIS task **1003**, not by a direct apply or a button. SCO Production session **15** recorded the request and reply with one correlation; the native ETA moved **Dec 8 09:00 → Dec 9 09:00 UTC**. The shipped lines and actual-arrival field did not change. |
+| Decide through native Workflow | The refreshed SCO Issue `58384869-FCA5-11F1-8A86-327EC99FBE6F` selected option **1** for the same truck. A synthetic reply was recorded by an operator; the read-only history distinguished the reply from a receipt and refused mismatched records. |
+| Reconcile partial receiving | The fixture set actual arrival to **14 Dec, 08:00 UTC**. For Candy Canes, **440 dispatched / 430 observed / 420 accepted / 10 rejected / 10 short**. Stock was added once; both earlier Undo operations refused after receiving. |
+| Draft, do not send | SCO Production session **32** checked the same receipt, the same despatch bytes and the three line quantities, then stored one **OASIS UBL 2.1 ReceiptAdvice** draft. The repeated request returned the same draft. It was **not sent**. |
+
+The two native message pairs used distinct correlations: inbound `206C677E-FCA5-11F1-8A86-327EC99FBE6F`; outbox `8124A4F1-FCA5-11F1-8A86-327EC99FBE6F`. These synthetic IDs and counts come from the [allowlisted CI artifact](https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50664576631/artifacts/17381327777); no sign-in is needed to read this page. Operator names, approval data, audit keys and XML are not included. The public demo does not run either local operator workflow.
