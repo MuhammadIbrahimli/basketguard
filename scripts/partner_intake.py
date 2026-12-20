@@ -71,8 +71,8 @@ def main(argv=None):
     for action in ("show", "undo"):
         arg = sub.add_parser(action)
         arg.add_argument("key")
-    sub.add_parser("production-enable", help="Enable the local-only SCO Production intake")
-    sub.add_parser("production-disable", help="Disable local intake and remove its own Production components")
+    sub.add_parser("production-enable", help="Enable BasketGuard routing after the local SCO hosts are configured")
+    sub.add_parser("production-disable", help="Disable BasketGuard routing without changing SCO Production")
     args = p.parse_args(argv)
     try:
         if args.action in ("production-enable", "production-disable"):

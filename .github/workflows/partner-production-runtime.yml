@@ -34,7 +34,7 @@ jobs:
         env:
           BASKETGUARD_UBL_SCHEMA: /tmp/bg-proof-ubl/xsd/maindoc/UBL-DespatchAdvice-2.1.xsd
           PRODUCTION_PROOF_OUTPUT: ${{ runner.temp }}/basketguard-partner-production-runtime.json
-        run: python3 tests/prove_native_partner_production.py
+        run: python3 tests/test_partner_production.py
       - name: Upload metadata-only trace evidence
         uses: actions/upload-artifact@v4
         with:

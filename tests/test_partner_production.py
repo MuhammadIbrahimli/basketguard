@@ -96,15 +96,33 @@ def main():
         collided = reply(f"set r=##class({TEST_CLASS}).Hosts()")
         assert any(i["name"] in HOSTS and i["class"] == "BasketGuard.Weather.Service" for i in collided)
         assert run_cli("production-enable", error=True)["state"] == "refused"
-        assert run_cli("production-disable", error=True)["state"] == "refused"
+        assert run_cli("production-disable")["state"] == "disabled"
         assert reply(f"set r=##class({TEST_CLASS}).Hosts()") == collided
     finally:
         assert iris(f'set s=##class({TEST_CLASS}).Collision(0) write !,"COLLIDE:",+s,!', "COLLIDE:") == ["1"]
     assert assert_no_hosts() == baseline
+    assert run_cli("production-enable", error=True)["state"] == "refused"
     print("PASS local Production is off by default and preserves foreign hosts; cloud/limited operator refused", flush=True)
 
+    def setup_hosts(enable):
+        value = 1 if enable else 0
+        assert iris(f'set s=##class({TEST_CLASS}).ConfigureHosts({value}) write !,"FIXTURE:",+s,!', "FIXTURE:") == ["1"]
+
+    setup_hosts(True)
     assert run_cli("production-enable")["state"] == "enabled"
     assert run_cli("production-enable")["state"] == "enabled"
+
+    # A SCO admin can change or stop the native configuration independently of our flag.
+    # Disabling must still revoke it, without modifying the broken config or reviving
+    # activation when the previous host definition is restored.
+    setup_hosts(False)
+    assert assert_no_hosts() == baseline
+    assert run_cli("production-disable")["state"] == "disabled"
+    setup_hosts(True)
+    assert run_cli("apply", FIXTURE, token, production=True, error=True)["state"] == "refused"
+    assert facts() == before
+    assert run_cli("production-enable")["state"] == "enabled"
+    print("PASS disabling while host config is missing keeps routing off after that config is restored", flush=True)
     registered = reply(f"set r=##class({TEST_CLASS}).Hosts()")
     assert sorted(i["name"] for i in registered if i["name"] in HOSTS) == HOSTS
     assert [i for i in registered if i["name"] not in HOSTS] == baseline
@@ -148,10 +166,12 @@ def main():
             Path(os.environ["PRODUCTION_PROOF_OUTPUT"]).write_text(json.dumps(receipt_out, indent=2)+"\n")
     finally:
         assert run_cli("production-disable")["state"] == "disabled"
-        assert assert_no_hosts() == baseline
+        assert reply(f"set r=##class({TEST_CLASS}).Hosts()") == registered
         assert run_cli("production-disable")["state"] == "disabled"
+        setup_hosts(False)
+        assert assert_no_hosts() == baseline
         iris('kill ^BasketGuard("partnerIntakeEnabled"),^BasketGuard("partnerIntakeBuyer") set ^BasketGuard("asOf")="2026-12-14 08:00:00"')
-    print("PASS disable restores the original local SCO host configuration; no public install is routed", flush=True)
+    print("PASS disabling leaves local SCO host definitions unchanged; disposable admin fixture restores its original config", flush=True)
 
 
 if __name__ == "__main__":

@@ -61,4 +61,37 @@ ClassMethod Collision(enable As %Boolean) As %Status
     set sc=prod.%Save() quit:$$$ISERR(sc) sc
     quit prod.SaveToClass()
 }
+
+/// Disposable fixture standing in for explicit admin clicks. Never packaged.
+ClassMethod ConfigureHosts(enable As %Boolean) As %Status
+{
+    set prod=##class(Ens.Config.Production).%OpenId("SC.Core.BP.SCDefaultProduction")
+    if '$isobject(prod) quit $$$ERROR($$$GeneralError,"SCO config missing")
+    set found=0
+    for i=prod.Items.Count():-1:1 {
+        set item=prod.Items.GetAt(i)
+        set intake=(item.Name="BG Local Partner Despatch Intake")
+        if intake||(item.Name="BG Local Partner Despatch Receiver") {
+            set expected=$select(intake:"BasketGuard.PartnerProduction.Service",1:"BasketGuard.PartnerProduction.Operation")
+            if enable||(item.ClassName'=expected) {
+                set found=1
+            } else {
+                do prod.Items.RemoveAt(i)
+            }
+        }
+    }
+    if found quit $$$ERROR($$$GeneralError,"Unexpected test-owned host")
+    if enable {
+        for role="Intake","Receiver" {
+            set item=##class(Ens.Config.Item).%New()
+            set item.Name="BG Local Partner Despatch "_role
+            set item.ClassName=$select(role="Intake":"BasketGuard.PartnerProduction.Service",1:"BasketGuard.PartnerProduction.Operation")
+            set item.Enabled=1,item.PoolSize=$select(role="Intake":0,1:1)
+            do prod.Items.Insert(item)
+        }
+    }
+    set sc=prod.%Save() quit:$$$ISERR(sc) sc
+    set sc=prod.SaveToClass() quit:$$$ISERR(sc) sc
+    quit ##class(Ens.Director).UpdateProduction(10,1)
+}
 }
