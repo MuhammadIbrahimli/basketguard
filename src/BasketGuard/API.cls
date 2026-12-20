@@ -234,7 +234,7 @@ ClassMethod NativeSamCase() As %Status
 ClassMethod LiveNativeSamCase() As %Status [ Private ]
 {
     lock +^BasketGuard("decisions"):0
-    else  {
+    if '$test {
         write {"status":"unavailable"}.%ToJSON()
         quit $$OK
     }

@@ -8,7 +8,8 @@ on:
       - "src/BasketGuard/API.cls"
       - "python/basketguard_sam_case.py"
       - "examples/native-sam/**"
-      - "docs/native-sam-current.v1.json"
+      - "dashboard/native-sam-current.v1.json"
+      - "tests/native_sam_widget.js"
       - "dashboard/js/native-sam.js"
       - "dashboard/index.html"
 permissions:
@@ -27,7 +28,7 @@ jobs:
               mem_limit: 2g
               memswap_limit: 2g
           YAML
-          docker compose -f docker-compose.yml -f /tmp/bg-native-sam-resources.yml up -d --wait
+          docker compose -f docker-compose.yml -f /tmp/bg-native-sam-resources.yml up -d --wait --wait-timeout 190
           box=$(docker compose ps -q sco)
           test "$(docker inspect -f '{{.HostConfig.Memory}}' "$box")" = 2147483648
       - name: Compile only the disposable SAM template rules
@@ -47,6 +48,12 @@ jobs:
           python3 examples/native-sam/replay_current.py --date 2026-12-14 --discover
           python3 examples/native-sam/replay_current.py --date 2026-12-14 --part PART001 --output "$RUNNER_TEMP/sam-current-base.json"
           python3 examples/native-sam/replay_current.py --date 2026-12-15 --output "$RUNNER_TEMP/sam-current-changed.json"
+      - name: Verify the current decision gate and stale behavior
+        run: |
+          node tests/native_sam_widget.js
+          if [ -f dashboard/native-sam-current.v1.json ]; then
+            python3 examples/native-sam/verify_current.py "$RUNNER_TEMP/sam-current-base.json" "$RUNNER_TEMP/sam-current-changed.json"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: native-sam-current-cases

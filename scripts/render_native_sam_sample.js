@@ -37,7 +37,7 @@ function render(p) {
   return [
     BEGIN,
     '    <section class="judgepath" id="scoSamExample">',
-    '      <details><summary><b>Compare the first decision in SCO</b> · saved contest example</summary>',
+    '      <details><summary><b>Archived native SCO run</b> · different Candy Canes truck</summary>',
     '        <p>Dec 14, 2026 · Candy Canes. SCO made one warehouse snapshot per option. BasketGuard calculated readiness from each one, then SCO ranked the options.</p>',
     '        <p>Counts are modeled packing readiness by the end of Dec 14, across open orders needing this part in the 14-day plan. They are not actual dispatches or just the orders in the first card.</p>',
     '        <table>',
