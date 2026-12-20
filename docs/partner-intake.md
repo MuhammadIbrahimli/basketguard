@@ -32,3 +32,28 @@ The supported profile has one shipment, one buyer, one supplier, an active carri
    ```
 
 A repeated supplier/document ID is rejected, including after Undo. Undo restores the exact ETA for a revision or removes the newly inserted shipment and linked lines. It refuses to overwrite subsequent changes or remove a received shipment. It keeps the operator audit trail. The public/demo **Reset** deliberately does not discard local operational receipts. To disable the local intake, run `kill ^BasketGuard("partnerIntakeEnabled")` in your authenticated IRIS terminal.
+
+
+## Optional: process confirmed files inside local SCO Production
+
+The original commands above are unchanged. This extension is **off by default** and is unavailable in the public demo. It does not install, edit or remove any SCO Production items. A local SCO administrator can explicitly set it up:
+
+1. Enable the existing local intake and set its buyer as above. In the IRIS Management Portal for namespace `SC`, open **Interoperability → Configure → Production** and select the standard running `SC.Core.BP.SCDefaultProduction`.
+2. Add the adapterless business service `BasketGuard.PartnerProduction.Service` with exact name **BG Local Partner Despatch Intake** and pool size **0**.
+3. Add the business operation `BasketGuard.PartnerProduction.Operation` with exact name **BG Local Partner Despatch Receiver** and pool size **1** (the class invokes it in the same IRIS job). Leave custom item settings empty, enable both and apply the configuration so it is active. Do not reuse an existing different component.
+4. Enable the separate BasketGuard switch and choose `--production` on the existing CLI when applying a previously reviewed file:
+
+   ```sh
+   python3 scripts/partner_intake.py production-enable
+   python3 scripts/partner_intake.py apply tests/fixtures/partner/revise-eta.xml --schema "$UBL_SCHEMA" --confirm <confirmation-from-preview> --production
+   ```
+
+The fixture is for the Dec 15 replay, not the truck in the separate supplier-call example. Preview with the normal command first. The **operator CLI** validates the official OASIS XSD without network access. Then the receiver checks the original strict supported profile, the exact preview, current SCO facts and normal native locks. It does not run an independent XSD validator inside Production. No automatic direct fallback is used. If the result says to check the receipt, use the original `show` before deciding whether to retry.
+
+The command returns a **local** acknowledgment and Visual Trace session. In the same Portal select **Interoperability → View → Messages** and open that session. The two Production message **bodies** store only a generated correlation and local result, not the XML, confirmation or credentials. IRIS headers and logs retain their normal job/account metadata. The private intake audit keeps the authenticated IRIS account and field history; a shared account such as `_SYSTEM` does not identify an individual. The document bytes and confirmation live briefly in a process-private value backed by IRISTEMP (not guaranteed RAM-only and not journaled). It is consumed before applying and cleared on return; terminating the job clears it. Treat IRISTEMP as sensitive local data storage. The acknowledgment is **not sent to a partner**, is not a supplier reply and does not confirm a physical delivery.
+
+```sh
+python3 scripts/partner_intake.py production-disable
+```
+
+Disable before editing or stopping the local SCO Production hosts. This revokes BasketGuard routing even if those items are changed or no longer running; it does not modify the Production definition. Restoring the hosts does not re-enable routing. A local administrator can remove the two definitions manually if unused. There is no HTTP endpoint, watcher, or outbound partner connection.
