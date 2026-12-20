@@ -36,6 +36,25 @@
     </div>
     <p class="brief-note">Order value is not money saved. /*BG_BRIEF_LINKS*/</p>
   </section>
+    <!-- NATIVE_SAM_EXAMPLE_BEGIN -->
+    <section class="judgepath" id="scoSamExample">
+      <details><summary><b>Compare the first decision in SCO</b> · saved contest example</summary>
+        <p>Dec 14, 2026 · Candy Canes. SCO made one warehouse snapshot per option. BasketGuard calculated readiness from each one, then SCO ranked the options.</p>
+        <p>Counts are modeled packing readiness by the end of Dec 14, across open orders needing this part in the 14-day plan. They are not actual dispatches or just the orders in the first card.</p>
+        <table>
+          <thead><tr><th scope="col">Scenario</th><th scope="col">Orders ready</th><th scope="col">Estimated purchase cost</th></tr></thead>
+          <tbody>
+          <tr><th scope="row">Wait for scheduled receipts</th><td>36</td><td>$0</td></tr>
+          <tr><th scope="row">Existing truck arrives early</th><td>105</td><td>$0</td></tr>
+          <tr><th scope="row">Buy the missing units (next day)</th><td>36</td><td>$125</td></tr>
+          </tbody>
+        </table>
+        <p><b>SCO ranked first:</b> Existing truck arrives early. This assumes the supplier brings the truck in that day. It is not a confirmation.</p>
+        <p class="src">Saved from a clean test. No purchase was committed or sent, and the source warehouse did not change. <a href="https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50599871603">Test run</a> · <a href="https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/native-sam-receipt.v1.json">Machine-readable results</a> · <a href="https://github.com/MuhammadIbrahimli/basketguard/tree/main/examples/native-sam">Reproduce the comparison</a></p>
+      </details>
+    </section>
+    <!-- NATIVE_SAM_EXAMPLE_END -->
+
   <section class="hello">
     <div>
       <p class="date" id="today">Monday plan</p>

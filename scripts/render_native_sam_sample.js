@@ -82,6 +82,8 @@ if (require.main === module) {
   } else if (process.argv.includes('--check')) {
     if (start < 0 || end <= start || html.slice(start,end+END.length) !== fragment)
       throw Error('Embedded native SAM example differs from the measured CI receipt');
+    if (start >= html.indexOf('<main id="warehouse">') || !html.includes('<main id="warehouse">'))
+      throw Error('The frozen comparison must be visible without a warehouse lease');
     const compare = process.argv.indexOf('--compare');
     if (compare !== -1) {
       const fresh = JSON.parse(fs.readFileSync(process.argv[compare+1], 'utf8'));
@@ -97,7 +99,7 @@ if (require.main === module) {
         throw Error('A fresh native replay did not reproduce the frozen recommendation and impacts');
     }
   } else {
-    const hook = '    <section class="judgepath" id="scoMap">';
+    const hook = '  <section class="hello">';
     if ((start < 0 && !html.includes(hook)) || (start >= 0 && end <= start)) throw Error('Expected insertion point missing');
     const next = start < 0 ? html.replace(hook, fragment + '\n\n' + hook) : html.slice(0,start) + fragment + html.slice(end+END.length);
     fs.writeFileSync(htmlPath,next,'utf8');
