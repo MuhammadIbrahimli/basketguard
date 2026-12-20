@@ -80,7 +80,8 @@ ClassMethod Ready(asOf As %String, part As %String, ctx As %DynamicObject, snaps
     try {
         set queries = [].%FromJSON(..QueryList(asOf)), payload = []
         for i=0:1:queries.%Size()-1 {
-            set q=queries.%Get(i), rows=[].%FromJSON(..SnapshotRows(snapshot,q.%Get(1),"[]"))
+            set q=queries.%Get(i), rows=[]
+            if q.%Get(1)'="" set rows=[].%FromJSON(..SnapshotRows(snapshot,q.%Get(1),"[]"))
             do payload.%Push({"query": (q.%Get(0)), "rows": (rows)})
         }
         set ans=..ReadyCalc(asOf,part,payload.%ToJSON())
@@ -106,6 +107,14 @@ ClassMethod QueryList(asOf As %String) As %String [ Language = python ]
     def record(sql, *params):
         if params or not sql.upper().startswith("SELECT "):
             raise AssertionError("Snapshot ledger query list has changed")
+        # Readiness consumes ledger stock, inbound and order/BOM rows only.
+        # This exact query runs only to value expiring lots, not to determine
+        # what can ship. Purchase cost is separately read from the exact native
+        # scenario line in Cost(). Do not run the unrelated snapshot GROUP BY.
+        if sql == ("SELECT %EXACT(productId), SUM(value), SUM(quantity) FROM SC_Data.PurchaseOrderLine "
+                   "WHERE quantity > 0 GROUP BY %EXACT(productId)"):
+            original.append([sql, ""])
+            return []
         native = re.sub(r"%EXACT\(([A-Za-z][A-Za-z0-9_.]*)\)", r"\1", sql)
         original.append([sql, native])
         return []

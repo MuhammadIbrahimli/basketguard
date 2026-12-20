@@ -20,8 +20,6 @@ SCO shows the options and records the chosen action. **Undo** puts the changed f
 
 If all three warehouse copies are busy, visit the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/). No write seat needed: [see the read-only SCO decision and Undo proof](docs/native-decision-proof.md). It shows the tested commit and actual native field values from a fresh CI install, not the Developer Cloud deployment's revision.
 
-**Compare the first decision in SCO.** The demo shows a saved Candy Canes example: wait, assume the existing truck arrives early, or buy for next-day delivery. SCO runs each option in a separate snapshot; nothing is bought or sent. See the [measured results](docs/native-sam-receipt.v1.json) or [run the same test](examples/native-sam/).
-
 **Preview a sample supplier despatch** shows a separate shipment, not a reply to your chase request. Preview writes nothing and the demo sends nothing to a supplier.
 
 [Demo video](https://youtu.be/S-8VVTNGVic) · [Project page](https://muhammadibrahimli.github.io/basketguard/home/) · [Read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) · [API docs](https://basketguard.developer.iris-cloud.app/api/basketguard/docs) · [Run it locally](#run-it-locally)
