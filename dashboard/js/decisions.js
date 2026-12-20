@@ -157,7 +157,7 @@ async function loadShift() {
     const next = d.today[0];
     const leadTask = next ? `<div><h3>Start here · ${esc(next.deadline)} deadline</h3><p><b>${esc(next.task)}</b><br>${shiftTaskEvidence(next, STATIC)}</p></div>` : "";
     $("shift").className = "";
-    $("shift").innerHTML = `<p class="lead">${esc(d.headline)}</p><p class="muted">${usd(d.protectedToday)} in estimated stock and order value addressed by today’s plan, ${d.shiftStart} to ${d.shiftEnd}, ${esc(d.timesAre)}. ${d.lateTasks ? d.lateTasks + " task" + (d.lateTasks === 1 ? "" : "s") + " finish after their deadline; add people or hours. " : "Every task fits before its deadline. "}Tasks run in order of deadline, then estimated value per crew-hour.</p>${leadTask}${saved}` +
+    $("shift").innerHTML = `<p class="lead">${esc(d.headline)}</p><p class="muted">${usd(d.protectedToday)} in estimated stock and order value addressed by today’s plan, ${d.shiftStart} to ${d.shiftEnd}, ${esc(d.timesAre)}. ${d.lateTasks ? d.lateTasks + " task" + (d.lateTasks === 1 ? "" : "s") + " finish after their deadline; add people or hours. " : "All scheduled tasks fit before their deadlines. "}Tasks run in order of deadline, then estimated value per crew-hour.</p>${leadTask}${saved}` +
       (d.today.length ? `<details><summary>Today: ${d.today.length} timed tasks</summary>${head}${d.today.map(row).join("")}</table></details>` + kinds : `<p>No open problem needs crew time today.</p>`) +
       later + `<p class="muted" style="font-size:12.5px">${esc(d.assumptions)}</p>`;
   } catch (e) { if (fresh()) $("shift").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
