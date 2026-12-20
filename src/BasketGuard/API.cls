@@ -27,6 +27,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/shift" Method="GET" Call="ShiftPlan"/>
   <Route Url="/shift" Method="POST" Call="ShiftSave"/>
   <Route Url="/shift" Method="DELETE" Call="ShiftRemove"/>
+  <Route Url="/shift/:uid/confirm-call" Method="POST" Call="ShiftConfirmCall"/>
   <Route Url="/shortages/whatif" Method="GET" Call="ShortageWhatIf"/>
   <Route Url="/kpi/:name" Method="GET" Call="KpiValue"/>
   <Route Url="/revenue" Method="GET" Call="Revenue"/>
@@ -180,7 +181,7 @@ ClassMethod LiveShiftSave() As %Status [ Private ]
 {
     if '..ShiftArgs(.crew, .hours) quit $$$OK
     set r = ##class(BasketGuard.Shift).Save(crew, hours)
-    set %response.Status = $select(r.httpStatus = 200: "200 OK", 1: "500 Internal Server Error")
+    set %response.Status = r.httpStatus
     do r.%Remove("httpStatus")
     write r.%ToJSON()
     quit $$$OK
@@ -195,8 +196,42 @@ ClassMethod ShiftRemove() As %Status
 ClassMethod LiveShiftRemove() As %Status [ Private ]
 {
     set n = ##class(BasketGuard.Shift).Remove()
+    if n < 0 {
+        set %response.Status = 409
+        write {"error": "Another warehouse update is in progress. Reload and try again."}.%ToJSON()
+        quit $$$OK
+    }
     do:n ##class(BasketGuard.Demo).Touch("shift", "")
     write {"removed": (n)}.%ToJSON()
+    quit $$$OK
+}
+
+/// POST /shift/{uid}/confirm-call {"performed": true, "proof": "...", "note": "..."} — record a call already performed by an authenticated local operator.
+/// Updates the exact planned BGWorkOrder to done and appends an actor/time/note audit. Never contacts anyone or changes an Issue, shipment or stock.
+ClassMethod ShiftConfirmCall(uid As %String) As %Status
+{
+    if '##class(BasketGuard.Shift).CanConfirm() {
+        set %response.Status = 403
+        write {"error": "Only an authenticated local operator can record a call."}.%ToJSON()
+        quit $$$OK
+    }
+    if '$match(uid, "WO-\d{4}-\d{2}-\d{2}-\d{3}") quit ..BadRequest("Unknown saved work order.")
+    if ($zconvert($piece(%request.ContentType, ";", 1), "L") '= "application/json") {
+        quit ..BadRequest("Send a JSON call confirmation.")
+    }
+    if '$isobject(%request.Content) || (%request.Content.Size > 4096) quit ..BadRequest("Send a short JSON call confirmation.")
+    try {
+        set body = {}.%FromJSON(%request.Content)
+        set verified = (body.%GetTypeOf("performed") = "boolean") && body.performed
+        set valid = verified && (body.%GetTypeOf("proof") = "string") && (body.%GetTypeOf("note") = "string")
+    } catch {
+        set valid = 0
+    }
+    if 'valid quit ..BadRequest("Confirm you performed this call, review its proof and add a note.")
+    set r = ##class(BasketGuard.Shift).ConfirmCall(uid, body.proof, body.note)
+    set %response.Status = r.httpStatus
+    do r.%Remove("httpStatus")
+    write r.%ToJSON()
     quit $$$OK
 }
 
@@ -553,8 +588,8 @@ ClassMethod LiveUndoDecision(uid As %String) As %Status [ Private ]
     quit $$$OK
 }
 
-/// POST /decisions/{uid}/sample-truck-response/{outcome} — replay only a fixed confirmed/refused example for the exact chased truck.
-/// Requires an isolated demo warehouse, an active prior chase for the seeded truck and no request body. No external message or stock receipt.
+/// POST /decisions/{uid}/sample-truck-response/{outcome} {"proof":"<opaque receipt key>"} — replay only a fixed confirmed/refused example for the exact chased truck.
+/// Requires an isolated demo warehouse and an active prior chase for the seeded truck. The only body field allowed is the exact response key. No external message or stock receipt.
 ClassMethod SampleTruckResponse(uid As %String, outcome As %String) As %Status
 {
     if '$match(uid, "[a-zA-Z0-9-]{1,256}") quit ..BadRequest("Use the exact Issue identifier.")
@@ -565,8 +600,18 @@ ClassMethod SampleTruckResponse(uid As %String, outcome As %String) As %Status
 ClassMethod LiveSampleTruckResponse(key As %String) As %Status [ Private ]
 {
     set uid = $piece(key, "|", 1), outcome = $piece(key, "|", 2)
-    if $isobject(%request.Content) && (%request.Content.Size > 0) quit ..BadRequest("The fixed demo response does not accept a request body.")
-    set r = ##class(BasketGuard.Decisions).RecordSampleTruckResponse(uid, outcome)
+    set invalid = "Reload the exact decision receipt; send only its response key."
+    if '$isobject(%request.Content) || (%request.Content.Size = 0) || (%request.Content.Size > 128) quit ..BadRequest(invalid)
+    set body = ""
+    try { set body = {}.%FromJSON(%request.Content) } catch { }
+    if '$isobject(body) || 'body.%IsA("%Library.DynamicObject") quit ..BadRequest(invalid)
+    set it = body.%GetIterator(), n = 0, proof = ""
+    while it.%GetNext(.field, .value) {
+        set n = n+1
+        if (field = "proof") && (body.%GetTypeOf("proof") = "string") set proof = value
+    }
+    if (n '= 1) || '$match(proof, "[a-f0-9]{32}") quit ..BadRequest(invalid)
+    set r = ##class(BasketGuard.Decisions).RecordSampleTruckResponse(uid, outcome, proof)
     set %response.Status = r.httpStatus
     do r.%Remove("httpStatus")
     write r.%ToJSON()

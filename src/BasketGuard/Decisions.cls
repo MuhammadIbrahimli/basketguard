@@ -81,6 +81,9 @@ ClassMethod ApplyJSON(kind As %String, actionJSON As %String, part As %String = 
         if done.get("awaitsConfirmation") and len(journal.entries) == 1:
             from basketguard_truck_response import capture
             done["truckChase"] = capture(q, journal.entries[0]["id"], done["supplierOrder"], part)
+            if done["truckChase"]:
+                from secrets import token_hex
+                done["truckResponseKey"] = token_hex(16)
         if writes_supply:
             planned = plan(q, journal, before, snapshot(q, asof, window), part, asof)
             from basketguard_documents import record, record_purchase
@@ -717,13 +720,13 @@ ClassMethod RecordSupplierResponse(uid As %String, outcome As %String, etaUTC As
         quit {"httpStatus": 403, "error": "An explicitly enabled, authenticated local SCO operator is required."}
     }
     if (reference = "") || ($length(reference) > 120) quit {"httpStatus": 400, "error": "Supply a short reference to the response you personally verified."}
-    quit ..RecordTruckResponse(uid, outcome, etaUTC, reference, 0)
+    quit ..RecordTruckResponse(uid, outcome, etaUTC, reference, 0, "")
 }
 
-ClassMethod RecordSampleTruckResponse(uid As %String, outcome As %String) As %DynamicObject
+ClassMethod RecordSampleTruckResponse(uid As %String, outcome As %String, proof As %String) As %DynamicObject
 {
     if '##class(BasketGuard.Demo).Enabled() quit {"httpStatus": 403, "error": "This fixed sample is only available in the isolated demo."}
-    quit ..RecordTruckResponse(uid, outcome, "", "", 1)
+    quit ..RecordTruckResponse(uid, outcome, "", "", 1, proof)
 }
 
 ClassMethod TruckResponseView(d, done As %DynamicObject) As %DynamicObject [ Private ]
@@ -740,21 +743,21 @@ ClassMethod TruckResponseView(d, done As %DynamicObject) As %DynamicObject [ Pri
     set chase = done.truckChase
     set canSample = ##class(BasketGuard.Demo).Enabled() && (d.undoneAt = "") && '(..UTCAgo(86400) ] d.decidedAt)
     set canSample = canSample && (chase.uid = "d9882c88-e199-4d8b-a7c6-42243814230c") && (d.objectId = "PART001")
-    set canSample = canSample && (##class(BasketGuard.Util).AsOf() = "2026-12-14 08:00:00")
+    set canSample = canSample && (##class(BasketGuard.Util).AsOf() = "2026-12-14 08:00:00") && $match(done.truckResponseKey, "[a-f0-9]{32}")
     quit {"state":"awaiting", "shipment": (chase.uid), "requested": (chase.requestedTimeOfArrival),
           "estimatedAfter": (chase.estimatedTimeOfArrival), "committed": (chase.committedTimeOfArrival),
           "actual": (chase.actualTimeOfArrival), "undone": (d.undoneAt '= ""),
-          "sampleAvailable": (canSample)}
+          "sampleAvailable": (canSample), "sampleProof": ($select(canSample: done.truckResponseKey, 1: ""))}
 }
 
-ClassMethod RecordTruckResponse(uid As %String, outcome As %String, etaUTC As %String, reference As %String, sample As %Boolean) As %DynamicObject [ Private ]
+ClassMethod RecordTruckResponse(uid As %String, outcome As %String, etaUTC As %String, reference As %String, sample As %Boolean, proof As %String) As %DynamicObject [ Private ]
 {
     lock +^BasketGuard("decisions"):10
     else  quit {"httpStatus":409, "error":"Another decision is being saved. Try again."}
     set level = $tlevel
     try {
         tstart
-        set out = ..RecordTruckResponseLocked(uid, outcome, etaUTC, reference, sample)
+        set out = ..RecordTruckResponseLocked(uid, outcome, etaUTC, reference, sample, proof)
         if out.%IsDefined("error") {
             trollback 1
         } else {
@@ -768,19 +771,24 @@ ClassMethod RecordTruckResponse(uid As %String, outcome As %String, etaUTC As %S
     quit out
 }
 
-ClassMethod RecordTruckResponseLocked(uid, outcome, etaUTC, reference, sample) As %DynamicObject [ Private ]
+ClassMethod RecordTruckResponseLocked(uid, outcome, etaUTC, reference, sample, proof) As %DynamicObject [ Private ]
 {
     &sql(SELECT TOP 1 ID INTO :id FROM BasketGuard_Data.Decision WHERE %EXACT(issueUid) = :uid ORDER BY ID DESC)
     if SQLCODE '= 0 quit {"httpStatus":404, "error":"No completed decision for this Issue."}
     set d = ##class(BasketGuard.Data.Decision).%OpenId(id), json = ..ReadJournal(d)
+    if d.issueUid '= uid quit {"httpStatus":404, "error":"No completed decision for this Issue."}
     if (d.undoneAt '= "") || (d.kind '= "shortage") || (json = "") || (..UTCAgo(86400) ] d.decidedAt) {
         quit {"httpStatus":409, "error":"Only the first response to an active truck chase from the last 24 hours can be saved."}
     }
-    &sql(SELECT status INTO :status FROM SC_Data.Issue WHERE %EXACT(uid) = :uid)
-    if (SQLCODE '= 0) || (status '= "closed") quit {"httpStatus":409, "error":"SCO has not confirmed the originating closed Issue."}
+    set issueKey = uid
+    &sql(SELECT uid, status INTO :checkedUid, :status FROM SC_Data.Issue WHERE %EXACT(uid) = :issueKey)
+    if (SQLCODE '= 0) || (checkedUid '= uid) || (status '= "closed") quit {"httpStatus":409, "error":"SCO has not confirmed the originating closed Issue."}
     set done = {}.%FromJSON(d.done)
     if '$isobject(done.truckChase) || $isobject(done.truckResponse) {
         quit {"httpStatus":409, "error":"The decision is not a verified truck chase, or its response is already recorded."}
+    }
+    if sample && ('$match(proof, "[a-f0-9]{32}") || (proof '= done.truckResponseKey)) {
+        quit {"httpStatus":409, "error":"This replay does not match the exact decision receipt in this demo warehouse."}
     }
     set receipt = {}.%FromJSON(..TruckResponseJSON(uid, json, done.truckChase.%ToJSON(), d.objectId, outcome, etaUTC, sample))
     if receipt.%IsDefined("error") quit receipt

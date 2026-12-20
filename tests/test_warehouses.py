@@ -112,6 +112,9 @@ halt
 A, B, C, D, E = visitor(), visitor(), visitor(), visitor(), visitor()
 code, loc, html = call(A, "/api/basketguard/")
 check("A opens the first warehouse", code == 200, (code, loc))
+denied, _, _ = call(A, "/api/basketguard/shift/WO-2026-12-14-001/confirm-call", "POST",
+                    {"performed": True, "proof": "untrusted", "note": "not accepted"})
+check("public warehouse cannot record a supplier call", denied == 403, denied)
 check("first HTML has a labeled saved brief and publicly readable proof",
       'id="briefSnapshot"' in html and "Saved contest example" in html and "Not current warehouse state" in html and
       "SCO decision and Undo test evidence" in html and "native-decision-proof.md" in html)
@@ -219,16 +222,42 @@ if uid_a:
     s = decision_state(A, primary)["done"][0]["truckResponse"]
     check("same truck awaits response, with request separate from estimate",
           s.get("state") == "awaiting" and s.get("sampleAvailable") and
-          s.get("requested") == "2026-12-14T08:00:00Z" and s.get("estimatedAfter") == "2026-12-08T09:00:00Z", s)
+          s.get("requested") == "2026-12-14T08:00:00Z" and s.get("estimatedAfter") == "2026-12-08T09:00:00Z",
+           {k:v for k,v in s.items() if k != "sampleProof"})
     truck_path = primary + "/sco/supplyshipments/" + s["shipment"]
     native = json.loads(call(A, truck_path)[2])
+    sample_key = s.get("sampleProof", "")
+    check("receipt contains a dedicated exact-case sample key", len(sample_key) == 32)
+    confirm_path = response_path + "confirmed"
     check("other visitor cannot submit a reply to the first warehouse",
-          call(D, response_path + "confirmed", "POST")[0] == 423)
-    check("fixture rejects any supplied payload before changing the same truck",
-          call(A, response_path + "confirmed", "POST", {"eta": "2030-01-01"})[0] == 400)
-    check("fixture rejects a chase Issue from another warehouse",
-          call(A, primary + "/decisions/" + uid_b + "/sample-truck-response/confirmed", "POST")[0] == 404)
-    status, _, raw = call(A, response_path + "confirmed", "POST")
+          call(D, confirm_path, "POST", {"proof": sample_key})[0] == 423)
+    check("fixture rejects a caller-supplied ETA before changing the same truck",
+          call(A, confirm_path, "POST", {"proof": sample_key, "eta": "2030-01-01"})[0] == 400)
+    third = "/api/basketguard-3"
+    uid_third, third_info = decide(C, third, "shortage", "separate exact-truck test in third warehouse")
+    check("third warehouse records its own chase of the same seed truck", bool(uid_third), third_info)
+    if uid_third:
+        receipt_third = next((r for r in decision_state(C, third)["done"] if r["issue"] == uid_third), {})
+        other_key = receipt_third.get("truckResponse", {}).get("sampleProof", "")
+        third_path = third + "/decisions/" + uid_third + "/sample-truck-response/confirmed"
+        check("two active warehouses sharing the same seed truck get different receipt keys",
+              len(other_key) == 32 and other_key != sample_key)
+        check("two genuine keys cannot be used against the other warehouse's own chase",
+              call(A, confirm_path, "POST", {"proof": other_key})[0] == 409 and
+              call(C, third_path, "POST", {"proof": sample_key})[0] == 409)
+        native_third = third + "/sco/supplyshipments/" + s["shipment"]
+        third_before = json.loads(call(C, native_third)[2])
+        refused_path = third_path.rsplit("/", 1)[0] + "/refused"
+        no_code, _, no_raw = call(C, refused_path, "POST", {"proof": other_key})
+        no = json.loads(no_raw)
+        check("real refusal receipt on the third copy leaves every native shipment field unchanged",
+              no_code == 200 and no.get("issue") == uid_third and no.get("outcome") == "refused" and
+              no.get("modeledOrdersEarlier") == no.get("modeledOrdersLater") == 0 and
+              json.loads(call(C, native_third)[2]) == third_before, (no_code, no))
+    unknown_path = primary + "/decisions/BG-NOT-A-RECORDED-ISSUE/sample-truck-response/confirmed"
+    other = call(A, unknown_path, "POST", {"proof": sample_key})
+    check("fixed response cannot target a different unknown Issue", other[0] == 404, other)
+    status, _, raw = call(A, confirm_path, "POST", {"proof": sample_key})
     response = json.loads(raw)
     after = json.loads(call(A, truck_path)[2])
     fields = ("requestedTimeOfArrival", "committedTimeOfArrival", "actualTimeOfArrival")
@@ -239,7 +268,7 @@ if uid_a:
           after.get("estimatedTimeOfArrival") == "2026-12-14T08:00:00Z" and
           all(after.get(k) == native.get(k) for k in fields), (status, response, after))
     check("replayed or conflicting response cannot write again",
-          call(A, response_path + "refused", "POST")[0] == 409)
+          call(A, response_path + "refused", "POST", {"proof": sample_key})[0] == 409)
     status, _, raw = call(A, primary + "/decisions/" + uid_a + "/undo", "POST", {})
     reversed_truck = json.loads(call(A, truck_path)[2])
     receipt = next((r for r in decision_state(A, primary)["done"] if r.get("issue") == uid_a), {})
@@ -247,7 +276,7 @@ if uid_a:
           status == 200 and json.loads(raw).get("reopenedIssue") not in (None, "", uid_a) and
           reversed_truck.get("requestedTimeOfArrival") == "2026-12-10T09:00:00Z" and
           reversed_truck.get("estimatedTimeOfArrival") == native.get("estimatedTimeOfArrival") and
-          receipt.get("truckResponse", {}).get("undone") is True, (status, raw[:500], reversed_truck))
+          bool(receipt.get("truckResponse", {}).get("undone")), (status, raw[:500], reversed_truck))
 
 # SCO's master task runs in the copies one at a time. When they ran in the same minute, SCO closed
 # open issues as "no longer valid" by itself and raised empty KPI issues a few minutes later.
