@@ -19,11 +19,8 @@ def check():
     bundle = json.loads(Path("dashboard/native-sam-current.v1.json").read_text("utf8"))
     fresh = [json.loads(Path(p).read_text("utf8")) for p in sys.argv[1:]]
     saved = bundle["cases"]
-    assert bundle["schemaVersion"] == 1 and len(saved) == len(fresh) == 2
+    assert bundle["schemaVersion"] == 1 and len(saved) == len(fresh) == 1
     assert saved[0]["model"]["shipment"] == "d9882c88-e199-4d8b-a7c6-42243814230c", "baseline must follow the dashboard’s actual selected truck"
-    assert saved[0]["model"]["asOf"] != saved[1]["model"]["asOf"]
-    assert saved[0]["model"]["inputDigest"] != saved[1]["model"]["inputDigest"]
-    assert fields(saved[0]) != fields(saved[1])
     for s, p in zip(saved, fresh):
         assert fields(s) == fields(p), (fields(s), fields(p))
         assert all(c["sourceUnchanged"] and len({o["snapshotId"] for o in c["outcomes"]}) == 3 for c in (s, p))

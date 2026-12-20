@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "evidence": {
+        "commit": "11941a68e65c8bcfbf1183d75afc598fd4246563",
+        "container": "containers.intersystems.com/intersystems/supplychainorchestrator-community@sha256:b3f81d4a530251b9ed937125599b5f9c1fbde8f9b965b1a9f2098ec1febf6197",
+        "elapsedSeconds": 22.83,
+        "nativeEnd": "2026-12-20T11:31:40.495Z",
+        "nativeRunId": "DFD19ED6-FC68-11F1-BCE4-9A0A88C82051",
+        "nativeStart": "2026-12-20T11:31:36.929Z",
+        "observedWaitSeconds": 22.19,
+        "run": "50619303102"
+      },
+      "model": {
+        "asOf": "2026-12-14 08:00:00",
+        "buyArrival": "2026-12-15 08:00:00",
+        "buyUnits": 50,
+        "caseKey": "b8265a5ce8ee3b81",
+        "inputDigest": "8108f2664e44536216786d6402a4ef28480d65ecc1889c2c14e80d789854970a",
+        "orderWindowDays": 14,
+        "partId": "PART001",
+        "partName": "Candy Canes (12 ct)",
+        "shipment": "d9882c88-e199-4d8b-a7c6-42243814230c",
+        "supplier": "SUP-0004",
+        "windowDays": 21
+      },
+      "outcomes": [
+        {
+          "key": "wait",
+          "purchaseCostUsd": "0.00",
+          "ready": 36,
+          "snapshotId": "EAB7B589-FC68-11F1-BCE4-9A0A88C82051"
+        },
+        {
+          "key": "early",
+          "purchaseCostUsd": "0.00",
+          "ready": 203,
+          "snapshotId": "EB17DCB0-FC68-11F1-BCE4-9A0A88C82051"
+        },
+        {
+          "key": "buy",
+          "purchaseCostUsd": "125.00",
+          "ready": 36,
+          "snapshotId": "EBCD819C-FC68-11F1-BCE4-9A0A88C82051"
+        }
+      ],
+      "recommended": "early",
+      "schemaVersion": 1,
+      "sourceUnchanged": true
+    }
+  ]
+}
