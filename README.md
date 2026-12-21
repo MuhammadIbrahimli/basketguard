@@ -12,23 +12,13 @@ SCO shows the options and records the chosen action. **Undo** puts the changed f
 
 ## Judge Verification
 
-[Live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/) · [1.6.1 native decision and Undo, with build match](docs/native-decision-proof.md#verified-161-runtime-december-20-2026-1907-utc) · [Live build record](https://basketguard.developer.iris-cloud.app/api/basketguard/build-info) · [Passing 1.6.1 CI](https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50665600825) · [Separate scheduled same-truck test (local only)](docs/native-scheduled-truck-proof.md). No demo seat required. The live check is read-only; the native write and Undo ran on a fresh test install. [Historical 1.6.0 match](docs/native-decision-proof.md#verified-final-runtime-december-20-2026-1651-utc). [Separate saved SCO scenario comparison](dashboard/native-sam-current.v1.json): sampled warehouse inputs, capture time (UTC), snapshot IDs and input digest. The demo shows it only when the case matches; it is not a fresh live run. The [older comparison](docs/native-sam-receipt.v1.json) used a different truck.
+**Try it live.** [Open the demo](https://basketguard.developer.iris-cloud.app/api/basketguard/) (no login).
 
-[![One decision in five steps: open the live demo with no login, SCO raised the issue through an issue KPI and prices the options, decide in SCO, one field written to SC_Data, Undo](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/one-decision.png)](https://basketguard.developer.iris-cloud.app/api/basketguard/)
+1. Select **Review first decision**. Keep **Chase Cocoa Ridge Chocolatiers' late truck**, enter a reason, and select **Decide and close the issue**.
+2. Under **Done today → Changed fields**, check that SCO recorded a **requested** arrival of December 14. The **estimated** arrival stays December 15. No message is sent and no delivery is confirmed.
+3. Select **Undo** to restore the previous requested arrival value. When finished, select **Reset demo**.
 
-**Try the first decision** on the [live demo](https://basketguard.developer.iris-cloud.app/api/basketguard/) (no login; up to three visitors can make changes at a time):
-
-1. On the **Candy Canes (12 ct) short** card, keep **Chase Cocoa Ridge Chocolatiers' late truck**, write why, and press **Decide and close the issue**.
-2. Under **Done today**, open **Changed fields** to see the requested arrival. Optionally, replay a **fictional** supplier reply on that same truck. Press **Undo** to reverse the recorded changes.
-3. Press **Check everything** to run every self-check, then **Reset demo**.
-
-If all three warehouse copies are busy, visit the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) or use [Judge Verification](#judge-verification).
-
-**Compare options for this shortage.** In the demo, open **Check the SCO comparison for this truck**, then press **Check this decision** to see whether a recorded native SCO run matches the current issue and warehouse inputs. It covers one measured Candy Canes case. If the issue or its inputs change, those results are not shown as current. The button checks a saved run; it does not start one, contact a supplier, or commit an order. The numbers model packing readiness and purchase cost, not actual dispatches. [Reproduce this case](examples/native-sam/) or read the [decision-keyed results](dashboard/native-sam-current.v1.json). The [earlier archived run](docs/native-sam-receipt.v1.json) covers a different truck.
-
-The [shift queue](docs/live-demo.md#crew-and-supplier-follow-up) links each task to its SCO context. Recording a call confirms only that the operator reports making it; it does not send a message or change an ETA.
-
-**Preview a sample supplier despatch** shows a separate shipment, not a reply to your chase request. Preview writes nothing and the demo sends nothing to a supplier. A [separate local SCO test](docs/native-truck-chain-proof.md) follows one synthetic truck through an ETA amendment, Workflow and receiving.
+**Verify without a demo seat.** See the [SCO decision and Undo test for 1.6.1](https://github.com/MuhammadIbrahimli/basketguard/blob/main/docs/native-decision-proof.md#verified-161-runtime-december-20-2026-1907-utc). It shows a Workflow decision, the field written to SCO and its restoration in a fresh test install. The public build record verifies packaged inputs; it does not execute a write. If all three writable demo seats are busy, use the [read-only snapshot](https://muhammadibrahimli.github.io/basketguard/).
 
 [Demo video](https://youtu.be/1RyYjA4O750) · [Project page](https://muhammadibrahimli.github.io/basketguard/home/) · [Read-only snapshot](https://muhammadibrahimli.github.io/basketguard/) · [API docs](https://basketguard.developer.iris-cloud.app/api/basketguard/docs) · [Run it locally](#run-it-locally)
 
@@ -51,11 +41,21 @@ Dollar figures are estimates from the contest data, and each option says what it
 
 **Local operator tools (1.6.1).** After explicit setup, an authorized operator can [approve and stage a despatch notice](docs/staged-despatch-inbox.md) for a scheduled IRIS task to apply through SCO Production. An explicit request can [prepare one local ReceiptAdvice draft](examples/receipt-advice/README.md) from the matched despatch and recorded receipt. Nothing is sent. The [read-only truck timeline](docs/partner-intake.md#read-the-history-of-one-exact-audited-truck-locally) shows one exact shipment and selected audited Issue; it does not assume that a revised ETA means stock arrived. These tools are not public demo actions.
 
+## More verification details
+
+[![One decision in five steps: open the live demo with no login, SCO raised the issue through an issue KPI and prices the options, decide in SCO, one field written to SC_Data, Undo](https://raw.githubusercontent.com/MuhammadIbrahimli/basketguard/main/docs/one-decision.png)](https://basketguard.developer.iris-cloud.app/api/basketguard/)
+
+- **Build evidence:** [Public build record](https://basketguard.developer.iris-cloud.app/api/basketguard/build-info) · [Passing 1.6.1 CI](https://github.com/MuhammadIbrahimli/basketguard/actions/runs/50665600825) · [Historical 1.6.0 match](docs/native-decision-proof.md#verified-final-runtime-december-20-2026-1651-utc).
+- **Saved SCO comparison:** In the demo, open **Check the SCO comparison for this truck**, then **Check this decision**. It checks a [recorded native SCO run](dashboard/native-sam-current.v1.json) for one Candy Canes case against the current inputs; it does not run a new comparison. The figures estimate packing readiness and purchase cost, not actual dispatches. [Reproduce the case](examples/native-sam/). The [archived run](docs/native-sam-receipt.v1.json) is for a different truck.
+- **Supplier follow-up:** [The shift queue](docs/live-demo.md#crew-and-supplier-follow-up) links tasks to their SCO context. The demo can replay a fictional supplier reply; recording a call alone does not change the ETA. **Preview a sample supplier despatch** uses a different shipment and writes nothing until recorded. No demo action sends a message to a supplier.
+- **Local receiving proof:** The [same-truck SCO test](docs/native-truck-chain-proof.md) uses a synthetic shipment to verify an ETA amendment, Workflow and receiving. The [scheduled intake and acknowledgment test](docs/native-scheduled-truck-proof.md) is also local only.
+- **Extra demo checks:** Select **Check everything** to run the server self-checks, then **Reset demo** when finished.
+
 ## Run it locally
 
 You need Docker (with Compose) and Git. Clean-install CI runs on Linux (Ubuntu). The same Compose commands are documented for Docker Desktop on Windows and macOS, but those hosts are not covered by that CI.
 
-**Version check:** This source/Compose build is **1.6.1**. The [Open Exchange listing](https://openexchange.intersystems.com/package/basketguard) remains **1.6.0** until separately released by the owner. The [public IPM registry](https://pm.community.intersystems.com/packages/basketguard) serves **1.5.0**.
+**Version check:** This source/Compose build is **1.6.1**. The [Open Exchange listing](https://openexchange.intersystems.com/package/basketguard) also lists **1.6.1**. The [public IPM registry](https://pm.community.intersystems.com/packages/basketguard) serves **1.5.0**.
 
 ```
 git clone https://github.com/MuhammadIbrahimli/basketguard
