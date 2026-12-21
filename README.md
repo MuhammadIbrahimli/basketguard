@@ -57,7 +57,7 @@ Dollar figures are estimates from the contest data, and each option says what it
 
 You need Docker (with Compose) and Git. Clean-install CI runs on Linux (Ubuntu). The same Compose commands are documented for Docker Desktop on Windows and macOS, but those hosts are not covered by that CI.
 
-**Version check:** This source/Compose build is **1.6.1**. The [Open Exchange listing](https://openexchange.intersystems.com/package/basketguard) also lists **1.6.1**. The [public IPM registry](https://pm.community.intersystems.com/packages/basketguard) serves **1.5.0**.
+**Version check:** This source/Compose build is **1.6.1**. The [Open Exchange listing](https://openexchange.intersystems.com/package/basketguard) also lists **1.6.1**. The [public IPM registry](https://pm.community.intersystems.com/packages/basketguard) also serves **1.6.1**. For the [source at the contest cutoff](https://github.com/MuhammadIbrahimli/basketguard/tree/b099d1ac40525b2a04ae4c0bb9df4302071d4461), use commit `b099d1a`.
 
 ```
 git clone https://github.com/MuhammadIbrahimli/basketguard
