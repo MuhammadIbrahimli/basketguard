@@ -58,6 +58,15 @@ BasketGuard implements [DPI-I-767, "Automatically Expose Interactive API Documen
 
 Open [Who to call on Monday](https://github.com/MuhammadIbrahimli/basketguard/tree/main/bi) in Power BI Desktop and refresh from the running BasketGuard API. Pick a supplier to see delivery performance and the shipments that need follow-up, starting with the longest delays.
 
+## Local operator tools (not in the live demo)
+
+These 1.6.1 tools run only on your own SCO install, after a local administrator turns them on. They are off by default, have no public demo button or REST route, and send nothing to a partner.
+
+- **Despatch intake:** preview, confirm and undo a real UBL 2.1 DespatchAdvice (next section).
+- **Staged despatch inbox:** [approve and stage a despatch notice](staged-despatch-inbox.md) for a scheduled IRIS task to apply through SCO Production.
+- **ReceiptAdvice draft:** [prepare one local UBL ReceiptAdvice draft](../examples/receipt-advice/README.md) from the matched despatch and the recorded receipt.
+- **Truck timeline:** [read the audited history of one exact truck](partner-intake.md#read-the-history-of-one-exact-audited-truck-locally); a revised ETA is not treated as stock arriving.
+
 ## Partner despatch advice intake (local operator)
 
 [Preview, confirm, inspect and undo a real UBL 2.1 DespatchAdvice](partner-intake.md) using the authenticated local operator CLI. It can revise a native SCO inbound ETA or record a despatched shipment against a matching PO; the comparison names the affected store orders. Authorized operators may opt in to the local SCO Production route after a local administrator configures its two hosts. The public demo's separate despatch preview does not send a message or use that local route.
